@@ -23,7 +23,7 @@ jest.mock('../../../api/client', () => ({
 
 const mockPost = apiClient.post as jest.Mock;
 
-describe('AskRemetraScreen with the live chatbot', () => {
+describe('AskRemetraScreen with the chat API (POST /chat, client mocked)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     useAuthStore.setState((state) => ({ user: { ...state.user, name: 'Nicole' } }));

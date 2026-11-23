@@ -17,7 +17,6 @@ import { useBankStore } from '../../store/bankStore';
 import { useUIStore } from '../../store/uiStore';
 import { useAppNavigation } from '../../navigation/hooks';
 import { AskEntryCard } from '../../components/ask/AskEntryCard';
-import { CHAT_USES_MOCK } from '../../api/chat_service';
 import { TimelineEntry, FoodTimelineEntry, SymptomTimelineEntry } from '../../types/timeline';
 
 // ─── screen-local helpers ─────────────────────────────────────────────────────
@@ -191,8 +190,8 @@ export function TimelineScreen() {
 
         <View className="px-5 mb-4">
           <AskEntryCard
-            title={CHAT_USES_MOCK ? 'Log by chatting' : 'Ask about your logs'}
-            subtitle={CHAT_USES_MOCK ? 'Tell me what you ate or how you feel' : 'Get answers from your food and symptom logs'}
+            title="Ask about your logs"
+            subtitle="Get answers from your food and symptom logs"
             onPress={() => navigation.navigate('AskRemetra', { entry: 'log' })}
           />
         </View>
