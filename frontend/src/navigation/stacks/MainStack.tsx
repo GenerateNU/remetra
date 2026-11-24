@@ -10,6 +10,7 @@ import { EditMedicationsScreen } from '../../screens/main/EditMedicationsScreen'
 import { AskRemetraScreen } from '../../screens/main/AskRemetraScreen';
 import type { AskEntry } from '../../types/chat';
 import { EditTimezoneScreen } from '../../screens/main/EditTimezoneScreen';
+import { WeeklyResultsScreen } from '../../screens/main/WeeklyResultsScreen';
 
 export type MainStackParamList = {
   Tabs: undefined;
@@ -21,6 +22,7 @@ export type MainStackParamList = {
   EditConditions: undefined;
   EditMedications: undefined;
   EditTimezone: undefined;
+  WeeklyResults: undefined;
 };
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
@@ -31,6 +33,10 @@ export const MainStack = () => (
     <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />
     <Stack.Screen name="Correlations" component={CorrelationsScreen} />
     <Stack.Screen name="AskRemetra" component={AskRemetraScreen} options={{ gestureEnabled: true }} />
+    {/* Weekly results (GET /results/weekly) */}
+    <Stack.Screen name="WeeklyResults">
+      {({ navigation }) => <WeeklyResultsScreen onBack={() => navigation.goBack()} />}
+    </Stack.Screen>
     <Stack.Screen
       name="About"
       component={AboutScreen}
