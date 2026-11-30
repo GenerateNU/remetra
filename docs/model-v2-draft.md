@@ -515,3 +515,12 @@ series (PMC3354259).
    fix, not adopted: re-score the whole history once a week, before the labels are shown.
 8. **Late entries.** A meal or symptom logged after the night that covers its time is never processed.
    Decide whether late entries are picked up the next night or ignored.
+9. **Dose is capped at one serving.** Meal exposure is capped at 1, so two full servings of a trigger count
+   the same as one. That doesn't fit the dose evidence above (most lactose-intolerant people tolerate about
+   12 g, but a 50 g load causes symptoms in most). The cost: double servings of a real trigger react more
+   often than $s_f$ assumes, so its symptoms are partly put down to background, and its quiet windows are
+   penalised as if for a single serving. Kept for now because quantities aren't reliably recorded: the
+   food log's `quantity` is optional free text ("1 cup", "2 slices"), so $g_i / g^{\text{serv}}_i$ can't be
+   computed and every logged ingredient is treated as one standard serving. Revisit once quantities are
+   structured and required; then consider letting $e$ exceed 1 with a reaction chance that saturates
+   (for example $1 - (1 - s_f)^{e}$).
