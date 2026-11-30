@@ -9,6 +9,9 @@ interface UIStore {
   closeLogModal: () => void;
   logVersion: number;
   notifyLogCreated: () => void;
+  // Read once when the main app mounts, so finishing onboarding lands on tonight's dinner
+  openDinnerOnEnter: boolean;
+  setOpenDinnerOnEnter: (open: boolean) => void;
 }
 
 export const useUIStore = create<UIStore>((set) => ({
@@ -20,4 +23,6 @@ export const useUIStore = create<UIStore>((set) => ({
   closeLogModal: () => set({ showLogModal: false }),
   logVersion: 0,
   notifyLogCreated: () => set((s) => ({ logVersion: s.logVersion + 1 })),
+  openDinnerOnEnter: false,
+  setOpenDinnerOnEnter: (open) => set({ openDinnerOnEnter: open }),
 }));

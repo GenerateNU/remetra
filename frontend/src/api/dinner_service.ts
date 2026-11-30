@@ -22,7 +22,7 @@ export const SAMPLE_DINNER: TonightsDinner = {
         { id: 'sample-olive-oil', name: 'Olive oil' },
         { id: 'sample-sweet-potatoes', name: 'Sweet potatoes' },
         { id: 'sample-salt', name: 'Salt' },
-        { id: 'sample-garlic-poweder', name: 'Garlic powder' },
+        { id: 'sample-garlic-powder', name: 'Garlic powder' },
         { id: 'sample-cinnamon', name: 'Cinnamon' },
     ],
     recipe: {

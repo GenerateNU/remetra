@@ -4,6 +4,7 @@ import { ChoiceChip, OnboardingChrome } from './OnboardingChrome';
 import { onboardingAnswers } from './onboardingAnswers';
 import { REGULAR_OPTIONS, useOnboardingStore } from '../../store/onboardingStore';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useUIStore } from '../../store/uiStore';
 import { ApiError } from '../../api/client';
 import { authService } from '../../api/auth_service';
 import { ingredientService } from '../../api/ingredient_service';
@@ -36,6 +37,7 @@ export function RegularsScreen() {
         throw new ApiError('Could not save your answers. Please try again.');
       }
       updateUserProfile({ disease: me.disease });
+      useUIStore.getState().setOpenDinnerOnEnter(true);
       completeOnboarding();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save your answers. Please try again.');
