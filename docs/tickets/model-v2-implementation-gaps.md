@@ -85,8 +85,22 @@ The spec adds 1 to n_c for each meal with e ≥ 0.34 that reached 48 h old durin
 explore scores and the "Looks fine" label). No table holds a per-user, per-component count since
 `UserComponentState` was removed (#181), so the nightly update doesn't track it yet.
 
-**Open:** needs a schema decision (a new per-user, per-component table, or a column repeated on each of
-the three `user_family_confidences` rows).
+**Open, planned for a follow-up PR:** replace `user_family_confidences` (one row per user, component and
+family) with one row per user and component, which also gives n_c a home:
+
+| Column | |
+|---|---|
+| `username`, `component_id` | unique together; per user, so not on the shared taxonomy `components` table |
+| `gi_log_odds`, `skin_log_odds`, `head_log_odds` | the three family confidences |
+| `gi_expected_reactions`, `skin_expected_reactions`, `head_expected_reactions` | R, also per family |
+| `exposure_count` | n_c |
+
+This replaces the long table rather than sitting beside it, so nothing is stored twice (the reason
+`UserComponentState` was removed in #181). Q_c then comes from a single row. The cost is that families
+become column names: the repository has to map rows to and from the `(component, family)` keys the
+nightly math uses, and a new family would need a schema change. `user_background_totals` stays as it is.
+The nightly update then adds 1 to n_c for each meal with e ≥ 0.34 that turned 48 h old in (t_last, t_now],
+in the same transaction as the rest of the night.
 
 ## Hand-derived test cases (GI family)
 
