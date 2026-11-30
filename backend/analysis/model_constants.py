@@ -37,6 +37,10 @@ MAX_LOOKBACK_HOURS = max(LOOKBACK_HOURS.values())
 # Highest concentration level in the ingredient map; one serving at this level is exposure 1
 MAX_CONCENTRATION_LEVEL = 3
 
+# Meaningful amount: a meal counts towards a component's exposure count n_c only with e >= this (level 1 alone is
+# 0.33, below it)
+MEANINGFUL_EXPOSURE = 0.34
+
 # Symptom pre-processing: only symptoms at least this intense count, and same-family symptoms whose onsets
 # are within this many hours of the first one are merged into one symptom at that first onset
 MIN_SYMPTOM_INTENSITY = 3

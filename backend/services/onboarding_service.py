@@ -36,11 +36,11 @@ class OnboardingService:
         self.user_repo = UserRepository()
 
     def initialize_user_state(self, db: Session, username: str) -> int:
-        """Seed a new user's model state: family confidences raised by their onboarding conditions, background
-        totals, and the nightly run marker (last_update = now).
+        """Seed a new user's model state: a confidence row per component, with every family raised by their
+        onboarding conditions and n_c at 0; background totals; and the nightly run marker (last_update = now).
 
-        Returns the number of confidence rows created, 0 if the user already had them. Safe to call again: each
-        piece is only created if it is missing.
+        Returns the number of family confidences created (components x families), 0 if the user already had them.
+        Safe to call again: each piece is only created if it is missing.
         """
         created = 0
         if not self.repo.has_confidences(db, username):

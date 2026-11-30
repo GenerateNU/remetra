@@ -13,7 +13,7 @@ from scalar_fastapi import get_scalar_api_reference
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import text
 
-from database import Base, engine
+from database import LEGACY_TABLES, Base, engine
 from middleware.logging_middleware import LoggingMiddleware
 from routers.algorithm_router import router as algorithm_router
 from routers.auth import router as auth_router
@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 
 def _sync_schema() -> None:
-    """Check for columns present in SQLAlchemy models but missing from the live DB.
+    """Check for columns present in SQLAlchemy models but missing from the live DB, and for leftover legacy tables.
 
     Logs a warning for any drift detected — does not alter the schema automatically.
     If drift is found, run `python scripts/init_db.py --reset` (locally: `just reset-db`)
@@ -55,6 +55,14 @@ def _sync_schema() -> None:
                     table.name,
                 )
                 drift_found = True
+    for table in LEGACY_TABLES:
+        if inspector.has_table(table):
+            logger.warning(
+                "Schema drift: legacy table '%s' is left over from a removed model and is no longer read. "
+                "Run `python scripts/init_db.py --reset` to reset the schema.",
+                table,
+            )
+            drift_found = True
     if not drift_found:
         logger.info("Schema check passed: no drift detected.")
 

@@ -17,7 +17,7 @@ from analysis.nightly_refresh import (
 )
 from models.food import Food
 from models.food_log import FoodLog
-from models.symptom_family import MODELED_FAMILIES, SymptomFamily
+from models.symptom_family import MODELED_FAMILIES
 from repositories.family_confidence_repository import FamilyConfidenceRepository
 from repositories.food_log_repository import FoodLogRepository
 from repositories.symptom_log_repository import SymptomLogRepository
@@ -30,7 +30,7 @@ from services.symptom_log_service import to_symptom_log_response
 
 
 class NightlyUpdateService:
-    """Applies each night's meals and symptoms to a user's family confidences and background totals."""
+    """Applies each night's meals and symptoms to a user's family confidences, exposure counts and background totals."""
 
     def __init__(self):
         self.confidence_repo = FamilyConfidenceRepository()
@@ -65,8 +65,8 @@ class NightlyUpdateService:
         """Apply everything logged since the user's last nightly run, then move last_update to as_of.
 
         A user with no state is seeded first, and their first night starts at seeding. The whole night (every
-        decrease, every symptom's evidence, the background totals and the new last_update) is one transaction:
-        it is all stored, or none of it is. Runs outside a request, so callers must wrap it in
+        decrease, every symptom's evidence, the exposure counts, the background totals and the new last_update) is
+        one transaction: it is all stored, or none of it is. Runs outside a request, so callers must wrap it in
         auth_context.system_access().
         """
         self.onboarding.initialize_user_state(db, username)
@@ -110,9 +110,9 @@ class NightlyUpdateService:
         ]
 
     def _night_state(self, db: Session, username: str, hours_observed: float) -> NightState:
-        rows = self.confidence_repo.get_all_confidences(db, username)
+        confidences = self.confidence_repo.get_all_confidences(db, username)
         return NightState(
-            log_odds={(row.component_id, SymptomFamily(row.family)): row.log_odds for row in rows},
+            log_odds={(c.component_id, c.family): c.log_odds for c in confidences},
             background_totals={
                 family: self.confidence_repo.get_background_total(db, username, family) for family in MODELED_FAMILIES
             },
@@ -121,15 +121,11 @@ class NightlyUpdateService:
 
     def _store(self, db: Session, username: str, update: NightUpdate) -> None:
         """Write a night's changes without committing; run_user_night commits them with the run record."""
-        for family in MODELED_FAMILIES:
-            log_odds = {c: delta for (c, f), delta in update.log_odds.items() if f == family}
-            expected = {c: amount for (c, f), amount in update.expected_reactions.items() if f == family}
-            self.confidence_repo.update_log_odds(db, username, family, log_odds, commit=False)
-            self.confidence_repo.add_expected_reactions(db, username, family, expected, commit=False)
-            if family in update.background_totals:
-                self.confidence_repo.add_background_total(
-                    db, username, family, update.background_totals[family], commit=False
-                )
+        self.confidence_repo.add_to_confidences(
+            db, username, update.log_odds, update.expected_reactions, update.exposure_counts, commit=False
+        )
+        for family, amount in update.background_totals.items():
+            self.confidence_repo.add_background_total(db, username, family, amount, commit=False)
 
 
 def _ingredient_names(food: Food) -> list[str]:

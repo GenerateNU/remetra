@@ -37,7 +37,7 @@ def main():
         with system_access():
             if args.user:
                 count = service.initialize_user_state(db, args.user)
-                print(f"  {args.user}: created {count} rows.")
+                print(f"  {args.user}: created {count} family confidences.")
             else:
                 users = db.query(User).all()
                 total = 0
@@ -48,7 +48,8 @@ def main():
                         total += count
                     else:
                         skipped += 1
-                print(f"  Seeded {total} rows across {len(users) - skipped} users, skipped {skipped} already seeded.")
+                seeded = len(users) - skipped
+                print(f"  Seeded {total} family confidences across {seeded} users, skipped {skipped} already seeded.")
 
         print("Done.")
     finally:

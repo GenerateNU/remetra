@@ -11,6 +11,8 @@ Within a night, in this order:
    confidences and background total as they stand after everything before it. All of one symptom's deltas
    are applied together, so components that are always eaten together stay equal. There are no rounds:
    order dependence within a night is accepted, as it already is across nights.
+3. Exposure counts. Every meal that turned 48 h old in (last_update, now] adds 1 to n_c for each component
+   it has a meaningful amount of.
 """
 
 import math
@@ -22,6 +24,8 @@ from uuid import UUID
 
 from analysis.model_constants import (
     MAX_CONCENTRATION_LEVEL,
+    MAX_LOOKBACK_HOURS,
+    MEANINGFUL_EXPOSURE,
     MIN_SYMPTOM_INTENSITY,
     SYMPTOM_MERGE_HOURS,
     background_rate,
@@ -66,6 +70,7 @@ class NightUpdate:
     log_odds: dict[ConfidenceKey, float] = field(default_factory=dict)
     expected_reactions: dict[ConfidenceKey, float] = field(default_factory=dict)
     background_totals: dict[SymptomFamily, float] = field(default_factory=dict)
+    exposure_counts: dict[UUID, int] = field(default_factory=dict)  # added to n_c
 
 
 def _hours(delta: timedelta) -> float:
@@ -149,6 +154,23 @@ def symptom_pulls(symptom: SymptomEvent, meals: Iterable[MealEvent]) -> dict[UUI
     return dict(totals)
 
 
+def exposure_counts(meals: Iterable[MealEvent], last_update: datetime, now: datetime) -> dict[UUID, int]:
+    """What tonight adds to n_c: 1 per meal with e_{m,c} >= 0.34 that turned 48 h old in (last_update, now].
+
+    48 h is the longest lookback (SKIN), so by then the meal has had its whole window in every family. Each meal
+    is counted in exactly one night, so a catch-up night counts the same as running every night.
+    """
+    settled = timedelta(hours=MAX_LOOKBACK_HOURS)
+    counts: dict[UUID, int] = defaultdict(int)
+    for meal in meals:
+        if not last_update < meal.time + settled <= now:
+            continue
+        for component, exposure in meal.exposures.items():
+            if exposure >= MEANINGFUL_EXPOSURE:
+                counts[component] += 1
+    return dict(counts)
+
+
 def nightly_refresh(
     state: NightState,
     meals: list[MealEvent],
@@ -156,7 +178,7 @@ def nightly_refresh(
     last_update: datetime,
     now: datetime,
 ) -> NightUpdate:
-    """Compute one night's changes to the log-odds, expected reactions and background totals.
+    """Compute one night's changes to the log-odds, expected reactions, background totals and exposure counts.
 
     `meals` must include every meal from the longest lookback before `last_update` up to `now`. Only
     symptoms with onsets in (last_update, now] are scored. Components with no stored confidence are skipped.
@@ -187,4 +209,8 @@ def nightly_refresh(
             update.log_odds[key] = update.log_odds.get(key, 0.0) + delta
         update.background_totals[family] = update.background_totals.get(family, 0.0) + evidence.background_share
 
+    stored = {component for component, _ in state.log_odds}
+    update.exposure_counts = {
+        component: count for component, count in exposure_counts(meals, last_update, now).items() if component in stored
+    }
     return update
