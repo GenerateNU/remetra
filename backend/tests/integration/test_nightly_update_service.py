@@ -19,6 +19,7 @@ from repositories.family_confidence_repository import FamilyConfidenceRepository
 from repositories.food_log_repository import FoodLogRepository
 from repositories.user_model_run_repository import UserModelRunRepository
 from schemas.food_log import FoodLogCreate
+from services.nightly_update_service import NightlyUpdateService
 from services.onboarding_service import CONDITION_FILE, OnboardingService
 from tests.model_state import assert_same_states, restore, snapshot, stored_last_update
 
@@ -36,13 +37,6 @@ SYMPTOM_KINDS = {
     "other": ("Joints", "Aching"),
     "red_flag": ("Chest", "Pain"),
 }
-
-
-def _service():
-    """The service under test (imported here so each test fails on its own until it exists)."""
-    from services.nightly_update_service import NightlyUpdateService
-
-    return NightlyUpdateService()
 
 
 def _ids(logs):
@@ -147,26 +141,26 @@ class TestRunUserNight:
         username = authenticated_user["username"]
         as_of = datetime.now(timezone.utc) + timedelta(days=1)
 
-        _service().run_user_night(db_session, username, as_of)
+        NightlyUpdateService().run_user_night(db_session, username, as_of)
 
         assert stored_last_update(db_session, username) == as_of
         assert FamilyConfidenceRepository().has_confidences(db_session, username)
 
     def test_stamps_last_update(self, db_session, seeded_user, two_days_of_meals):
         """After a run the stored last_update is as_of."""
-        _service().run_user_night(db_session, seeded_user, NIGHT_1)
+        NightlyUpdateService().run_user_night(db_session, seeded_user, NIGHT_1)
 
         assert stored_last_update(db_session, seeded_user) == NIGHT_1
 
     def test_stamps_last_update_with_no_logs(self, db_session, seeded_user):
         """A night with nothing logged still moves last_update forward."""
-        _service().run_user_night(db_session, seeded_user, NIGHT_1)
+        NightlyUpdateService().run_user_night(db_session, seeded_user, NIGHT_1)
 
         assert stored_last_update(db_session, seeded_user) == NIGHT_1
 
     def test_same_night_twice_changes_nothing(self, db_session, seeded_user, two_days_of_meals):
         """Running the same night again leaves every stored value unchanged."""
-        service = _service()
+        service = NightlyUpdateService()
         service.run_user_night(db_session, seeded_user, NIGHT_1)
         after_first = snapshot(db_session, seeded_user)
 
@@ -176,7 +170,7 @@ class TestRunUserNight:
 
     def test_late_run_for_earlier_night_is_a_no_op(self, db_session, seeded_user, two_days_of_meals):
         """A delayed job for a night already covered by catch-up changes nothing."""
-        service = _service()
+        service = NightlyUpdateService()
         service.run_user_night(db_session, seeded_user, NIGHT_2)
         after_catch_up = snapshot(db_session, seeded_user)
 
@@ -186,7 +180,7 @@ class TestRunUserNight:
 
     def test_missed_night_matches_running_every_night(self, db_session, seeded_user, two_days_of_meals):
         """With no symptoms, skipping a night and catching up ends in the same state as running both nights."""
-        service = _service()
+        service = NightlyUpdateService()
         initial = snapshot(db_session, seeded_user)
 
         # Missed night: jump straight to night 2.
@@ -209,7 +203,7 @@ class TestRunUserNight:
         log_symptom("skin", T0 + timedelta(hours=5))
         log_meal(T0 + timedelta(hours=1))
 
-        _service().run_user_night(db_session, seeded_user, NIGHT_1)
+        NightlyUpdateService().run_user_night(db_session, seeded_user, NIGHT_1)
 
         assert stored_last_update(db_session, seeded_user) == NIGHT_1
         assert FamilyConfidenceRepository().get_background_total(db_session, seeded_user, SymptomFamily.SKIN) > 0
@@ -224,7 +218,7 @@ class TestCollectNightLogs:
         outside = log_meal(T0 - timedelta(hours=48, seconds=1))
         recent = log_meal(T0 + timedelta(hours=2))
 
-        meals, symptoms = _service().collect_night_logs(db_session, seeded_user, T0, NIGHT_1)
+        meals, symptoms = NightlyUpdateService().collect_night_logs(db_session, seeded_user, T0, NIGHT_1)
 
         assert symptoms == []
         assert _ids(meals) == {inside.id, recent.id}
@@ -235,7 +229,7 @@ class TestCollectNightLogs:
         log_symptom("gi", T0)
         log_symptom("gi", T0 - timedelta(hours=3))
 
-        _, symptoms = _service().collect_night_logs(db_session, seeded_user, T0, NIGHT_1)
+        _, symptoms = NightlyUpdateService().collect_night_logs(db_session, seeded_user, T0, NIGHT_1)
 
         assert symptoms == []
 
@@ -243,7 +237,7 @@ class TestCollectNightLogs:
         gi = log_symptom("gi", T0 + timedelta(hours=2))
         skin = log_symptom("skin", T0 + timedelta(hours=3))
 
-        _, symptoms = _service().collect_night_logs(db_session, seeded_user, T0, NIGHT_1)
+        _, symptoms = NightlyUpdateService().collect_night_logs(db_session, seeded_user, T0, NIGHT_1)
 
         assert {(s.id, s.family) for s in symptoms} == {(gi.id, SymptomFamily.GI), (skin.id, SymptomFamily.SKIN)}
 
@@ -252,7 +246,7 @@ class TestCollectNightLogs:
         """Symptoms with no family confidences are not observed."""
         log_symptom(kind, T0 + timedelta(hours=2))
 
-        _, symptoms = _service().collect_night_logs(db_session, seeded_user, T0, NIGHT_1)
+        _, symptoms = NightlyUpdateService().collect_night_logs(db_session, seeded_user, T0, NIGHT_1)
 
         assert symptoms == []
 
@@ -265,7 +259,7 @@ class TestWithoutSignedInUser:
         token = current_username.set(None)
         try:
             with system_access():
-                _service().run_user_night(db_session, seeded_user, NIGHT_1)
+                NightlyUpdateService().run_user_night(db_session, seeded_user, NIGHT_1)
                 assert stored_last_update(db_session, seeded_user) == NIGHT_1
         finally:
             current_username.reset(token)

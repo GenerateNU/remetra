@@ -36,6 +36,7 @@ from models.user_family_confidence import UserFamilyConfidence
 from repositories.family_confidence_repository import FamilyConfidenceRepository
 from repositories.user_model_run_repository import UserModelRunRepository
 from services.family_confidence_service import FamilyConfidenceService
+from services.nightly_update_service import NightlyUpdateService
 from services.onboarding_service import OnboardingService
 
 GI = SymptomFamily.GI
@@ -76,13 +77,6 @@ def logit(q: float) -> float:
 
 def probability(log_odds: float) -> float:
     return 1 / (1 + math.exp(-log_odds))
-
-
-def run_night(db_session, username, as_of):
-    """Run one user's nightly update (imported here so each test fails on its own until the service exists)."""
-    from services.nightly_update_service import NightlyUpdateService
-
-    NightlyUpdateService().run_user_night(db_session, username, as_of)
 
 
 class Diary:
@@ -164,7 +158,7 @@ class Diary:
 
     def night(self, *nights: datetime) -> None:
         for as_of in nights:
-            run_night(self.db, self.username, as_of)
+            NightlyUpdateService().run_user_night(self.db, self.username, as_of)
 
 
 @pytest.fixture
@@ -539,8 +533,6 @@ class TestNightBookkeeping:
 
         The night runs in its own session on a SAVEPOINT, so its rollback leaves the test's data in place.
         """
-        from services.nightly_update_service import NightlyUpdateService
-
         diary.eat(12, "test plain bread")
         diary.feel(16)
         db_session.flush()

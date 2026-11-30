@@ -1,6 +1,7 @@
 """Pure math for model v2: meal strength, timing curves and evidence functions. No database access."""
 
 import math
+from dataclasses import dataclass
 from uuid import UUID
 
 from analysis.model_constants import (
@@ -96,34 +97,31 @@ def meal_strength(family: SymptomFamily, exposure: float) -> float:
     return -math.log(1 - REACTION_CHANCE[family] * exposure)
 
 
+@dataclass(frozen=True)
+class SymptomEvidence:
+    """What one symptom adds: log-odds per component, and the background's share of the symptom."""
+
+    log_odds: dict[UUID, float]  # ln(1 + P_c / O_c) for each component with a pull
+    background_share: float  # lambda_f / S: added to the background total B_f
+
+
 def symptom_evidence(
     pulls: dict[UUID, float],
     confidences: dict[UUID, float],
     background_rate: float,
-) -> dict[UUID, float]:
-    """Compute delta log-odds for each component after a symptom.
+) -> SymptomEvidence:
+    """Score one symptom against every component that pulls towards it.
 
-    S = lambda_f + sum(q_c * P_c), O_c = S - q_c * P_c, delta_l_c = ln(1 + P_c / O_c).
+    S = lambda_f + sum(q_c * P_c), O_c = S - q_c * P_c, delta_l_c = ln(1 + P_c / O_c). A component's own
+    confidence is not in its ratio, and every delta comes from the same confidences, so components with the
+    same pull get the same delta. The background share lambda_f / S uses the same S.
     """
-    s_total = background_rate + sum(confidences.get(c, 0.0) * p for c, p in pulls.items())
+    total = background_rate + sum(confidences.get(c, 0.0) * p for c, p in pulls.items())
 
     deltas: dict[UUID, float] = {}
     for c, p_c in pulls.items():
-        q_c = confidences.get(c, 0.0)
-        o_c = s_total - q_c * p_c
-        if o_c <= 0 or p_c <= 0:
-            deltas[c] = 0.0
-        else:
-            deltas[c] = math.log(1.0 + p_c / o_c)
-    return deltas
-
-
-def expected_reaction_penalty(
-    strengths: dict[UUID, float],
-    share: float,
-) -> dict[UUID, float]:
-    """Compute delta log-odds (negative) for each component from expected reactions.
-
-    delta_l_c = -a_{c,f} * K_f(a, b).
-    """
-    return {c: -(a * share) for c, a in strengths.items()}
+        others = total - confidences.get(c, 0.0) * p_c
+        if p_c > 0 and others > 0:
+            deltas[c] = math.log1p(p_c / others)
+    share = background_rate / total if total > 0 else 0.0
+    return SymptomEvidence(log_odds=deltas, background_share=share)

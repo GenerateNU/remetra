@@ -1,94 +1,190 @@
-from dataclasses import dataclass
+"""One user's nightly model v2 update, as pure math over meals and symptoms. No database access.
+
+docs/model-v2-draft.md ("Each night") is the spec. NightlyUpdateService loads the night's logs and the stored
+state, calls nightly_refresh, and stores the returned changes in one transaction.
+
+Within a night, in this order:
+1. Expected reactions. Every meal whose timing window overlaps (last_update, now] lowers each of its
+   components' log-odds by its meal strength times the share of the window that fell tonight, whether or
+   not a symptom happened.
+2. Symptoms, earliest onset first. Each is scored once against every meal in its lookback window, using the
+   confidences and background total as they stand after everything before it. All of one symptom's deltas
+   are applied together, so components that are always eaten together stay equal. There are no rounds:
+   order dependence within a night is accepted, as it already is across nights.
+"""
+
+import math
+from collections import defaultdict
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from analysis.model_constants import DEFAULT_LOOKBACK_HOURS, LOOKBACK_HOURS
-from models.symptom_family import SymptomFamily
-from schemas.food_log import FoodLogResponse
+from analysis.model_constants import (
+    MAX_CONCENTRATION_LEVEL,
+    MIN_SYMPTOM_INTENSITY,
+    SYMPTOM_MERGE_HOURS,
+    background_rate,
+)
+from analysis.timing import meal_strength, symptom_evidence, timing_density, timing_share
+from models.symptom_family import MODELED_FAMILIES, SymptomFamily
 from schemas.symptom_log import SymptomLogResponse
 
-
-def lookback(family: SymptomFamily | None) -> timedelta:
-    """How far before a symptom a meal can still have caused it (LOOKBACK_HOURS, or the default if unmodeled)."""
-    return timedelta(hours=LOOKBACK_HOURS.get(family, DEFAULT_LOOKBACK_HOURS))
-
-
-@dataclass
-class SymptomMealMap:
-    food_log: FoodLogResponse
-    symptoms: dict[UUID, timedelta]
-    food_time: datetime
+# A family confidence is keyed by (component id, symptom family)
+ConfidenceKey = tuple[UUID, SymptomFamily]
 
 
 @dataclass(frozen=True)
-class PairTiming:
-    """Timing curve weight for one food log - symptom log pair."""
+class MealEvent:
+    """A meal: when it was eaten, and its exposure e_{m,c} (0 to 1) to each component in it."""
 
-    food_log_id: UUID
-    symptom_log_id: UUID
-    time_elapsed: timedelta
-    weight: float
+    time: datetime
+    exposures: Mapping[UUID, float]
+
+
+@dataclass(frozen=True)
+class SymptomEvent:
+    """A symptom after pre-processing: its onset and its family."""
+
+    time: datetime
+    family: SymptomFamily
+
+
+@dataclass
+class NightState:
+    """The stored state a night starts from."""
+
+    log_odds: dict[ConfidenceKey, float]
+    background_totals: dict[SymptomFamily, float]  # B_f
+    hours_observed: float  # H at the end of the night
+
+
+@dataclass
+class NightUpdate:
+    """What a night adds to the stored state. Keys with no change are left out."""
+
+    log_odds: dict[ConfidenceKey, float] = field(default_factory=dict)
+    expected_reactions: dict[ConfidenceKey, float] = field(default_factory=dict)
+    background_totals: dict[SymptomFamily, float] = field(default_factory=dict)
+
+
+def _hours(delta: timedelta) -> float:
+    return delta.total_seconds() / 3600.0
+
+
+def _probability(log_odds: float) -> float:
+    return 1.0 / (1.0 + math.exp(-log_odds))
+
+
+def ingredient_exposures(levels: Iterable[tuple[UUID, int]]) -> dict[UUID, float]:
+    """Exposure from one standard serving of an ingredient: level / 3 per component. Level 0 is left out.
+
+    Portion sizes are ignored (spec open item 9): every logged ingredient counts as one standard serving.
+    """
+    return {component: level / MAX_CONCENTRATION_LEVEL for component, level in levels if level > 0}
+
+
+def meal_exposures(ingredients: Iterable[Mapping[UUID, float]]) -> dict[UUID, float]:
+    """e_{m,c}: each component's exposure summed over the meal's ingredients, capped at 1 (one full serving)."""
+    totals: dict[UUID, float] = defaultdict(float)
+    for exposures in ingredients:
+        for component, exposure in exposures.items():
+            totals[component] += exposure
+    return {component: min(1.0, total) for component, total in totals.items()}
+
+
+def prepare_symptoms(symptoms: Iterable[SymptomLogResponse]) -> list[SymptomEvent]:
+    """Turn symptom logs into the symptoms the model scores, earliest first.
+
+    Keeps logs with intensity >= 3 in a modeled family. Same-family logs whose onsets are within 3 hours of
+    a kept symptom's onset are merged into it (bloating and cramps at 9 pm are one GI symptom). The window
+    is anchored at that first onset, so a steady stream of logs still counts once every 3 hours.
+    """
+    kept = sorted(
+        (s for s in symptoms if s.intensity >= MIN_SYMPTOM_INTENSITY and s.family in MODELED_FAMILIES),
+        key=lambda s: s.timestamp,
+    )
+    merge_window = timedelta(hours=SYMPTOM_MERGE_HOURS)
+    last_onset: dict[SymptomFamily, datetime] = {}
+    events = []
+    for symptom in kept:
+        onset = last_onset.get(symptom.family)
+        if onset is not None and symptom.timestamp - onset <= merge_window:
+            continue
+        last_onset[symptom.family] = symptom.timestamp
+        events.append(SymptomEvent(time=symptom.timestamp, family=SymptomFamily(symptom.family)))
+    return events
+
+
+def window_decreases(
+    meals: Iterable[MealEvent], family: SymptomFamily, last_update: datetime, now: datetime
+) -> dict[UUID, float]:
+    """Expected reactions per component for the part of each meal's window in (last_update, now].
+
+    sum over meals of a_{m,c,f} * K_f(max(0, t_last - t_m), min(T_f, t_now - t_m)).
+    """
+    totals: dict[UUID, float] = defaultdict(float)
+    for meal in meals:
+        share = timing_share(family, _hours(last_update - meal.time), _hours(now - meal.time))
+        if share <= 0:
+            continue
+        for component, exposure in meal.exposures.items():
+            totals[component] += meal_strength(family, exposure) * share
+    return dict(totals)
+
+
+def symptom_pulls(symptom: SymptomEvent, meals: Iterable[MealEvent]) -> dict[UUID, float]:
+    """P_{j,c}: how strongly each component's recent meals were pushing towards the symptom when it started.
+
+    sum over meals in the family's lookback before the onset of a_{m,c,f} * k_f(t_j - t_m). The timing
+    curve's height is used, not its share: a symptom happens at one moment.
+    """
+    totals: dict[UUID, float] = defaultdict(float)
+    for meal in meals:
+        density = timing_density(symptom.family, _hours(symptom.time - meal.time))
+        if density <= 0:
+            continue
+        for component, exposure in meal.exposures.items():
+            totals[component] += meal_strength(symptom.family, exposure) * density
+    return dict(totals)
 
 
 def nightly_refresh(
-    new_meals: list[FoodLogResponse],
-    new_symptoms: list[SymptomLogResponse],
-    now: datetime,
+    state: NightState,
+    meals: list[MealEvent],
+    symptoms: list[SymptomEvent],
     last_update: datetime,
-) -> list[PairTiming]:
-    """Return the timing curve weight for every linked food log - symptom log pair."""
-    symptoms_by_id = {symptom.id: symptom for symptom in new_symptoms}
-    results = []
-    for meal_map in symptom_meal_map(new_meals, new_symptoms, now, last_update):
-        for symptom_log_id, time_elapsed in meal_map.symptoms.items():
-            weight = update(
-                food_log_id=meal_map.food_log.id,
-                symptom_log_id=symptom_log_id,
-                time_elapsed=time_elapsed,
-                family=symptoms_by_id[symptom_log_id].family,
-            )
-            results.append(PairTiming(meal_map.food_log.id, symptom_log_id, time_elapsed, weight))
-
-    return results
-
-
-def update(
-    food_log_id: UUID,
-    symptom_log_id: UUID,
-    time_elapsed: timedelta,
-    family: str,
-) -> float:
-    """Return how strongly the timing links this meal to this symptom."""
-    pass
-
-
-def symptom_meal_map(
-    new_meals: list[FoodLogResponse],
-    new_symptoms: list[SymptomLogResponse],
     now: datetime,
-    last_update: datetime | None = None,
-):
-    """Map each symptom to the meals that occurred within the relevant lookback window."""
-    meal_dict = {}
-    for symptom in new_symptoms:
-        if last_update is None:
-            in_window = now - timedelta(hours=24) <= symptom.timestamp <= now
-        else:
-            in_window = last_update < symptom.timestamp <= now
-        if in_window:
-            lookback_end = symptom.timestamp - lookback(symptom.family)
+) -> NightUpdate:
+    """Compute one night's changes to the log-odds, expected reactions and background totals.
 
-            for meal in new_meals:
-                if meal.timestamp >= lookback_end and meal.timestamp <= symptom.timestamp:
-                    if meal.id not in meal_dict:
-                        meal_dict[meal.id] = []
-                    meal_dict[meal.id].append(symptom)
+    `meals` must include every meal from the longest lookback before `last_update` up to `now`. Only
+    symptoms with onsets in (last_update, now] are scored. Components with no stored confidence are skipped.
+    """
+    update = NightUpdate()
 
-    meal_maps = []
-    for meal in new_meals:
-        symptoms = {}
-        for symptom in meal_dict.get(meal.id, []):
-            symptoms[symptom.id] = symptom.timestamp - meal.timestamp
-        meal_maps.append(SymptomMealMap(food_log=meal, symptoms=symptoms, food_time=meal.timestamp))
+    def current(key: ConfidenceKey) -> float:
+        return state.log_odds[key] + update.log_odds.get(key, 0.0)
 
-    return meal_maps
+    for family in MODELED_FAMILIES:
+        for component, amount in window_decreases(meals, family, last_update, now).items():
+            key = (component, family)
+            if key in state.log_odds:
+                update.log_odds[key] = update.log_odds.get(key, 0.0) - amount
+                update.expected_reactions[key] = update.expected_reactions.get(key, 0.0) + amount
+
+    tonight = sorted((s for s in symptoms if last_update < s.time <= now), key=lambda s: s.time)
+    for symptom in tonight:
+        family = symptom.family
+        pulls = {c: p for c, p in symptom_pulls(symptom, meals).items() if (c, family) in state.log_odds}
+        confidences = {c: _probability(current((c, family))) for c in pulls}
+        total = state.background_totals.get(family, 0.0) + update.background_totals.get(family, 0.0)
+        rate = background_rate(family, total, state.hours_observed)
+
+        evidence = symptom_evidence(pulls, confidences, rate)
+        for component, delta in evidence.log_odds.items():
+            key = (component, family)
+            update.log_odds[key] = update.log_odds.get(key, 0.0) + delta
+        update.background_totals[family] = update.background_totals.get(family, 0.0) + evidence.background_share
+
+    return update

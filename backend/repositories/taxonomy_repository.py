@@ -1,4 +1,5 @@
 import logging
+from collections import defaultdict
 from uuid import UUID
 
 import sqlalchemy as sa
@@ -28,21 +29,29 @@ class TaxonomyRepository:
         )
         return [(slug, concentration_level) for slug, concentration_level in db.execute(query).all()]
 
-    def get_components_for_ingredient_id(self, db: Session, ingredient_id: UUID) -> list[tuple[UUID, int]] | None:
-        """Return (component_id, concentration_level) pairs for an ingredient, ordered by component_id.
+    def get_component_levels_by_ingredient_name(
+        self, db: Session, names: set[str]
+    ) -> dict[str, list[tuple[UUID, int]]]:
+        """(component_id, concentration_level) pairs for each named ingredient, keyed by lower-cased name.
 
-        Returns None if the ingredient doesn't exist, and [] if it exists but has no components.
-        Level-0 components are included; callers decide whether to skip them.
+        A name matches an ingredient's slug or canonical_name, ignoring case. Names that match no ingredient
+        are left out. Level-0 pairs are included; callers decide whether to skip them.
         """
-        logging.info(f"Retrieving components for ingredient id {ingredient_id} from database")
-        if db.get(Ingredient, ingredient_id) is None:
-            return None
+        keys = {name.strip().lower() for name in names}
+        if not keys:
+            return {}
+        slug = sa.func.lower(Ingredient.slug)
+        canonical_name = sa.func.lower(Ingredient.canonical_name)
         query = (
-            sa.select(IngredientComponent.component_id, IngredientComponent.concentration_level)
-            .where(IngredientComponent.ingredient_id == ingredient_id)
-            .order_by(IngredientComponent.component_id)
+            sa.select(slug, canonical_name, IngredientComponent.component_id, IngredientComponent.concentration_level)
+            .join(IngredientComponent, IngredientComponent.ingredient_id == Ingredient.id)
+            .where(sa.or_(slug.in_(keys), canonical_name.in_(keys)))
         )
-        return [(component_id, concentration_level) for component_id, concentration_level in db.execute(query).all()]
+        levels: dict[str, list[tuple[UUID, int]]] = defaultdict(list)
+        for ingredient_slug, ingredient_name, component_id, level in db.execute(query).all():
+            for key in {ingredient_slug, ingredient_name} & keys:
+                levels[key].append((component_id, level))
+        return dict(levels)
 
     def ingredient_ids_for(
         self,

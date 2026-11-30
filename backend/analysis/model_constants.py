@@ -31,8 +31,16 @@ LOOKBACK_HOURS = {
     SymptomFamily.SKIN: 48,
 }
 
-# Lookback for symptoms with no modeled family (None or OTHER), so meals still link to them
-DEFAULT_LOOKBACK_HOURS = 36
+# The longest meal lookback: a meal this old can still count towards tonight's update
+MAX_LOOKBACK_HOURS = max(LOOKBACK_HOURS.values())
+
+# Highest concentration level in the ingredient map; one serving at this level is exposure 1
+MAX_CONCENTRATION_LEVEL = 3
+
+# Symptom pre-processing: only symptoms at least this intense count, and same-family symptoms whose onsets
+# are within this many hours of the first one are merged into one symptom at that first onset
+MIN_SYMPTOM_INTENSITY = 3
+SYMPTOM_MERGE_HOURS = 3
 
 # Timing curve parameters: (median_hours, spread)
 # GI and HEAD use a single log-normal; SKIN mixes an early and a late curve

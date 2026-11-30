@@ -143,7 +143,9 @@ class FamilyConfidenceRepository:
             db.rollback()
             raise
 
-    def add_background_total(self, db: Session, username: str, family: SymptomFamily, amount: float) -> None:
+    def add_background_total(
+        self, db: Session, username: str, family: SymptomFamily, amount: float, commit: bool = True
+    ) -> None:
         """Add an amount to the user's background total for a family."""
         try:
             db.execute(
@@ -154,7 +156,8 @@ class FamilyConfidenceRepository:
                 )
                 .values(background_total=UserBackgroundTotal.background_total + amount)
             )
-            db.commit()
+            if commit:
+                db.commit()
         except Exception:
             db.rollback()
             raise
