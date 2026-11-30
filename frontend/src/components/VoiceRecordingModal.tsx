@@ -1,6 +1,11 @@
 import { View, Text } from 'react-native';
-import { useState, useRef } from 'react';
-import { Audio } from 'expo-av';
+import { useState } from 'react';
+import {
+  AudioModule,
+  RecordingPresets,
+  setAudioModeAsync,
+  useAudioRecorder,
+} from 'expo-audio';
 import { BaseAddModal } from './BaseAddModal';
 
 interface Props {
@@ -15,35 +20,29 @@ export function VoiceRecordingModal({ visible, onClose, onRecordingComplete }: P
   const [state, setState] = useState<RecordingState>('idle');
   const [error, setError] = useState('');
   const [uri, setUri] = useState<string | null>(null);
-  const recordingRef = useRef<Audio.Recording | null>(null);
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
   const startRecording = async () => {
     setError('');
-    const { status } = await Audio.requestPermissionsAsync();
-    if (status !== 'granted') {
+    const { granted } = await AudioModule.requestRecordingPermissionsAsync();
+    if (!granted) {
       setError('Microphone access is needed for voice logging.');
       return;
     }
 
-    await Audio.setAudioModeAsync({
-      allowsRecordingIOS: true,
-      playsInSilentModeIOS: true,
+    await setAudioModeAsync({
+      allowsRecording: true,
+      playsInSilentMode: true,
     });
 
-    const { recording } = await Audio.Recording.createAsync(
-      Audio.RecordingOptionsPresets.HIGH_QUALITY,
-    );
-    recordingRef.current = recording;
+    await recorder.prepareToRecordAsync();
+    recorder.record();
     setState('recording');
   };
 
   const stopRecording = async () => {
-    const recording = recordingRef.current;
-    if (!recording) return;
-
-    await recording.stopAndUnloadAsync();
-    const recordingUri = recording.getURI();
-    recordingRef.current = null;
+    await recorder.stop();
+    const recordingUri = recorder.uri;
 
     if (!recordingUri) {
       setError('Recording failed. Please try again.');
@@ -63,9 +62,8 @@ export function VoiceRecordingModal({ visible, onClose, onRecordingComplete }: P
   };
 
   const handleClose = () => {
-    if (recordingRef.current) {
-      recordingRef.current.stopAndUnloadAsync();
-      recordingRef.current = null;
+    if (state === 'recording') {
+      recorder.stop();
     }
     setState('idle');
     setError('');
