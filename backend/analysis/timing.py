@@ -88,9 +88,12 @@ def timing_share(family: SymptomFamily, a: float, b: float) -> float:
 
 
 def meal_strength(family: SymptomFamily, exposure: float) -> float:
-    """Expected number of family reactions from one serving if the component is a real trigger.
+    """a_{m,c,f} = -ln(1 - s_f * e_{m,c}): the log-odds penalty for a meal whose whole window passes quietly.
 
-    a_{c,f} = -ln(1 - s_f * e_c).
+    If the component is a real trigger, the chance its meal causes no family reaction is 1 - s_f * e, so a
+    quiet window multiplies its odds by (1 - s_f * e), taking a off the log-odds. Spread over the timing
+    curve (a * k_f(delta)), the same number is the trigger's reaction rate after the meal, which the pulls
+    use. `exposure` is the meal's exposure to the component, capped at 1.
     """
     if not 0 <= exposure <= 1:
         raise ValueError(f"exposure must be between 0 and 1, got {exposure}")
