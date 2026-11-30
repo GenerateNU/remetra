@@ -5,9 +5,8 @@ the intended algorithm ([model-v2-draft.md](../model-v2-draft.md), [model-v2-ove
 Plan: fix these test-first. Write the hand-derived cases at the bottom as failing tests with mock users,
 then implement.
 
-**Status:** gaps 1–4 and 6 are resolved on `feat/model-v2-nightly-update`. Gap 5 is kept on purpose (open
-item 9). Gap 7 is open, waiting on a schema decision. Failing tests: `b1465e9` (the 13 cases), `5d61266`
-(edge cases).
+**Status:** gaps 1–4, 6 and 7 are resolved on `feat/model-v2-nightly-update`. Gap 5 is kept on purpose
+(open item 9). Failing tests: `b1465e9` (the 13 cases), `5d61266` (edge cases), `1288c18` (gap 7).
 
 ## Gaps
 
@@ -85,8 +84,8 @@ The spec adds 1 to n_c for each meal with e ≥ 0.34 that reached 48 h old durin
 explore scores and the "Looks fine" label). No table holds a per-user, per-component count since
 `UserComponentState` was removed (#181), so the nightly update doesn't track it yet.
 
-**Open, planned for a follow-up PR:** replace `user_family_confidences` (one row per user, component and
-family) with one row per user and component, which also gives n_c a home:
+**Fix:** replace `user_family_confidences` (one row per user, component and family) with one row per user
+and component, which also gives n_c a home:
 
 | Column | |
 |---|---|
@@ -101,6 +100,15 @@ become column names: the repository has to map rows to and from the `(component,
 nightly math uses, and a new family would need a schema change. `user_background_totals` stays as it is.
 The nightly update then adds 1 to n_c for each meal with e ≥ 0.34 that turned 48 h old in (t_last, t_now],
 in the same transaction as the rest of the night.
+
+**Resolved** in `3e2f99e`. The table is `user_component_confidences`. `FAMILY_COLUMNS` in
+`models/user_component_confidence.py` is the only place a family's column names appear, so a new family is
+one entry there plus its columns (and a schema reset, as the long table's `family` CHECK constraint needed).
+`FamilyConfidenceRepository` maps rows to and from `(component, family)` keys, and the nightly math is unchanged
+apart from `nightly_refresh.exposure_counts`. The 48 h is the longest lookback (`MAX_LOOKBACK_HOURS`), so the
+meals the night already loads cover every meal that can turn 48 h old in it. The old table's rows are not
+copied: `drop_all_tables` drops it, the startup schema check warns while it is still there, and a user with no
+rows in the new table starts again from their onboarding values at their next nightly run.
 
 ## Hand-derived test cases (GI family)
 

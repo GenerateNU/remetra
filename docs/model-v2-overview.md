@@ -9,8 +9,9 @@ Confidences are stored per component and symptom family pair, per user. There ar
 40 components, so there are 120 confidence scores stored per user. Every score starts at 4%, raised for
 components the user flagged at onboarding (suspected foods, or conditions like IBS). The scores are stored
 in log-odds form, and they can be converted to odds or probability with a simple translation. Storing
-log-odds means evidence can be added instead of multiplied. They are stored in the user_family_confidence
-table.
+log-odds means evidence can be added instead of multiplied. They are stored in the user_component_confidences
+table, one row per user and component with a column per family, which also holds the component's exposure
+count.
 
 ## Exposure and meal strength
 
