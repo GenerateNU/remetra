@@ -15,9 +15,11 @@ that check a symptom's ratio pin it there by setting B = lambda_GI x H for the n
 
 import math
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import delete, update
+from sqlalchemy.orm import Session
 
 from analysis.model_constants import INITIAL_LOG_ODDS
 from models.component import Component
@@ -26,7 +28,7 @@ from models.food_log import FoodLog
 from models.ingredient import Ingredient
 from models.ingredient_component import IngredientComponent
 from models.symptom import Symptom
-from models.symptom_family import SymptomFamily
+from models.symptom_family import MODELED_FAMILIES, SymptomFamily
 from models.symptom_log import SymptomLog
 from models.user import User
 from models.user_background_total import UserBackgroundTotal
@@ -86,27 +88,28 @@ def run_night(db_session, username, as_of):
 class Diary:
     """A mock user's food and symptom diary, plus readers for their stored model state."""
 
-    def __init__(self, db_session, username, components):
+    def __init__(self, db_session, username, components, origin: datetime = T0):
         self.db = db_session
+        self.origin = origin
         self.username = username
         self.components = components
         self._symptoms: dict[str, Symptom] = {}
 
     def eat(self, hours: float, *ingredients: str, name: str | None = None) -> FoodLog:
-        """Log one food made of `ingredients`, eaten `hours` after T0."""
+        """Log one food made of `ingredients`, eaten `hours` after the origin (T0 unless set)."""
         food_name = name or " + ".join(ingredients)
         food = self.db.query(Food).filter(Food.name == food_name, Food.username == self.username).one_or_none()
         if food is None:
             food = Food(name=food_name, ingredients=list(ingredients), username=self.username)
             self.db.add(food)
             self.db.flush()
-        log = FoodLog(username=self.username, food_id=food.id, timestamp=at(hours))
+        log = FoodLog(username=self.username, food_id=food.id, timestamp=self.origin + timedelta(hours=hours))
         self.db.add(log)
         self.db.flush()
         return log
 
     def feel(self, hours: float, kind: str = "gi", intensity: int = 5) -> SymptomLog:
-        """Log a symptom of `kind` starting `hours` after T0."""
+        """Log a symptom of `kind` starting `hours` after the origin (T0 unless set)."""
         if kind not in self._symptoms:
             location, sensation = SYMPTOM_KINDS[kind]
             symptom = Symptom(username=self.username, name=kind, location=location, sensation=sensation)
@@ -114,7 +117,10 @@ class Diary:
             self.db.flush()
             self._symptoms[kind] = symptom
         log = SymptomLog(
-            username=self.username, symptom_id=self._symptoms[kind].id, intensity=intensity, timestamp=at(hours)
+            username=self.username,
+            symptom_id=self._symptoms[kind].id,
+            intensity=intensity,
+            timestamp=self.origin + timedelta(hours=hours),
         )
         self.db.add(log)
         self.db.flush()
@@ -396,3 +402,158 @@ class TestCase13Background:
         assert diary.background() == pytest.approx(6.0, abs=1e-9)
         rate = FamilyConfidenceService().get_background_rate(diary.db, diary.username, GI, as_of=last_night)
         assert rate == pytest.approx(0.0093, rel=REL)
+
+
+class TestSymptomPreprocessing:
+    """Only symptoms with intensity >= 3 in a modeled family count; same-family onsets within 3 h are one."""
+
+    def test_symptom_in_unmodeled_family_is_skipped(self, diary):
+        diary.eat(12, "test plain bread")
+        diary.feel(16, kind="other")
+
+        diary.night(NIGHT_1)
+
+        assert diary.evidence("gluten", INITIAL_LOG_ODDS) == pytest.approx(0.0, abs=1e-12)
+        assert [diary.background(family) for family in MODELED_FAMILIES] == [0.0, 0.0, 0.0]
+
+    @pytest.mark.parametrize("intensity, counted", [(2, 0.0), (3, 1.0)])
+    def test_intensity_below_three_is_skipped(self, diary, intensity, counted):
+        diary.feel(16, intensity=intensity)
+
+        diary.night(NIGHT_1)
+
+        assert diary.background() == pytest.approx(counted, abs=1e-12)
+
+    def test_symptoms_within_three_hours_count_once(self, diary):
+        diary.feel(16)
+        diary.feel(17.5)
+
+        diary.night(NIGHT_1)
+
+        assert diary.background() == pytest.approx(1.0, abs=1e-12)
+
+    def test_merged_symptom_is_scored_at_its_earliest_onset(self, diary):
+        """Onsets 4 h and 6 h after the meal: one update with the 4 h ratio 7.88 (6 h alone would be 5.03)."""
+        diary.eat(12, "test plain bread")
+        diary.feel(16)
+        diary.feel(18)
+        diary.pin_background_rate(NIGHT_1)
+
+        diary.night(NIGHT_1)
+
+        assert math.exp(diary.evidence("gluten", INITIAL_LOG_ODDS)) == pytest.approx(7.88, rel=REL)
+
+    def test_symptom_before_last_update_is_not_processed(self, diary):
+        """A late entry whose onset belongs to a night that already ran is left out."""
+        diary.feel(-1)
+
+        diary.night(NIGHT_1)
+
+        assert diary.background() == 0.0
+
+    def test_symptom_changes_only_its_own_family(self, diary):
+        diary.eat(12, "test plain bread")
+        diary.feel(16)
+
+        diary.night(NIGHT_1)
+
+        assert diary.evidence("gluten", INITIAL_LOG_ODDS) > 0
+        for family in (SymptomFamily.SKIN, SymptomFamily.HEAD):
+            assert diary.evidence("gluten", INITIAL_LOG_ODDS, family) == pytest.approx(0.0, abs=1e-12)
+            assert diary.row("gluten", family).expected_reactions > 0
+
+
+class TestMeals:
+    """How logged foods become meals: one meal per eating time, ingredients matched to the taxonomy."""
+
+    def test_meal_before_last_update_explains_tonight_symptom(self, diary):
+        """Eaten 2 h before the last run, symptom 4 h later: same ratio 7.88 as any well-timed symptom."""
+        diary.eat(-2, "test plain bread")
+        diary.feel(2)
+        diary.pin_background_rate(NIGHT_1)
+
+        diary.night(NIGHT_1)
+
+        assert math.exp(diary.evidence("gluten", INITIAL_LOG_ODDS)) == pytest.approx(7.88, rel=REL)
+
+    def test_foods_logged_at_the_same_time_are_one_meal(self, diary):
+        """Bread and pasta logged separately at 01:00: one full serving of gluten, a = 0.5108."""
+        diary.eat(1, "test plain bread")
+        diary.eat(1, "test pasta")
+
+        diary.night(NIGHT_1, NIGHT_2)
+
+        assert diary.row("gluten").expected_reactions == pytest.approx(0.5108, rel=1e-3)
+
+    def test_foods_logged_at_different_times_are_separate_meals(self, diary):
+        diary.eat(1, "test plain bread")
+        diary.eat(2, "test pasta")
+
+        diary.night(NIGHT_1, NIGHT_2)
+
+        assert diary.row("gluten").expected_reactions == pytest.approx(1.0217, rel=1e-3)
+
+    def test_ingredients_match_canonical_name_or_slug_ignoring_case(self, diary):
+        diary.eat(1, "Test Plain Bread")
+        diary.eat(2, "TEST_PASTA")
+
+        diary.night(NIGHT_1, NIGHT_2)
+
+        assert diary.row("gluten").expected_reactions == pytest.approx(1.0217, rel=1e-3)
+
+    def test_unknown_ingredients_are_ignored(self, diary):
+        diary.eat(1, "dragon fruit", "test plain bread")
+
+        diary.night(NIGHT_1, NIGHT_2)
+
+        assert diary.row("gluten").expected_reactions == pytest.approx(0.5108, rel=1e-3)
+
+    def test_food_without_ingredients_is_matched_by_its_name(self, diary):
+        diary.eat(1, name="test plain bread")
+
+        diary.night(NIGHT_1, NIGHT_2)
+
+        assert diary.row("gluten").expected_reactions == pytest.approx(0.5108, rel=1e-3)
+
+
+class TestNightBookkeeping:
+    def test_first_night_seeds_the_user_and_runs_from_sign_up(self, db_session, authenticated_user, components):
+        """No confidences and no previous run: the night seeds them, then covers everything since seeding."""
+        username = authenticated_user["username"]
+        started = datetime.now(timezone.utc)
+        diary = Diary(db_session, username, components, origin=started)
+        diary.eat(2, "test plain bread")
+        diary.feel(6)
+        as_of = started + timedelta(days=1)
+
+        diary.night(as_of)
+
+        db_session.expire_all()
+        assert UserModelRunRepository().get(db_session, username).last_update == as_of
+        assert diary.row("gluten").expected_reactions > 0
+        assert diary.evidence("gluten", INITIAL_LOG_ODDS) > 0
+        assert diary.background() > 0
+
+    def test_failed_night_stores_nothing(self, db_session, diary):
+        """One user's night is one transaction: if the last write fails, no decrease, evidence or B is kept.
+
+        The night runs in its own session on a SAVEPOINT, so its rollback leaves the test's data in place.
+        """
+        from services.nightly_update_service import NightlyUpdateService
+
+        diary.eat(12, "test plain bread")
+        diary.feel(16)
+        db_session.flush()
+        service = NightlyUpdateService()
+        night_db = Session(bind=db_session.connection(), join_transaction_mode="create_savepoint")
+
+        with patch.object(service.run_repo, "set_last_update", side_effect=RuntimeError("write failed")):
+            with pytest.raises(RuntimeError, match="write failed"):
+                service.run_user_night(night_db, diary.username, NIGHT_1)
+        night_db.close()
+
+        row = diary.row("gluten")
+        assert row.log_odds == pytest.approx(INITIAL_LOG_ODDS, abs=1e-12)
+        assert row.expected_reactions == 0.0
+        assert diary.background() == 0.0
+        assert UserModelRunRepository().get(db_session, diary.username).last_update == T0
