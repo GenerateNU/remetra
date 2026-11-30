@@ -7,7 +7,8 @@ import { useNavigation } from '@react-navigation/native';
 import { useUIStore } from "../store/uiStore";
 import { useState, useEffect } from "react";
 import { View, Text, TouchableOpacity, TextInput } from "react-native";
-import { ArrowLeft, Camera } from "lucide-react-native";
+import { ArrowLeft, Camera, Mic } from "lucide-react-native";
+import { VoiceRecordingModal } from "./VoiceRecordingModal";
 import { LogDateTimePicker } from "./LogDateTimePicker";
 
 interface FoodLogFormProps {
@@ -48,6 +49,7 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
     if (initialTimestamp) setTimestamp(initialTimestamp);
   }
   const [notes, setNotes] = useState("");
+  const [voiceModalVisible, setVoiceModalVisible] = useState(false);
 
   const filtered = foods.filter((f) =>
     f.name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -123,17 +125,27 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
           Log Food
         </Text>
         {!selectedFood && !isCustom && (
-          <TouchableOpacity
-            className="border border-remetra-burgundy/80 bg-remetra-burgundy/80 rounded-full p-2"
-            onPress={() => {
-              onCloseModal();
-              setTimeout(() => navigation.navigate('BarcodeScanner'), 300);
-            }}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityLabel="Scan Barcode"
-          >
-            <Camera size={18} color="#ffffff" strokeWidth={2} />
-          </TouchableOpacity>
+          <View className="flex-row gap-2">
+            <TouchableOpacity
+              className="border border-remetra-burgundy/80 bg-remetra-burgundy/80 rounded-full p-2"
+              onPress={() => setVoiceModalVisible(true)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Voice Log"
+            >
+              <Mic size={18} color="#ffffff" strokeWidth={2} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              className="border border-remetra-burgundy/80 bg-remetra-burgundy/80 rounded-full p-2"
+              onPress={() => {
+                onCloseModal();
+                setTimeout(() => navigation.navigate('BarcodeScanner'), 300);
+              }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Scan Barcode"
+            >
+              <Camera size={18} color="#ffffff" strokeWidth={2} />
+            </TouchableOpacity>
+          </View>
         )}
       </View>
 
@@ -252,6 +264,16 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
           </TouchableOpacity>
         </>
       )}
+
+      <VoiceRecordingModal
+        visible={voiceModalVisible}
+        onClose={() => setVoiceModalVisible(false)}
+        onRecordingComplete={(uri) => {
+          setVoiceModalVisible(false);
+          // Person B: send uri to /voice/parse and fill form with result
+          console.log('Recording URI:', uri);
+        }}
+      />
     </View>
   );
 };

@@ -31,6 +31,7 @@
     "axios": "1.13.2",
     "expo": "~58.0.23",
     "expo-auth-session": "~58.0.17",
+    "expo-av": "^16.0.8",
     "expo-blur": "~58.0.5",
     "expo-camera": "~58.0.14",
     "expo-crypto": "~58.0.7",
