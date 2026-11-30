@@ -19,6 +19,9 @@ def snapshot(db_session, username):
             (row.component_id, row.family): {f: getattr(row, f) for f in CONFIDENCE_FIELDS}
             for row in repo.get_all_confidences(db_session, username)
         },
+        "exposure_counts": {
+            row.component_id: row.exposure_count for row in repo.get_component_confidences(db_session, username)
+        },
         "background": {f: repo.get_background_total(db_session, username, f) for f in MODELED_FAMILIES},
         "last_update": run.last_update if run else None,
     }
@@ -27,6 +30,7 @@ def snapshot(db_session, username):
 def assert_same_states(actual, expected):
     assert actual["last_update"] == expected["last_update"]
     assert actual["background"] == pytest.approx(expected["background"])
+    assert actual["exposure_counts"] == expected["exposure_counts"]
     assert actual["confidences"].keys() == expected["confidences"].keys()
     for key, values in expected["confidences"].items():
         for field, value in values.items():
@@ -34,11 +38,25 @@ def assert_same_states(actual, expected):
 
 
 def restore(db_session, username, state):
-    """Rewind the stored confidences, background totals and last_update to a snapshot."""
+    """Rewind the stored confidences, exposure counts, background totals and last_update to a snapshot."""
     repo = FamilyConfidenceRepository()
-    for row in repo.get_all_confidences(db_session, username):
-        for field, value in state["confidences"][(row.component_id, row.family)].items():
-            setattr(row, field, value)
+    current = snapshot(db_session, username)
+    repo.add_to_confidences(
+        db_session,
+        username,
+        log_odds={
+            key: values["log_odds"] - current["confidences"][key]["log_odds"]
+            for key, values in state["confidences"].items()
+        },
+        expected_reactions={
+            key: values["expected_reactions"] - current["confidences"][key]["expected_reactions"]
+            for key, values in state["confidences"].items()
+        },
+        exposure_counts={
+            component: count - current["exposure_counts"][component]
+            for component, count in state["exposure_counts"].items()
+        },
+    )
     for family, total in state["background"].items():
         repo.add_background_total(
             db_session, username, family, total - repo.get_background_total(db_session, username, family)

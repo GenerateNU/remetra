@@ -201,6 +201,47 @@ class TestSymptomPulls:
         assert nightly.symptom_pulls(symptom(40, GI), eaten).get(GLUTEN, 0.0) == 0.0
 
 
+class TestExposureCounts:
+    """n_c: 1 for each meal with e >= 0.34 that turned 48 h old in (last update, now]."""
+
+    @pytest.mark.parametrize(
+        "eaten_at, counted",
+        [(-48, False), (-47.99, True), (-30, True), (-24, True), (-23.99, False), (2, False)],
+    )
+    def test_counts_meals_that_turned_48_hours_old_tonight(self, eaten_at, counted):
+        """A meal at -48 h turned 48 h old at the last update, so the previous night counted it."""
+        counts = nightly.exposure_counts([meal(eaten_at, gluten=1.0)], at(0), at(24))
+
+        assert counts.get(GLUTEN, 0) == (1 if counted else 0)
+
+    @pytest.mark.parametrize("exposure, counted", [(1 / 3, 0), (0.34, 1), (2 / 3, 1), (1.0, 1)])
+    def test_only_meaningful_amounts_count(self, exposure, counted):
+        """Level 1 alone is e = 0.33, below the 0.34 line."""
+        counts = nightly.exposure_counts([meal(-30, gluten=exposure)], at(0), at(24))
+
+        assert counts.get(GLUTEN, 0) == counted
+
+    def test_each_meal_counts_once_per_component(self):
+        counts = nightly.exposure_counts(
+            [meal(-40, gluten=1.0, onion=0.5), meal(-30, gluten=1.0), meal(-20, gluten=1.0)], at(0), at(24)
+        )
+
+        assert counts == {GLUTEN: 2, ONION: 1}
+
+    def test_nightly_refresh_returns_the_counts(self):
+        update = nightly.nightly_refresh(state(), [meal(-30, gluten=1.0, onion=0.2)], [], at(0), at(24))
+
+        assert update.exposure_counts == {GLUTEN: 1}
+
+    def test_nightly_refresh_skips_components_without_a_confidence(self):
+        unknown = uuid4()
+        eaten = nightly.MealEvent(time=at(-30), exposures={unknown: 1.0, GLUTEN: 1.0})
+
+        update = nightly.nightly_refresh(state(), [eaten], [], at(0), at(24))
+
+        assert update.exposure_counts == {GLUTEN: 1}
+
+
 class TestNightlyRefresh:
     def test_decreases_are_applied_before_symptoms(self):
         """Bread + onion at noon (gluten q 0.04, onion q 0.8), GI symptom at 16:00, nightly run at midnight.

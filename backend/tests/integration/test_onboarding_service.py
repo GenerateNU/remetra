@@ -112,6 +112,7 @@ class TestInitializeUserState:
         rows = repo.get_all_confidences(db_session, username)
         assert count == len(rows) == len(components) * len(MODELED_FAMILIES)
         assert {(r.component_id, r.family) for r in rows} == {(c.id, f) for c in components for f in MODELED_FAMILIES}
+        assert len(repo.get_component_confidences(db_session, username)) == len(components)
         for family in MODELED_FAMILIES:
             assert repo.get_background_total(db_session, username, family) == 0.0
 
@@ -138,11 +139,11 @@ class TestInitializeUserState:
         OnboardingService().initialize_user_state(db_session, username)
 
         for row in repo.get_all_confidences(db_session, username):
-            if row.component.slug in condition["components"]:
+            if row.component_slug in condition["components"]:
                 expected = INITIAL_LOG_ODDS + math.log(condition["multiplier"])
             else:
                 expected = INITIAL_LOG_ODDS
-            assert row.log_odds == pytest.approx(expected), row.component.slug
+            assert row.log_odds == pytest.approx(expected), row.component_slug
 
     def test_no_components_raises(self, db_session, authenticated_user):
         """Seeding before the taxonomy is loaded is an error, not a silent 0-row 'already seeded'."""

@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
+from models.user_component_confidence import FAMILY_COLUMNS, UserComponentConfidence
 from sqlalchemy import delete, update
 from sqlalchemy.orm import Session
 
@@ -32,12 +33,12 @@ from models.symptom_family import MODELED_FAMILIES, SymptomFamily
 from models.symptom_log import SymptomLog
 from models.user import User
 from models.user_background_total import UserBackgroundTotal
-from models.user_family_confidence import UserFamilyConfidence
-from repositories.family_confidence_repository import FamilyConfidenceRepository
+from repositories.family_confidence_repository import FamilyConfidence, FamilyConfidenceRepository
 from repositories.user_model_run_repository import UserModelRunRepository
 from services.family_confidence_service import FamilyConfidenceService
 from services.nightly_update_service import NightlyUpdateService
 from services.onboarding_service import OnboardingService
+from tests.model_state import assert_same_states, restore, snapshot
 
 GI = SymptomFamily.GI
 LAMBDA_GI = -math.log(0.8) / 24  # 20% chance per day of a background GI symptom
@@ -46,6 +47,8 @@ REL = 0.02
 T0 = datetime(2026, 1, 5, tzinfo=timezone.utc)  # sign-up and seeding, at midnight
 NIGHT_1 = T0 + timedelta(hours=24)
 NIGHT_2 = T0 + timedelta(hours=48)
+NIGHT_3 = T0 + timedelta(hours=72)
+NIGHT_4 = T0 + timedelta(hours=96)
 
 # Test taxonomy: ingredient canonical name -> {component slug: concentration level}
 TAXONOMY = {
@@ -122,13 +125,12 @@ class Diary:
 
     def set_log_odds(self, slug: str, log_odds: float, family: SymptomFamily = GI) -> None:
         self.db.execute(
-            update(UserFamilyConfidence)
+            update(UserComponentConfidence)
             .where(
-                UserFamilyConfidence.username == self.username,
-                UserFamilyConfidence.component_id == self.components[slug].id,
-                UserFamilyConfidence.family == family.value,
+                UserComponentConfidence.username == self.username,
+                UserComponentConfidence.component_id == self.components[slug].id,
             )
-            .values(log_odds=log_odds)
+            .values({FAMILY_COLUMNS[family].log_odds: log_odds})
         )
         self.db.flush()
 
@@ -142,7 +144,7 @@ class Diary:
         )
         self.db.flush()
 
-    def row(self, slug: str, family: SymptomFamily = GI) -> UserFamilyConfidence:
+    def row(self, slug: str, family: SymptomFamily = GI) -> FamilyConfidence:
         self.db.expire_all()
         [row] = FamilyConfidenceRepository().get_confidences(self.db, self.username, family, [self.components[slug].id])
         return row
@@ -151,6 +153,12 @@ class Diary:
         """Symptom evidence added so far: log_odds + R - starting log_odds."""
         row = self.row(slug, family)
         return row.log_odds + row.expected_reactions - start
+
+    def exposure_count(self, slug: str) -> int:
+        """n_c: meals with a meaningful amount of the component whose 48 h have passed."""
+        self.db.expire_all()
+        rows = FamilyConfidenceRepository().get_component_confidences(self.db, self.username)
+        return next(row.exposure_count for row in rows if row.component_slug == slug)
 
     def background(self, family: SymptomFamily = GI) -> float:
         self.db.expire_all()
@@ -164,7 +172,7 @@ class Diary:
 @pytest.fixture
 def components(db_session):
     """A small test taxonomy: the components and ingredients in TAXONOMY, and nothing else."""
-    for model in (UserFamilyConfidence, UserBackgroundTotal, Component):
+    for model in (UserComponentConfidence, UserBackgroundTotal, Component):
         db_session.execute(delete(model))
 
     slugs = sorted({slug for levels in TAXONOMY.values() for slug in levels})
@@ -510,6 +518,54 @@ class TestMeals:
         assert diary.row("gluten").expected_reactions == pytest.approx(0.5108, rel=1e-3)
 
 
+class TestExposureCount:
+    """n_c: each meal with e >= 0.34 adds 1, in the night (last update, now] in which it turns 48 h old."""
+
+    def test_meal_counts_once_in_the_night_it_turns_48_hours_old(self, diary):
+        diary.eat(1, "test plain bread")  # 48 h old at 49 h, in night 3
+
+        diary.night(NIGHT_1, NIGHT_2)
+        assert diary.exposure_count("gluten") == 0
+        diary.night(NIGHT_3)
+        assert diary.exposure_count("gluten") == 1
+        diary.night(NIGHT_4)
+        assert diary.exposure_count("gluten") == 1
+
+    def test_foods_in_one_meal_count_once(self, diary):
+        """Bread and pasta at 01:00 are one meal: gluten e = 1, one exposure."""
+        diary.eat(1, "test plain bread")
+        diary.eat(1, "test pasta")
+
+        diary.night(NIGHT_1, NIGHT_2, NIGHT_3)
+
+        assert diary.exposure_count("gluten") == 1
+
+    @pytest.mark.parametrize("ingredient, counted", [("test crackers", 0), ("test bread crumbs", 1)])
+    def test_only_meaningful_amounts_count(self, diary, ingredient, counted):
+        """Crackers (level 1) are e = 0.33, below the 0.34 line; bread crumbs (level 2) are e = 0.67."""
+        diary.eat(1, ingredient)
+
+        diary.night(NIGHT_1, NIGHT_2, NIGHT_3)
+
+        assert diary.exposure_count("gluten") == counted
+
+    def test_catch_up_night_counts_the_same_as_every_night(self, diary):
+        """One run over two nights counts the meals that turned 48 h old in either night, like two runs do."""
+        diary.eat(-30, "test plain bread")  # 48 h old at 18 h, in night 1
+        diary.eat(-2, "test pasta")  # 48 h old at 46 h, in night 2
+        diary.eat(10, "test plain bread")  # 48 h old at 58 h, after night 2
+        initial = snapshot(diary.db, diary.username)
+
+        diary.night(NIGHT_2)
+        caught_up = snapshot(diary.db, diary.username)
+        restore(diary.db, diary.username, initial)
+        diary.night(NIGHT_1, NIGHT_2)
+        every_night = snapshot(diary.db, diary.username)
+
+        assert caught_up["exposure_counts"][diary.components["gluten"].id] == 2
+        assert_same_states(caught_up, every_night)
+
+
 class TestNightBookkeeping:
     def test_first_night_seeds_the_user_and_runs_from_sign_up(self, db_session, authenticated_user, components):
         """No confidences and no previous run: the night seeds them, then covers everything since seeding."""
@@ -529,10 +585,11 @@ class TestNightBookkeeping:
         assert diary.background() > 0
 
     def test_failed_night_stores_nothing(self, db_session, diary):
-        """One user's night is one transaction: if the last write fails, no decrease, evidence or B is kept.
+        """One user's night is one transaction: if the last write fails, no decrease, evidence, n_c or B is kept.
 
         The night runs in its own session on a SAVEPOINT, so its rollback leaves the test's data in place.
         """
+        diary.eat(-40, "test pasta")  # 48 h old at 8 h, so tonight would count it
         diary.eat(12, "test plain bread")
         diary.feel(16)
         db_session.flush()
@@ -547,5 +604,6 @@ class TestNightBookkeeping:
         row = diary.row("gluten")
         assert row.log_odds == pytest.approx(INITIAL_LOG_ODDS, abs=1e-12)
         assert row.expected_reactions == 0.0
+        assert diary.exposure_count("gluten") == 0
         assert diary.background() == 0.0
         assert UserModelRunRepository().get(db_session, diary.username).last_update == T0
