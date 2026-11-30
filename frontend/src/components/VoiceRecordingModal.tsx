@@ -1,4 +1,4 @@
-import { View, Text, TouchableOpacity } from 'react-native';
+import { View, Text } from 'react-native';
 import { useState, useRef } from 'react';
 import { Audio } from 'expo-av';
 import { BaseAddModal } from './BaseAddModal';
@@ -101,7 +101,7 @@ export function VoiceRecordingModal({ visible, onClose, onRecordingComplete }: P
         )}
         {state === 'done' && (
           <Text className="text-sm font-ptserif text-remetra-espresso/60 text-center">
-            Recording captured.{'\n'}Tap "Use Recording" to continue.
+            Recording captured.{'\n'}Tap {'"'}Use Recording{'"'} to continue.
           </Text>
         )}
       </View>
