@@ -20,8 +20,9 @@ else:
 Base = declarative_base()
 
 # Tables whose models were removed. drop_all only knows the current models, and these still hold foreign keys to
-# tables it drops (users, components), so a full reset must drop them first.
-LEGACY_TABLES = ("user_component_states",)
+# tables it drops (users, components), so a full reset must drop them first. Nothing reads them any more.
+# user_family_confidences: one row per user, component and family, replaced by user_component_confidences.
+LEGACY_TABLES = ("user_component_states", "user_family_confidences")
 
 
 def drop_all_tables(bind) -> None:

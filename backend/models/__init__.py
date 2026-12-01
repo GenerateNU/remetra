@@ -41,7 +41,7 @@ from models import (
     user_background_total as user_background_total,
 )
 from models import (
-    user_family_confidence as user_family_confidence,
+    user_component_confidence as user_component_confidence,
 )
 from models import (
     user_ingredient as user_ingredient,
