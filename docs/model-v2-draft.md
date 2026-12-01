@@ -352,6 +352,13 @@ At onboarding:
 
 Every night:
 
+The backend runs the night at 3:00 am America/New_York and once at startup. A user's night ends at their
+local midnight (`users.timezone`; America/New_York if unset or unknown), so a pass at time `now` brings each
+user up to the most recent local midnight at or before `now`. Missed nights run one at a time, oldest first,
+each in its own transaction, so a restart or a failure leaves the same state as nightly runs would have. A
+user's first night starts at sign-up (`users.created_at`). A user who has not finished onboarding
+(`users.disease` is NULL) is skipped until they do. `just nightly` runs one pass by hand.
+
 2. Take the symptoms logged since the last update; merge same-family symptoms within 3 hours.
 3. Subtract the expected reactions for the past 24 hours from every meal eaten in the past 60 hours
    (72 for SKIN).
