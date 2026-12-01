@@ -1,7 +1,8 @@
 """Tests for the 3 am nightly scheduler."""
 
 import asyncio
-from datetime import datetime
+import logging
+from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -122,3 +123,116 @@ class TestNightlyLoop:
                 await nightly_loop()
         assert passes.call_count == 2
         assert sleep.await_count == 2
+
+    async def test_startup_pass_uses_the_clock_and_the_scheduled_pass_uses_the_target(self):
+        now = utc("2026-11-30T12:00:00Z")
+        passes = MagicMock()
+        sleep = AsyncMock(side_effect=[None, asyncio.CancelledError()])
+        with (
+            patch.object(nightly_scheduler, "_now", return_value=now),
+            patch.object(nightly_scheduler, "run_nightly_pass", passes),
+            patch.object(nightly_scheduler.asyncio, "sleep", sleep),
+        ):
+            with pytest.raises(asyncio.CancelledError):
+                await nightly_loop()
+        assert passes.call_args_list[0].args == (None,)
+        assert passes.call_args_list[1].args == (utc("2026-12-01T08:00:00Z"),)
+
+    async def test_pass_is_stamped_with_the_target_when_the_sleep_wakes_early(self):
+        """A timer can fire a millisecond before its target; the pass must still count as 3:00 am."""
+        target = utc("2026-12-01T08:00:00Z")
+        clock = iter(
+            [
+                utc("2026-11-30T12:00:00Z"),  # before the startup pass: sets the target
+                utc("2026-11-30T12:00:05Z"),  # after the startup pass: sizes the sleep
+                target - timedelta(milliseconds=1),  # after the sleep: woke early
+                target + timedelta(seconds=2),  # sizing the next sleep (it is cancelled)
+            ]
+        )
+        passes = MagicMock()
+        sleep = AsyncMock(side_effect=[None, asyncio.CancelledError()])
+        with (
+            patch.object(nightly_scheduler, "_now", side_effect=lambda: next(clock)),
+            patch.object(nightly_scheduler, "run_nightly_pass", passes),
+            patch.object(nightly_scheduler.asyncio, "sleep", sleep),
+        ):
+            with pytest.raises(asyncio.CancelledError):
+                await nightly_loop()
+        assert passes.call_args_list[1].args == (target,)
+
+    async def test_late_startup_pass_does_not_skip_that_days_slot(self):
+        """A start at 2:59 whose pass ends after 3:00 still runs today's 3 am pass, at once."""
+        target = utc("2026-12-01T08:00:00Z")
+        finished = target + timedelta(seconds=30)
+        clock = iter([target - timedelta(minutes=1), finished, finished, finished])
+        passes = MagicMock()
+        sleep = AsyncMock(side_effect=[None, asyncio.CancelledError()])
+        with (
+            patch.object(nightly_scheduler, "_now", side_effect=lambda: next(clock)),
+            patch.object(nightly_scheduler, "run_nightly_pass", passes),
+            patch.object(nightly_scheduler.asyncio, "sleep", sleep),
+        ):
+            with pytest.raises(asyncio.CancelledError):
+                await nightly_loop()
+        assert sleep.await_args_list[0].args[0] == 0
+        assert passes.call_count == 2
+        assert passes.call_args_list[1].args == (finished,)  # max(target, now): still the 3:00 slot's pass
+
+    async def test_next_target_follows_the_one_just_run(self):
+        """After each scheduled pass the loop aims at the following 3 am, not at 'now + a day'."""
+        first = utc("2026-12-01T08:00:00Z")
+        second = utc("2026-12-02T08:00:00Z")
+        pass_ended = first + timedelta(seconds=3)
+        clock = iter([utc("2026-11-30T12:00:00Z"), utc("2026-11-30T12:00:05Z"), first, pass_ended])
+        passes = MagicMock()
+        sleep = AsyncMock(side_effect=[None, asyncio.CancelledError()])
+        with (
+            patch.object(nightly_scheduler, "_now", side_effect=lambda: next(clock)),
+            patch.object(nightly_scheduler, "run_nightly_pass", passes),
+            patch.object(nightly_scheduler.asyncio, "sleep", sleep),
+        ):
+            with pytest.raises(asyncio.CancelledError):
+                await nightly_loop()
+        assert sleep.await_args_list[1].args[0] == (second - pass_ended).total_seconds()
+
+    async def test_waking_days_late_aims_at_the_next_future_slot(self):
+        """After a long suspend one pass covers every missed night; the loop doesn't replay each missed slot."""
+        woke = utc("2026-12-05T15:00:00Z")
+        clock = iter([utc("2026-12-01T12:00:00Z"), utc("2026-12-01T12:00:05Z"), woke, woke])
+        passes = MagicMock()
+        sleep = AsyncMock(side_effect=[None, asyncio.CancelledError()])
+        with (
+            patch.object(nightly_scheduler, "_now", side_effect=lambda: next(clock)),
+            patch.object(nightly_scheduler, "run_nightly_pass", passes),
+            patch.object(nightly_scheduler.asyncio, "sleep", sleep),
+        ):
+            with pytest.raises(asyncio.CancelledError):
+                await nightly_loop()
+        assert passes.call_args_list[1].args == (woke,)
+        assert sleep.await_args_list[1].args[0] == (utc("2026-12-06T08:00:00Z") - woke).total_seconds()
+
+    async def test_logs_one_line_naming_the_next_pass(self, caplog):
+        passes = MagicMock()
+        sleep = AsyncMock(side_effect=asyncio.CancelledError())
+        with (
+            caplog.at_level(logging.INFO, logger="nightly"),
+            patch.object(nightly_scheduler, "_now", return_value=utc("2026-12-01T12:00:00Z")),
+            patch.object(nightly_scheduler, "run_nightly_pass", passes),
+            patch.object(nightly_scheduler.asyncio, "sleep", sleep),
+        ):
+            with pytest.raises(asyncio.CancelledError):
+                await nightly_loop()
+        assert [r.getMessage() for r in caplog.records if r.name == "nightly"] == [
+            "nightly scheduler started: next pass at 2026-12-02T08:00Z (3:00 am Eastern)"
+        ]
+
+    async def test_logged_time_follows_daylight_saving(self, caplog):
+        with (
+            caplog.at_level(logging.INFO, logger="nightly"),
+            patch.object(nightly_scheduler, "_now", return_value=utc("2026-07-01T12:00:00Z")),
+            patch.object(nightly_scheduler, "run_nightly_pass", MagicMock()),
+            patch.object(nightly_scheduler.asyncio, "sleep", AsyncMock(side_effect=asyncio.CancelledError())),
+        ):
+            with pytest.raises(asyncio.CancelledError):
+                await nightly_loop()
+        assert "next pass at 2026-07-02T07:00Z (3:00 am Eastern)" in caplog.text

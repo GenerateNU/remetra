@@ -50,17 +50,32 @@ def run_nightly_pass(now: datetime | None = None) -> NightlyRunSummary | None:
         _lock.release()
 
 
-async def _guarded_pass() -> None:
+async def _guarded_pass(now: datetime | None = None) -> None:
     try:
-        await asyncio.to_thread(run_nightly_pass)
+        await asyncio.to_thread(run_nightly_pass, now)
     except Exception:
         logger.exception("Nightly pass failed")
 
 
+def _describe(target: datetime) -> str:
+    local = target.astimezone(RUN_ZONE)
+    clock = f"{local.hour % 12 or 12}:{local.minute:02d} {'am' if local.hour < 12 else 'pm'}"
+    return f"{target:%Y-%m-%dT%H:%MZ} ({clock} Eastern)"
+
+
 async def nightly_loop() -> None:
-    """One pass at startup, then one every day at 3:00 am Eastern. A failed pass never ends the loop."""
+    """One pass at startup, then one every day at 3:00 am Eastern. A failed pass never ends the loop.
+
+    The 3 am target is fixed before the startup pass, so a start at 2:59 whose pass runs past 3:00 still gets
+    that day's 3 am pass. A scheduled pass runs as of the target itself, never earlier: a timer can fire a
+    millisecond before its target, and for users on Pacific time 3:00 Eastern is exactly their midnight, so a
+    pass stamped even slightly early would apply their night a day late.
+    """
+    target = next_run_after(_now())
+    logger.info("nightly scheduler started: next pass at %s", _describe(target))
     await _guarded_pass()
     while True:
-        now = _now()
-        await asyncio.sleep((next_run_after(now) - now).total_seconds())
-        await _guarded_pass()
+        await asyncio.sleep(max(0.0, (target - _now()).total_seconds()))
+        pass_now = max(target, _now())
+        await _guarded_pass(pass_now)
+        target = next_run_after(pass_now)  # after a long suspend this skips the slots one pass already covered
