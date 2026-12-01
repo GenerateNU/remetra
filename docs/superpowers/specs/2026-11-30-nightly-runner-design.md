@@ -70,8 +70,10 @@ for every user, every night, in production.
 `NightlyRunnerService` (repos and services created in `__init__`, `db` passed per call):
 
 - `run_all_users(db, now) -> NightlyRunSummary`. Wraps its work in `auth_context.system_access()` (there is
-  never a signed-in user here). Lists every user's username, timezone and whether onboarding is done
-  (`disease IS NOT NULL`), ordered by username (a new `UserRepository` read). For each:
+  never a signed-in user here) and sets `current_username` to `None` for the pass, restoring it afterwards: new
+  owned rows are stamped with the signed-in user even under `system_access()`. Lists every user's username,
+  timezone and whether onboarding is done (`disease IS NOT NULL`), ordered by username (a new `UserRepository`
+  read). For each:
   0. Onboarding not done: count them as waiting and move on.
   1. `OnboardingService.initialize_user_state(db, username)`: seeds a new user (marker at `created_at`).
   2. Reads `UserModelRun.last_update` (no lock; `run_user_night` re-reads it under lock).
@@ -105,14 +107,19 @@ Pure helpers in the same module (no DB):
 - `run_nightly_pass(now=None) -> NightlyRunSummary`: opens a `SessionLocal()`, calls
   `NightlyRunnerService().run_all_users(db, now or datetime.now(UTC))`, logs the summary, closes the
   session. A process-level lock skips a pass that would overlap one still running.
-- `async nightly_loop()`: runs one pass at startup, then forever: sleep until `next_run_after(now)`, run a
-  pass. Each pass runs in a worker thread (`asyncio.to_thread`), so requests are never blocked. A pass that
-  raises (say, the database is down) is logged and the loop keeps going.
+- `async nightly_loop()`: fixes `target = next_run_after(now)` first, then runs one pass at startup, then
+  forever: sleep `max(0, target - now)`, run a pass as of `max(target, now)`, move `target` on to the next 3 am.
+  Each pass runs in a worker thread (`asyncio.to_thread`), so requests are never blocked. A pass that raises
+  (say, the database is down) is logged and the loop keeps going. Two reasons for fixing the target up front:
+  a timer can wake a millisecond early, and for a user on Pacific time 3:00 Eastern is exactly their midnight,
+  so a pass stamped even slightly early would apply their night a day late; and a start at 2:59 whose startup
+  pass ends after 3:00 must not skip that day's 3 am pass.
 - `main.py` `lifespan`: when `NIGHTLY_SCHEDULER_ENABLED` isn't `false`, start `nightly_loop()` as a
   background task after the schema setup and cancel it on shutdown. It isn't awaited before `yield`, so
   startup and the health check aren't delayed. `conftest.py` sets it to `false`, since the test client
   runs the lifespan.
 - Logging: a `nightly` logger with a stderr handler, which also propagates to the root logger (`app.log`).
+  The loop logs one INFO line when it starts, naming the next scheduled pass in UTC and Eastern.
 
 **Overlaps are safe:** two passes (a second Railway replica, or a manual `just nightly` during the 3 am
 run) compute the same midnight boundaries, and `run_user_night` locks the run row, so the second pass finds
@@ -158,8 +165,14 @@ first pass, one night at a time. That is intended: it is what nightly runs would
 - Stacked on the timezone PR's branch; retarget to `main` once that merges.
 - Deploy after the taxonomy upsert fix (decision 6).
 - Deploy note (designer's call): if `scripts/seed_onboarding.py` was ever run against Railway, those run
-  markers sit at seed time, not sign-up. No night has ever run, so it is safe to move them once:
-  `UPDATE user_model_runs r SET last_update = u.created_at FROM users u WHERE r.username = u.username;`
+  markers sit at seed time, not sign-up. Move them once, **before this branch's first pass**: run the statement
+  before deploying, or deploy with `NIGHTLY_SCHEDULER_ENABLED=false`, run it, then enable the scheduler. The
+  startup pass runs the moment the new code is up, and after it the markers are no longer seed markers.
+  `UPDATE user_model_runs r SET last_update = u.created_at FROM users u WHERE r.username = u.username AND r.updated_at = r.created_at;`
+  The last condition keeps a late run harmless: a marker gets `created_at` and `updated_at` from one `now()` at
+  insert, and every night moves `updated_at` (`onupdate`), so the statement only touches markers no night has
+  moved. Without it, run after the first pass, it would rewind every user to sign-up and count their nights a
+  second time.
 
 ## Testing
 
@@ -173,7 +186,9 @@ first pass, one night at a time. That is intended: it is what nightly runs would
   `disease = []` runs; a second pass right after is a no-op.
 - Mock save: users get `created_at` at the start of their history, `timezone`, and `disease = []`.
 - Scheduler: the loop runs a pass at startup and after each sleep (sleep and pass patched); a failing pass
-  doesn't end the loop; the lifespan starts the task only when enabled and cancels it on shutdown.
+  doesn't end the loop; a sleep that wakes a millisecond early still runs its pass as of the target; a startup
+  pass that ends after 3:00 doesn't skip that day's slot; the lifespan starts the task only when enabled and
+  cancels it on shutdown.
 - Onboarding: the marker starts at `created_at`.
 
 ## Left to the builder
