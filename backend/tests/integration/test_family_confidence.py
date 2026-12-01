@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 from unittest.mock import patch
 
 import pytest
-from models.user_component_confidence import FAMILY_COLUMNS, UserComponentConfidence
 from sqlalchemy import Float, delete
 
 from analysis.model_constants import INITIAL_LOG_ODDS, P0
@@ -13,6 +12,7 @@ from models.component import Component
 from models.symptom_family import MODELED_FAMILIES, SymptomFamily
 from models.user import User
 from models.user_background_total import UserBackgroundTotal
+from models.user_component_confidence import FAMILY_COLUMNS, UserComponentConfidence
 from repositories.family_confidence_repository import FamilyConfidenceRepository
 
 GI = SymptomFamily.GI

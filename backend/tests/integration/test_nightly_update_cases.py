@@ -18,7 +18,6 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
-from models.user_component_confidence import FAMILY_COLUMNS, UserComponentConfidence
 from sqlalchemy import delete, update
 from sqlalchemy.orm import Session
 
@@ -33,6 +32,7 @@ from models.symptom_family import MODELED_FAMILIES, SymptomFamily
 from models.symptom_log import SymptomLog
 from models.user import User
 from models.user_background_total import UserBackgroundTotal
+from models.user_component_confidence import FAMILY_COLUMNS, UserComponentConfidence
 from repositories.family_confidence_repository import FamilyConfidence, FamilyConfidenceRepository
 from repositories.user_model_run_repository import UserModelRunRepository
 from services.family_confidence_service import FamilyConfidenceService
