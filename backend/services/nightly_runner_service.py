@@ -1,15 +1,29 @@
 """Running the nightly model update for every user's missed nights.
 
-Each user's night ends at their own local midnight, so the helpers here work out which UTC
-instants those midnights fall on for a given timezone. They are pure: no database access.
+Each user's night ends at their own local midnight. The pure helpers work out which UTC instants those
+midnights fall on for a given timezone; NightlyRunnerService applies each user's missed nights, one at a time.
 """
 
+import logging
+from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from sqlalchemy.orm import Session
+
+from auth_context import system_access
 from local_day import parse_timezone
+from repositories.user_model_run_repository import UserModelRunRepository
+from repositories.user_repository import UserRepository
+from services.nightly_update_service import NightlyUpdateService
+from services.onboarding_service import OnboardingService
 
 DEFAULT_ZONE = ZoneInfo("America/New_York")
+
+logger = logging.getLogger("nightly")
+if not logger.handlers:
+    logger.addHandler(logging.StreamHandler())  # stderr, which Railway shows; still propagates to app.log
+    logger.setLevel(logging.INFO)
 
 
 def user_zone(name: str | None) -> ZoneInfo:
@@ -33,3 +47,75 @@ def local_midnights(after: datetime, up_to: datetime, zone: ZoneInfo) -> list[da
         if midnight > after:
             midnights.append(midnight)
         day += timedelta(days=1)
+
+
+@dataclass
+class NightlyRunSummary:
+    """What one pass did for each user. str() is the one-line summary for the logs."""
+
+    now: datetime
+    nights_by_user: dict[str, int] = field(default_factory=dict)
+    up_to_date: list[str] = field(default_factory=list)
+    waiting_for_onboarding: list[str] = field(default_factory=list)
+    failed: list[str] = field(default_factory=list)
+
+    def __str__(self) -> str:
+        line = (
+            f"nightly pass at {self.now.astimezone(timezone.utc):%Y-%m-%dT%H:%MZ}: "
+            f"{len(self.nights_by_user)} users updated ({sum(self.nights_by_user.values())} nights), "
+            f"{len(self.up_to_date)} up to date, {len(self.waiting_for_onboarding)} waiting for onboarding, "
+            f"{len(self.failed)} failed"
+        )
+        if self.failed:
+            line += ": " + ", ".join(self.failed)
+        return line
+
+
+class NightlyRunnerService:
+    """Brings every onboarded user's model state up to their most recent local midnight."""
+
+    def __init__(self):
+        self.user_repo = UserRepository()
+        self.run_repo = UserModelRunRepository()
+        self.onboarding = OnboardingService()
+        self.nightly = NightlyUpdateService()
+
+    def run_all_users(self, db: Session, now: datetime) -> NightlyRunSummary:
+        """One pass over every user, at time `now`.
+
+        A user who hasn't finished onboarding waits. A user whose run raises is rolled back, logged with the
+        traceback and listed as failed (only there, even if some of their nights were stored first); the pass
+        moves on to the next user, and the next pass retries them from their stored last_update.
+        """
+        summary = NightlyRunSummary(now=now)
+        with system_access():
+            for username, tz, onboarded in self.user_repo.get_nightly_users(db):
+                if not onboarded:
+                    summary.waiting_for_onboarding.append(username)
+                    continue
+                try:
+                    nights = self.run_user(db, username, user_zone(tz), now)
+                except Exception:
+                    db.rollback()
+                    logger.exception("nightly night failed for %s", username)
+                    summary.failed.append(username)
+                    continue
+                if nights:
+                    summary.nights_by_user[username] = nights
+                else:
+                    summary.up_to_date.append(username)
+        return summary
+
+    def run_user(self, db: Session, username: str, zone: ZoneInfo, now: datetime) -> int:
+        """Apply each night that ended at a local midnight in `zone` since the user's last run, oldest first.
+
+        Seeds a new user first, so their first night starts at sign-up. Each night is its own run_user_night call
+        and commits on its own: that gives exactly what running every night would have. Returns how many nights
+        were applied. Callers must wrap it in auth_context.system_access().
+        """
+        self.onboarding.initialize_user_state(db, username)
+        last_update = self.run_repo.get(db, username).last_update  # no lock: run_user_night re-reads it locked
+        nights = local_midnights(last_update, now, zone)
+        for night in nights:
+            self.nightly.run_user_night(db, username, night)
+        return len(nights)
