@@ -1,7 +1,7 @@
 """Writes generated users straight to the database with bulk inserts, replacing any existing mock_ users."""
 
 import uuid
-from datetime import datetime, time
+from datetime import datetime, time, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete
@@ -51,16 +51,16 @@ def _rows_by_model(users: list[MockUserData]) -> list[tuple[type, list[dict]]]:
     """Insert rows per table, in foreign key order."""
     users_rows, foods, food_logs, symptoms, symptom_logs, health = [], [], [], [], [], []
     for user in users:
-        user_row = {
-            "username": user.username,
-            "email": f"{user.username}@mock.remetra.test",
-            "timezone": TIMEZONE,
-            "disease": [],
-        }
-        start = history_start(user)
-        if start is not None:
-            user_row["created_at"] = start
-        users_rows.append(user_row)
+        # Every row needs the same keys: a bulk insert builds its column list from the first row.
+        users_rows.append(
+            {
+                "username": user.username,
+                "email": f"{user.username}@mock.remetra.test",
+                "timezone": TIMEZONE,
+                "disease": [],
+                "created_at": history_start(user) or datetime.now(timezone.utc),
+            }
+        )
 
         food_ids = {food.name: uuid.uuid4() for food in user.foods}
         foods += [
