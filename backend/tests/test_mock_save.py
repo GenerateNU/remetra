@@ -1,7 +1,8 @@
 """Saving mock users: per-user rows, re-runs replace, failures leave nothing half-written, clear spares real users."""
 
-from datetime import date
+from datetime import date, datetime, time
 from unittest.mock import MagicMock
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import func, select
@@ -76,6 +77,20 @@ def test_each_user_gets_their_own_rows(db_session):
             ).all()
             assert {row.date for row in health} == {day.date for day in user.health_days}
             assert {row.timezone for row in health} == {TIMEZONE}
+
+
+def test_users_start_at_their_history_and_are_onboarded(db_session):
+    users = generate_users(3, 4, END, days=8)
+
+    save_users(db_session, users)
+
+    zone = ZoneInfo(TIMEZONE)
+    for user in users:
+        earliest = min([m.timestamp for m in user.meals] + [e.timestamp for e in user.symptoms])
+        saved = db_session.get(User, user.username)
+        assert saved.created_at == datetime.combine(earliest.astimezone(zone).date(), time(), zone)
+        assert saved.timezone == TIMEZONE
+        assert saved.disease == []
 
 
 def test_rerun_replaces_instead_of_duplicating(db_session):
