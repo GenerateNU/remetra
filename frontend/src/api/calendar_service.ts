@@ -1,4 +1,5 @@
 import { apiClient, ApiError } from './client';
+import { deviceTimeZone } from '../utils/timezone';
 import type { FoodLogResponse } from './food_log_service';
 import type { SymptomLogResponse } from './symptom_log_service';
 
@@ -23,14 +24,6 @@ export interface DayLogsResponse {
   date: string;
   food_logs: FoodLogResponse[]; // oldest first
   symptom_logs: SymptomLogResponse[];
-}
-
-/**
- * The device's IANA timezone. The backend groups logs into days on this clock, which is the same
- * clock the app uses for day keys, so a 23:30 log lands on the same date in the grid and the list.
- */
-export function deviceTimeZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 }
 
 export const calendarService = {

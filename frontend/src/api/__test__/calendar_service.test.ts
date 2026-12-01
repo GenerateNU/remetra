@@ -1,4 +1,5 @@
-import { calendarService, deviceTimeZone } from '../calendar_service';
+import { calendarService } from '../calendar_service';
+import { deviceTimeZone } from '../../utils/timezone';
 import { apiClient, ApiError } from '../client';
 
 jest.mock('../client', () => ({
