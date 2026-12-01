@@ -16,7 +16,7 @@ export const TIMEZONE_CHOICES: { label: string; zone: string }[] = [
   { label: 'Hawaii', zone: 'Pacific/Honolulu' },
 ];
 
-export function timezoneLabel(zone: string | null): string {
-  if (zone === null) return '—';
+export function timezoneLabel(zone: string | null | undefined): string {
+  if (zone == null) return '—';
   return TIMEZONE_CHOICES.find((c) => c.zone === zone)?.label ?? zone;
 }

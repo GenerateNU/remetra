@@ -40,7 +40,7 @@ describe('EditTimezoneScreen', () => {
 
     expect(screen.getAllByRole('radio')).toHaveLength(TIMEZONE_CHOICES.length);
     expect(screen.queryByText(/This device/)).toBeNull();
-    expect(screen.getByRole('radio', { name: 'Central', selected: true })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /^Central/, selected: true })).toBeTruthy();
   });
 
   it("shows this device's zone when it is not in the list", () => {
@@ -59,6 +59,35 @@ describe('EditTimezoneScreen', () => {
     expect(screen.getByRole('radio', { name: 'Europe/Paris', selected: true })).toBeTruthy();
   });
 
+  it('offers the device zone alongside a saved zone from the list', () => {
+    setSaved('America/New_York');
+    (deviceTimeZone as jest.Mock).mockReturnValue('Europe/London');
+    render(<EditTimezoneScreen />);
+
+    expect(
+      screen.getByRole('radio', { name: 'This device: Europe/London', selected: false })
+    ).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /^Eastern/, selected: true })).toBeTruthy();
+  });
+
+  it('shows a saved zone outside the list and the device zone together, saved first', () => {
+    setSaved('Europe/Paris');
+    (deviceTimeZone as jest.Mock).mockReturnValue('Europe/London');
+    render(<EditTimezoneScreen />);
+
+    const radios = screen.getAllByRole('radio');
+    expect(radios).toHaveLength(TIMEZONE_CHOICES.length + 2);
+    expect(screen.getByRole('radio', { name: 'Europe/Paris', selected: true })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'This device: Europe/London' })).toBeTruthy();
+  });
+
+  it('shows the IANA name next to each label', () => {
+    render(<EditTimezoneScreen />);
+
+    expect(screen.getByText('America/Phoenix')).toBeTruthy();
+    expect(screen.getByText('Arizona')).toBeTruthy();
+  });
+
   it('saves the chosen zone and goes back', async () => {
     const me = { email: 'a@b.c', username: 'a', timezone: 'America/Los_Angeles' };
     (authService.updateProfile as jest.Mock).mockResolvedValue(me);
@@ -66,7 +95,7 @@ describe('EditTimezoneScreen', () => {
     useAuthStore.setState({ setUserFromMe });
     render(<EditTimezoneScreen />);
 
-    fireEvent.press(screen.getByRole('radio', { name: 'Pacific' }));
+    fireEvent.press(screen.getByRole('radio', { name: /^Pacific\b(?!\/)/ }));
     fireEvent.press(screen.getByText('Save'));
 
     await waitFor(() => expect(mockGoBack).toHaveBeenCalled());
@@ -78,7 +107,7 @@ describe('EditTimezoneScreen', () => {
     (authService.updateProfile as jest.Mock).mockRejectedValue(new Error('boom'));
     render(<EditTimezoneScreen />);
 
-    fireEvent.press(screen.getByRole('radio', { name: 'Pacific' }));
+    fireEvent.press(screen.getByRole('radio', { name: /^Pacific\b(?!\/)/ }));
     fireEvent.press(screen.getByText('Save'));
 
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Error', expect.any(String)));

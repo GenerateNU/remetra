@@ -14,12 +14,20 @@ export function EditTimezoneScreen() {
   const [selected, setSelected] = useState<string>(user.timezone ?? device);
   const [saving, setSaving] = useState(false);
 
-  // A saved zone outside the list keeps its own row; with nothing saved, the device zone gets one.
+  // Rows outside the list: a saved zone keeps its own row, and the device zone is always
+  // offered (so a user who moved can correct a saved zone), saved first.
   const inList = (zone: string) => TIMEZONE_CHOICES.some((c) => c.zone === zone);
-  const extra = user.timezone
-    ? { zone: user.timezone, label: user.timezone }
-    : { zone: device, label: `This device: ${device}` };
-  const options = [...(inList(extra.zone) ? [] : [extra]), ...TIMEZONE_CHOICES];
+  const extras: { zone: string; label: string }[] = [];
+  if (user.timezone && !inList(user.timezone)) {
+    extras.push({ zone: user.timezone, label: user.timezone });
+  }
+  if (!inList(device) && device !== user.timezone) {
+    extras.push({ zone: device, label: `This device: ${device}` });
+  }
+  const options: { zone: string; label: string; showZone?: boolean }[] = [
+    ...extras,
+    ...TIMEZONE_CHOICES.map((c) => ({ ...c, showZone: true })),
+  ];
 
   const handleSave = async () => {
     setSaving(true);
@@ -43,7 +51,7 @@ export function EditTimezoneScreen() {
             TIMEZONE
           </Text>
           <View className="gap-2">
-            {options.map(({ zone, label }) => {
+            {options.map(({ zone, label, showZone }) => {
               const isSelected = zone === selected;
               return (
                 <TouchableOpacity
@@ -60,6 +68,11 @@ export function EditTimezoneScreen() {
                   <Text className={isSelected ? 'text-white font-semibold' : 'text-neutral-600'}>
                     {label}
                   </Text>
+                  {showZone && (
+                    <Text className={isSelected ? 'text-white/80 text-xs' : 'text-neutral-400 text-xs'}>
+                      {zone}
+                    </Text>
+                  )}
                 </TouchableOpacity>
               );
             })}
