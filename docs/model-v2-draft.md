@@ -75,6 +75,11 @@ window is processed in exactly one night.
   the first one's onset count as one symptom at that onset (bloating and cramps at 9 pm are one GI
   symptom). Entries are merged within one night's symptoms only, so one just after a nightly update is
   not merged into one just before it.
+  The 3 hours is the same for every family (decided 2026-11-30). One reaction can last longer, since a
+  migraine runs 4–72 h and a skin reaction can return 4–8 h later, but users are expected to log a
+  lingering symptom once and log again only for a new one. The window only has to catch one reaction
+  logged as several entries, and a longer one would swallow new reactions to later meals: the merged
+  symptom is scored at the first onset, so a meal eaten in between would get no blame.
 - Profile: onboarding multipliers per component.
 
 **Learned state** (stored, updated each night)
