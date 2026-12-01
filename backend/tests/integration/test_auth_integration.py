@@ -344,8 +344,15 @@ class TestTimezone:
         assert response.status_code == 422
         assert db_session.get(User, authenticated_user["username"]).timezone is None
 
+    def test_put_me_accepts_legacy_timezone_name(self, test_client, db_session, authenticated_user):
+        response = test_client.put("/auth/me", json={"timezone": "Asia/Calcutta"})
+
+        assert response.status_code == 200
+        assert db_session.get(User, authenticated_user["username"]).timezone == "Asia/Calcutta"
+
     def test_put_me_clears_timezone(self, test_client, db_session, authenticated_user):
-        test_client.put("/auth/me", json={"timezone": "America/Chicago"})
+        first = test_client.put("/auth/me", json={"timezone": "America/Chicago"})
+        assert first.status_code == 200
 
         response = test_client.put("/auth/me", json={"timezone": None})
 
