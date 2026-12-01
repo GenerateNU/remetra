@@ -6,6 +6,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
+from models.user import User
 from repositories.user_repository import UserRepository
 from schemas.user import UserUpdate
 from services.auth_service import AuthService, clerk_auth_options, fetch_clerk_profile, profile_from_clerk_user
@@ -325,3 +326,34 @@ class TestMeEndpoint:
         response = test_client.get("/auth/me")
 
         assert response.status_code == 401
+
+
+class TestTimezone:
+    """The user's IANA timezone is stored through PUT /auth/me."""
+
+    def test_put_me_saves_timezone(self, test_client, db_session, authenticated_user):
+        response = test_client.put("/auth/me", json={"timezone": "America/Chicago"})
+
+        assert response.status_code == 200
+        assert response.json()["timezone"] == "America/Chicago"
+        assert db_session.get(User, authenticated_user["username"]).timezone == "America/Chicago"
+
+    def test_put_me_rejects_unknown_timezone(self, test_client, db_session, authenticated_user):
+        response = test_client.put("/auth/me", json={"timezone": "Mars/Base"})
+
+        assert response.status_code == 422
+        assert db_session.get(User, authenticated_user["username"]).timezone is None
+
+    def test_put_me_clears_timezone(self, test_client, db_session, authenticated_user):
+        test_client.put("/auth/me", json={"timezone": "America/Chicago"})
+
+        response = test_client.put("/auth/me", json={"timezone": None})
+
+        assert response.status_code == 200
+        assert db_session.get(User, authenticated_user["username"]).timezone is None
+
+    def test_new_user_has_no_timezone(self, test_client, authenticated_user):
+        response = test_client.get("/auth/me")
+
+        assert "timezone" in response.json()
+        assert response.json()["timezone"] is None
