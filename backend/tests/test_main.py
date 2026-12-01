@@ -94,16 +94,16 @@ class TestDropAllTables:
 class TestNightlyLifespan:
     """The lifespan starts the nightly loop in the background and cancels it on shutdown."""
 
-    def test_enabled_starts_and_cancels_the_loop(self, monkeypatch):
-        import threading
+    async def test_enabled_starts_and_cancels_the_loop(self, monkeypatch):
+        import asyncio
+
+        import main
 
         monkeypatch.setenv("NIGHTLY_SCHEDULER_ENABLED", "true")
-        started = threading.Event()
-        state = {}
+        started = asyncio.Event()
+        state = {"cancelled": False}
 
         async def fake_loop():
-            import asyncio
-
             started.set()
             try:
                 await asyncio.Event().wait()
@@ -112,8 +112,9 @@ class TestNightlyLifespan:
                 raise
 
         with patch("main.nightly_loop", fake_loop):
-            with TestClient(app):
-                assert started.wait(timeout=5)
+            async with main.lifespan(main.app):
+                await asyncio.wait_for(started.wait(), 1)
+                assert state["cancelled"] is False
         assert state["cancelled"] is True
 
     def test_disabled_never_starts_the_loop(self, monkeypatch):
