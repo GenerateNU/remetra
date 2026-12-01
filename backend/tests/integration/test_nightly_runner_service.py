@@ -8,6 +8,7 @@ from datetime import datetime
 from unittest.mock import patch
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from auth_context import current_username, system_access
@@ -240,6 +241,27 @@ def test_failure_keeps_the_nights_before_it(db_session, runner_db, components, a
     assert last_update(db_session, "alice") == EASTERN_NIGHTS[0]
 
 
+def test_database_error_is_rolled_back_so_the_next_user_still_runs(db_session, runner_db, components, add_user):
+    """A real SQL error aborts Postgres's transaction; without db.rollback() every later user would fail too."""
+    add_user("alice")
+    add_user("bob")
+    runner = NightlyRunnerService()
+    real_collect = runner.nightly.collect_night_logs
+
+    def collect(db, username, last_update, as_of):
+        if username == "alice":
+            db.execute(text("SELECT 1/0"))  # raises DataError after the row lock is taken
+        return real_collect(db, username, last_update, as_of)
+
+    with patch.object(runner.nightly, "collect_night_logs", side_effect=collect):
+        summary = runner.run_all_users(runner_db, NOW)
+
+    assert summary.failed == ["alice"]
+    assert summary.nights_by_user == {"bob": 2}
+    assert last_update(db_session, "alice") == SIGN_UP
+    assert last_update(db_session, "bob") == EASTERN_NIGHTS[-1]
+
+
 def test_every_user_fails_without_taxonomy(db_session, runner_db, add_user):
     """With no components nobody can be seeded: the pass still finishes, and the next pass tries them again."""
     add_user("bob")
@@ -284,6 +306,36 @@ def test_runs_without_signed_in_user(db_session, runner_db, components, eli, log
     assert summary.nights_by_user == {eli: 2}
     assert last_update(db_session, eli) == EASTERN_NIGHTS[-1]
     assert gi_background(db_session, eli) > 0
+
+
+def test_pass_ignores_a_signed_in_user(db_session, runner_db, components, add_user):
+    """New rows are stamped with the signed-in user, so the pass clears it: each marker keeps its own owner."""
+    add_user("ana")
+    add_user("bob", onboarded=False)
+    token = current_username.set("bob")
+    try:
+        summary = NightlyRunnerService().run_all_users(runner_db, NOW)
+        assert current_username.get() == "bob"  # put back for whoever called
+    finally:
+        current_username.reset(token)
+
+    assert summary.failed == []
+    assert summary.nights_by_user == {"ana": 2}
+    assert last_update(db_session, "ana") == EASTERN_NIGHTS[-1]
+    with system_access():
+        assert UserModelRunRepository().get(db_session, "bob") is None
+
+
+def test_signed_in_user_is_put_back_when_the_pass_raises(runner_db):
+    runner = NightlyRunnerService()
+    token = current_username.set("bob")
+    try:
+        with patch.object(runner.user_repo, "get_nightly_users", side_effect=RuntimeError("db down")):
+            with pytest.raises(RuntimeError):
+                runner.run_all_users(runner_db, NOW)
+        assert current_username.get() == "bob"
+    finally:
+        current_username.reset(token)
 
 
 def test_summary_line():

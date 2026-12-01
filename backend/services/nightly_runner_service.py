@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
-from auth_context import system_access
+from auth_context import current_username, system_access
 from local_day import parse_timezone
 from repositories.user_model_run_repository import UserModelRunRepository
 from repositories.user_repository import UserRepository
@@ -88,23 +88,30 @@ class NightlyRunnerService:
         moves on to the next user, and the next pass retries them from their stored last_update.
         """
         summary = NightlyRunSummary(now=now)
-        with system_access():
-            for username, tz, onboarded in self.user_repo.get_nightly_users(db):
-                if not onboarded:
-                    summary.waiting_for_onboarding.append(username)
-                    continue
-                try:
-                    nights = self.run_user(db, username, user_zone(tz), now)
-                except Exception:
-                    db.rollback()
-                    logger.exception("nightly night failed for %s", username)
-                    summary.failed.append(username)
-                    continue
-                if nights:
-                    summary.nights_by_user[username] = nights
-                else:
-                    summary.up_to_date.append(username)
+        signed_in = current_username.set(None)  # new owned rows are stamped with the signed-in user; nobody is
+        try:
+            with system_access():
+                self._run_each_user(db, now, summary)
+        finally:
+            current_username.reset(signed_in)
         return summary
+
+    def _run_each_user(self, db: Session, now: datetime, summary: NightlyRunSummary) -> None:
+        for username, tz, onboarded in self.user_repo.get_nightly_users(db):
+            if not onboarded:
+                summary.waiting_for_onboarding.append(username)
+                continue
+            try:
+                nights = self.run_user(db, username, user_zone(tz), now)
+            except Exception:
+                db.rollback()  # a database error leaves Postgres's transaction aborted for every later user
+                logger.exception("nightly night failed for %s", username)
+                summary.failed.append(username)
+                continue
+            if nights:
+                summary.nights_by_user[username] = nights
+            else:
+                summary.up_to_date.append(username)
 
     def run_user(self, db: Session, username: str, zone: ZoneInfo, now: datetime) -> int:
         """Apply each night that ended at a local midnight in `zone` since the user's last run, oldest first.
