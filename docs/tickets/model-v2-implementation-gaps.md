@@ -107,8 +107,8 @@ one entry there plus its columns (and a schema reset, as the long table's `famil
 `FamilyConfidenceRepository` maps rows to and from `(component, family)` keys, and the nightly math is unchanged
 apart from `nightly_refresh.exposure_counts`. The 48 h is the longest lookback (`MAX_LOOKBACK_HOURS`), so the
 meals the night already loads cover every meal that can turn 48 h old in it. The old table's rows are not
-copied: `drop_all_tables` drops it, the startup schema check warns while it is still there, and a user with no
-rows in the new table starts again from their onboarding values at their next nightly run.
+copied: `drop_all_tables` drops it on a schema reset, and a user with no rows in the new table starts again
+from their onboarding values at their next nightly run.
 
 ## Hand-derived test cases (GI family)
 
