@@ -77,6 +77,15 @@ symptoms divided by hours, so B / H alone would be the observed rate. Adding λ�
 the bottom acts like a week of made-up observation at the starting rate: early on it keeps λ near the
 starting value, and after months of real data the real counts take over.
 
+## When the night runs
+
+The backend runs the update every day at 3:00 am Eastern, and once whenever it starts, so a restart around
+3 am doesn't skip a night. Each person's night ends at their own midnight, using the timezone saved on their
+account (Eastern if there isn't one). If nights were missed, they are caught up one at a time, in order,
+so the result is the same as if each had run on time. A person's first night starts when they sign up, so
+nothing they log before the first run is lost. Someone who hasn't finished onboarding waits, and is picked up
+once they do. To run it by hand, use `just nightly`.
+
 ## Order of updates in a night
 
 We decided against running the night in rounds. Even though it isn't accurate to assume an order for
