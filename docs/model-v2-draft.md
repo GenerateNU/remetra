@@ -69,9 +69,17 @@ window is processed in exactly one night.
 ## What is tracked
 
 **The log** (permanent, appended as the person logs)
-- Meal events: time, and exposure per component (only the nonzero ones), sorted by time.
-- Symptom events: time and family. Same-family entries within 3 hours of each other count as one
-  symptom (bloating and cramps at 9 pm are one GI symptom).
+- Meal events: time, and exposure per component (only the nonzero ones), sorted by time. Foods logged
+  at the same time are one meal.
+- Symptom events: time and family, for entries with intensity ≥ 3. Same-family entries within 3 hours of
+  the first one's onset count as one symptom at that onset (bloating and cramps at 9 pm are one GI
+  symptom). Entries are merged within one night's symptoms only, so one just after a nightly update is
+  not merged into one just before it.
+  The 3 hours is the same for every family (decided 2026-11-30). One reaction can last longer, since a
+  migraine runs 4–72 h and a skin reaction can return 4–8 h later, but users are expected to log a
+  lingering symptom once and log again only for a new one. The window only has to catch one reaction
+  logged as several entries, and a longer one would swallow new reactions to later meals: the merged
+  symptom is scored at the first onset, so a meal eaten in between would get no blame.
 - Profile: onboarding multipliers per component.
 
 **Learned state** (stored, updated each night)
@@ -98,10 +106,12 @@ window is processed in exactly one night.
      and the other foods do, with each other food counted in proportion to how suspected it already is.
      A well-timed symptom gains more than its meal's expected reactions take away; a badly timed one
      gains less.
-3. Within the night, tonight's evidence is applied, the confidences are recomputed, and tonight's
-   evidence is re-scored with the new values until they settle. That lets blame move between foods
-   eaten on the same day.
-4. Blame from earlier nights stays where it was given (open item 7).
+3. Within the night, the expected reactions are applied first, then the symptoms one at a time, earliest
+   first. Each symptom is scored from the confidences as they stand after everything before it, so a food
+   that tonight's earlier symptoms made suspected takes blame from its mealmates in later ones. All of one
+   symptom's changes are applied together, so always-together pairs stay equal.
+4. Blame from earlier nights stays where it was given (open item 7), and the same holds within a night: an
+   earlier symptom is not re-scored after a later one.
 
 Example (simplified to whole days, onion the real trigger, rice eaten every day, 12 days): onion ends at
 95% and rice at 14%. Rice keeps the blame it got early, before onion was suspected.
@@ -255,38 +265,39 @@ $$
 P_{j,c} = \sum_{m:\; t_j - T_{f_j} \,\le\, t_m \,<\, t_j} a_{m,c,f_j}\; k_{f_j}\!\left(t_j - t_m\right)
 $$
 
-**3. Rounds.** Repeat until no $q_{c,f}$ changes by more than 0.001 (at most 200 rounds), starting from
-$q_{c,f} = 1 / (1 + e^{-\ell^{\text{base}}_{c,f}})$ and last night's $\lambda_f$:
+**3. Symptoms, one at a time.** Take tonight's symptoms in order of onset, earliest first, starting from
+$\ell^{\text{base}}_{c,f}$ and last night's $B_f$. For each symptom $j$, with every $q_{c,f} = 1 / (1 + e^{-\ell_{c,f}})$
+read from the log-odds as they stand after the symptoms before it:
 
 $$
+\lambda_{f_j} = \frac{168\, \lambda^0_{f_j} + B_{f_j}}{168 + H + (t_{\text{now}} - t_{\text{last}})}, \qquad
 S_j = \lambda_{f_j} + \sum_{c} q_{c,f_j}\, P_{j,c}, \qquad
 O_{j,c} = S_j - q_{c,f_j}\, P_{j,c}
 $$
 
 $$
-\ell^{\text{new}}_{c,f} = \ell^{\text{base}}_{c,f} + \sum_{j \in \mathcal{J}_f} \ln\!\left(1 + \frac{P_{j,c}}{O_{j,c}}\right),
-\qquad
-q_{c,f} \leftarrow \tfrac{1}{2}\, q_{c,f} + \tfrac{1}{2} \cdot \frac{1}{1 + e^{-\ell^{\text{new}}_{c,f}}}
-$$
-
-$$
-\lambda_f \leftarrow \tfrac{1}{2}\, \lambda_f + \tfrac{1}{2} \cdot
-\frac{168\, \lambda^0_f + B_f + \sum_{j \in \mathcal{J}_f} \lambda_f / S_j}{168 + H + (t_{\text{now}} - t_{\text{last}})}
+\ell_{c,f_j} \leftarrow \ell_{c,f_j} + \ln\!\left(1 + \frac{P_{j,c}}{O_{j,c}}\right) \text{ for every } c, \qquad
+B_{f_j} \leftarrow B_{f_j} + \frac{\lambda_{f_j}}{S_j}
 $$
 
 - $\ln(1 + P_{j,c} / O_{j,c})$ is the Bayesian evidence from symptom $j$: how much more likely the symptom
   is with $c$ as a real trigger than without it, given everything else that could explain it.
 - $O_{j,c}$ is where blame moves between foods: a food that is already suspected makes $O$ large for its
   mealmates, so they gain little.
-- $\lambda_f / S_j$ is background's share of symptom $j$.
-- Moving halfway each round stops the values bouncing. Updating every $q$ at once, not one at a time,
-  keeps always-together pairs equal.
+- $\lambda_f / S_j$ is background's share of symptom $j$, from the same $S_j$ as its evidence.
+- Every component's change for one symptom comes from the same confidences and is applied at once, so
+  always-together pairs stay equal.
 
-**4. Store.** Keep the settled values and roll the running totals forward:
+**Why one symptom at a time, not rounds.** An earlier draft re-scored all of tonight's symptoms in damped
+rounds until the confidences settled, so blame could move both ways between foods eaten the same day.
+Taking symptoms in time order instead needs no settling threshold or round limit, and it is the rule the
+model already follows across nights: once a symptom is scored, its blame stays (open item 7). The cost is
+some order dependence within a night. A later symptom sees what earlier ones did, but an earlier one is
+not re-scored after a later one. That is accepted, just as it already is across nights.
+
+**4. Store.** Keep the new log-odds, expected-reaction totals and background totals, and roll $H$ forward:
 
 $$
-\ell_{c,f} \leftarrow \ln\frac{q_{c,f}}{1 - q_{c,f}}, \qquad
-B_f \leftarrow B_f + \sum_{j \in \mathcal{J}_f} \frac{\lambda_f}{S_j}, \qquad
 H \leftarrow H + (t_{\text{now}} - t_{\text{last}})
 $$
 
@@ -344,10 +355,9 @@ Every night:
 2. Take the symptoms logged since the last update; merge same-family symptoms within 3 hours.
 3. Subtract the expected reactions for the past 24 hours from every meal eaten in the past 60 hours
    (72 for SKIN).
-4. For each new symptom, binary-search the meals in the 36 hours before it (48 for SKIN) and compute the
-   pulls.
-5. Run the rounds until the confidences and background rates settle; store them and roll the running
-   totals forward.
+4. For each new symptom, earliest first, binary-search the meals in the 36 hours before it (48 for SKIN),
+   compute the pulls, and update the confidences and background total from the values as they stand.
+5. Store them and roll the running totals forward.
 6. Combine into component confidences.
 7. Pick the meal type, filter the candidates, pick the best meal, and show its ingredient list and recipe.
 
@@ -376,11 +386,11 @@ Every 7 days:
       |                          |                             |
       |                          +-------------+---------------+
       v                                        v
- stored state  --------------------->   NIGHTLY UPDATE   <-------------+
- (log-odds, background,                120 family confidences +        | repeat until
-  running totals)  <-----------------  background, using each other    | settled
-                         store                 |                       |
-                                               +-----------------------+
+ stored state  --------------------->   NIGHTLY UPDATE
+ (log-odds, background,                expected reactions first, then
+  running totals)  <-----------------  one symptom at a time, earliest
+                         store         first: 120 family confidences +
+                                       background
                                                |
                       +------------------------+------------------------+
                       v                                                 v
@@ -515,3 +525,12 @@ series (PMC3354259).
    fix, not adopted: re-score the whole history once a week, before the labels are shown.
 8. **Late entries.** A meal or symptom logged after the night that covers its time is never processed.
    Decide whether late entries are picked up the next night or ignored.
+9. **Dose is capped at one serving.** Meal exposure is capped at 1, so two full servings of a trigger count
+   the same as one. That doesn't fit the dose evidence above (most lactose-intolerant people tolerate about
+   12 g, but a 50 g load causes symptoms in most). The cost: double servings of a real trigger react more
+   often than $s_f$ assumes, so its symptoms are partly put down to background, and its quiet windows are
+   penalised as if for a single serving. Kept for now because quantities aren't reliably recorded: the
+   food log's `quantity` is optional free text ("1 cup", "2 slices"), so $g_i / g^{\text{serv}}_i$ can't be
+   computed and every logged ingredient is treated as one standard serving. Revisit once quantities are
+   structured and required; then consider letting $e$ exceed 1 with a reaction chance that saturates
+   (for example $1 - (1 - s_f)^{e}$).
