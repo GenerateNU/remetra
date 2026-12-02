@@ -2,9 +2,10 @@ import { apiClient, ApiError } from './client';
 import { createMockChatEngine, SAFETY_CARD } from './mock_chat_engine';
 import type { ChatReply } from '../types/chat';
 
-// Ask Remetra talks to POST /chat. Set EXPO_PUBLIC_CHAT_MOCK=true to use the local mock,
-// which walks through every Ask Remetra design (cards, drafts, recipes) with demo data.
-export const CHAT_USES_MOCK = process.env.EXPO_PUBLIC_CHAT_MOCK === 'true';
+// Ask Remetra talks to POST /chat. In dev builds only, EXPO_PUBLIC_CHAT_MOCK=true swaps in the local mock,
+// which walks through every Ask Remetra design (cards, drafts, recipes) with demo data. Release builds
+// (__DEV__ false) always use the API.
+export const CHAT_USES_MOCK = __DEV__ && process.env.EXPO_PUBLIC_CHAT_MOCK === 'true';
 const MOCK_REPLY_DELAY_MS = 700;
 const CHAT_TIMEOUT_MS = 45000;
 

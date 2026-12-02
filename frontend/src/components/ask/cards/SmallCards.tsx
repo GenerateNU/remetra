@@ -1,6 +1,6 @@
 import { Linking, Pressable, Text, View } from 'react-native';
 import { CardTitle, Eyebrow } from './CardParts';
-import { ClockStarterIcon, SparkleTagIcon, WarningIcon } from '../icons';
+import { Clock, Sparkle, TriangleAlert } from 'lucide-react-native';
 import type { ChatCard } from '../../../types/chat';
 
 /** Figma "Ask / Next update" (screen 10a: too early to tell). */
@@ -8,7 +8,7 @@ export function NextUpdateCard({ card }: { card: Extract<ChatCard, { type: 'next
   return (
     <View className="h-[100px] flex-row items-center gap-2.5 self-start rounded-2xl border border-remetra-line-subtle bg-white px-3 py-2.5">
       <View className="h-8 w-8 items-center justify-center rounded-full bg-remetra-canvas">
-        <ClockStarterIcon width={16} height={16} />
+        <Clock size={16} color="#B5582F" />
       </View>
       <View>
         <Text className="font-figtree text-[12px] text-remetra-text-tertiary">{card.label}</Text>
@@ -22,7 +22,7 @@ export function NextUpdateCard({ card }: { card: Extract<ChatCard, { type: 'next
 export function LikelyTriggerTag() {
   return (
     <View className="flex-row items-center gap-1.5 self-start rounded-full border border-remetra-trigger-line bg-remetra-trigger-bg px-2.5 py-1">
-      <SparkleTagIcon width={13} height={13} />
+      <Sparkle size={13} color="#78350F" />
       <Text className="font-figtree-semibold text-[12px] text-remetra-trigger-text">Likely trigger</Text>
     </View>
   );
@@ -33,7 +33,7 @@ export function SafetyBanner({ card }: { card: Extract<ChatCard, { type: 'safety
   return (
     <View accessibilityRole="alert" className="w-full gap-4 rounded-[24px] bg-remetra-emergency p-5">
       <View className="flex-row gap-3">
-        <WarningIcon width={24} height={24} />
+        <TriangleAlert size={24} color="#FFE09E" />
         <View className="flex-1 gap-1">
           <Text className="font-figtree-semibold text-[16px] leading-6 text-white">{card.title}</Text>
           <Text className="font-figtree text-[14px] leading-5 text-white">{card.body}</Text>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
-import { SparkleSendIcon } from './icons';
+import { Sparkle } from 'lucide-react-native';
 
 const COMPOSER_SHADOW = {
   shadowColor: '#63311F',
@@ -55,7 +55,7 @@ export function Composer({
         className="rounded-full bg-remetra-primary p-3"
         style={({ pressed }) => ({ opacity: !canSend ? 0.6 : pressed ? 0.88 : 1 })}
       >
-        <SparkleSendIcon width={20} height={20} />
+        <Sparkle size={20} color="white" />
       </Pressable>
     </View>
   );

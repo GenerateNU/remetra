@@ -1,7 +1,8 @@
 import { FC } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import type { SvgProps } from 'react-native-svg';
-import { Avatar56, ClockStarterIcon, ForkKnifeIcon, NotebookIcon, SparkleStarterIcon } from './icons';
+import { Clock, Notebook, Sparkle, Utensils } from 'lucide-react-native';
+import type { LucideProps } from 'lucide-react-native';
+import { Avatar } from './Avatar';
 import { SuggestionChips } from './SuggestionChips';
 import { CHAT_USES_MOCK } from '../../api/chat_service';
 import { ASK_MARKERS } from '../../store/useChatStore';
@@ -10,7 +11,7 @@ import type { ThreadMarker } from '../../types/chat';
 interface Starter {
   title: string;
   message: string;
-  Icon: FC<SvgProps>;
+  Icon: FC<LucideProps>;
   marker: ThreadMarker;
 }
 
@@ -18,17 +19,17 @@ const MOCK_STARTERS: Starter[] = [
   {
     title: 'Understand my insights',
     message: 'Why is onion & garlic a likely trigger?',
-    Icon: SparkleStarterIcon,
+    Icon: Sparkle,
     marker: ASK_MARKERS.insights,
   },
   {
     title: 'See change over time',
     message: 'Have my symptoms improved?',
-    Icon: ClockStarterIcon,
+    Icon: Clock,
     marker: ASK_MARKERS.newConversation,
   },
-  { title: 'Adapt tonight’s dinner', message: 'I only have 20 minutes', Icon: ForkKnifeIcon, marker: ASK_MARKERS.recipe },
-  { title: 'Log by chatting', message: 'I had a turkey sandwich around 1', Icon: NotebookIcon, marker: ASK_MARKERS.log },
+  { title: 'Adapt tonight’s dinner', message: 'I only have 20 minutes', Icon: Utensils, marker: ASK_MARKERS.recipe },
+  { title: 'Log by chatting', message: 'I had a turkey sandwich around 1', Icon: Notebook, marker: ASK_MARKERS.log },
 ];
 
 // POST /chat answers from the user's own logs only: no logging, recipes or general nutrition.
@@ -36,25 +37,25 @@ const LIVE_STARTERS: Starter[] = [
   {
     title: 'Understand my insights',
     message: 'What do my logs show about triggers so far?',
-    Icon: SparkleStarterIcon,
+    Icon: Sparkle,
     marker: ASK_MARKERS.insights,
   },
   {
     title: 'See change over time',
     message: 'Have my symptoms improved?',
-    Icon: ClockStarterIcon,
+    Icon: Clock,
     marker: ASK_MARKERS.newConversation,
   },
   {
     title: 'Look back at meals',
     message: 'How have I felt after meals lately?',
-    Icon: ForkKnifeIcon,
+    Icon: Utensils,
     marker: ASK_MARKERS.log,
   },
   {
     title: 'Check my logging',
     message: 'How consistent has my logging been?',
-    Icon: NotebookIcon,
+    Icon: Notebook,
     marker: ASK_MARKERS.log,
   },
 ];
@@ -73,7 +74,7 @@ function StarterCard({ starter, onPress }: { starter: Starter; onPress: () => vo
       style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
     >
       <View className="h-8 w-8 items-center justify-center rounded-full bg-remetra-canvas">
-        <Icon width={16} height={16} />
+        <Icon size={16} color="#B5582F" />
       </View>
       <Text className="font-figtree-semibold text-[14px] leading-[19px] text-remetra-text-primary">{starter.title}</Text>
       <Text className="font-figtree text-[12px] leading-4 text-remetra-text-tertiary">{starter.message}</Text>
@@ -95,7 +96,7 @@ export function AskStart({
   return (
     <View className="w-full gap-[18px]">
       <View className="items-center gap-3">
-        <Avatar56 width={56} height={56} />
+        <Avatar size={56} />
         <Text className="text-center font-prata text-[24px] leading-[30px] text-remetra-text-primary">
           {name ? `Hi ${name}, what would help today?` : 'Hi, what would help today?'}
         </Text>

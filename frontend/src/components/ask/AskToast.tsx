@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Animated, Text } from 'react-native';
-import { CheckWhiteIcon } from './icons';
+import { Check } from 'lucide-react-native';
 
 const VISIBLE_MS = 2400;
 
@@ -32,7 +32,7 @@ export function AskToast({ message, top, onDismiss }: { message: string; top: nu
         elevation: 6,
       }}
     >
-      <CheckWhiteIcon width={16} height={16} />
+      <Check size={16} color="white" />
       <Text className="font-figtree-semibold text-[13px] text-white">{message}</Text>
     </Animated.View>
   );

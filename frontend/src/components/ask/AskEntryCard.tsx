@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from 'react-native';
-import { CaretRightIcon, SparkleEntryIcon } from './icons';
+import { ChevronRight, Sparkle } from 'lucide-react-native';
 import { useAskFonts } from './useAskFonts';
 
 /** Figma "Ask / Entry card": opens Ask Remetra from another tab. */
@@ -22,13 +22,13 @@ export function AskEntryCard({
       style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
     >
       <View className="rounded-full bg-remetra-canvas p-3">
-        <SparkleEntryIcon width={20} height={20} />
+        <Sparkle size={20} color="#B5582F" />
       </View>
       <View className="flex-1 gap-0.5">
         <Text className="font-figtree-semibold text-[14px] leading-5 text-remetra-text-primary">{title}</Text>
         <Text className="font-figtree text-[12px] leading-4 text-remetra-text-tertiary">{subtitle}</Text>
       </View>
-      <CaretRightIcon width={16} height={16} />
+      <ChevronRight size={16} color="#7A7068" />
     </Pressable>
   );
 }

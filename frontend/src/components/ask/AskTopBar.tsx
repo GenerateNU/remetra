@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from 'react-native';
-import { CaretLeftIcon } from './icons';
+import { ChevronLeft } from 'lucide-react-native';
 
 export function AskTopBar({ title, onBack }: { title: string; onBack: () => void }) {
   return (
@@ -12,7 +12,7 @@ export function AskTopBar({ title, onBack }: { title: string; onBack: () => void
         className="rounded-full border border-remetra-line-subtle bg-white p-2"
         style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
       >
-        <CaretLeftIcon width={20} height={20} />
+        <ChevronLeft size={20} color="#3B2A24" />
       </Pressable>
       <Text
         accessibilityRole="header"

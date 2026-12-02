@@ -13,6 +13,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 jest.mock('../../../navigation/hooks', () => ({ useAppNavigation: () => ({ goBack: mockGoBack }) }));
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
+jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 jest.mock('../../../components/ask/useAskFonts', () => ({ useAskFonts: () => true }));
 jest.mock('../../../components/LogEntryModal', () => () => null);
 jest.mock('../../../auth/clerkSession', () => ({

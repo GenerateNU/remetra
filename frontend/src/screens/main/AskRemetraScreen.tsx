@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
 import { RouteProp, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DawnWash } from '../../components/DawnWash';
+import { KeyboardAvoider } from '../../components/KeyboardAvoider';
 import LogEntryModal from '../../components/LogEntryModal';
 import type { FoodPrefill } from '../../components/FoodLogForm';
 import { AskStart } from '../../components/ask/AskStart';
@@ -95,11 +96,7 @@ export function AskRemetraScreen() {
   return (
     <View className="flex-1 bg-remetra-sheet">
       <DawnWash />
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ paddingTop: insets.top }}
-      >
+      <KeyboardAvoider style={{ paddingTop: insets.top }}>
         <AskTopBar title="Ask Remetra" onBack={() => navigation.goBack()} />
         <ScrollView
           ref={scrollRef}
@@ -133,7 +130,7 @@ export function AskRemetraScreen() {
             onSend={(text) => void send(text)}
           />
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardAvoider>
 
       {toast && (
         <AskToast

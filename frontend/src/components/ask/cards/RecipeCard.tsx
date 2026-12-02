@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native';
 import { ButtonRow, CardShell, CardTitle, ListRow } from './CardParts';
-import { ClockTagIcon } from '../icons';
+import { Clock } from 'lucide-react-native';
 import { PillButton } from '../PillButton';
 import type { ChatCard } from '../../../types/chat';
 
@@ -17,7 +17,7 @@ export function RecipeCard({
   return (
     <CardShell>
       <View className="flex-row items-center gap-1.5 self-start rounded-full bg-remetra-canvas px-2.5 py-1">
-        <ClockTagIcon width={13} height={13} />
+        <Clock size={13} color="#92472A" />
         <Text className="font-figtree-semibold text-[12px] text-remetra-chip-strong">{card.durationLabel}</Text>
       </View>
       <CardTitle>{card.title}</CardTitle>

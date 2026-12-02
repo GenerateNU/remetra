@@ -1,6 +1,6 @@
 import { ReactNode } from 'react';
 import { Text, View } from 'react-native';
-import { CheckSuccessIcon } from '../icons';
+import { Check } from 'lucide-react-native';
 
 /** White card used by the calendar, recipe, ideas, draft, symptom and summary attachments. */
 export function CardShell({ children, strongBorder = false }: { children: ReactNode; strongBorder?: boolean }) {
@@ -59,7 +59,7 @@ export function ButtonRow({ children }: { children: ReactNode }) {
 export function SavedBanner({ text }: { text: string }) {
   return (
     <View className="w-full flex-row items-center gap-2 rounded-[14px] bg-remetra-fine-bg px-3 py-2.5">
-      <CheckSuccessIcon width={16} height={16} />
+      <Check size={16} color="#065F46" />
       <Text className="flex-1 font-figtree-semibold text-[13px] text-remetra-fine-text">{text}</Text>
     </View>
   );

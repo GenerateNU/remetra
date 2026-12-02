@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { Animated, Text, View } from 'react-native';
-import { Avatar28 } from './icons';
+import { Avatar } from './Avatar';
 
 const BUBBLE_TEXT = 'font-figtree text-[14px] leading-5 text-remetra-text-primary';
 
@@ -17,7 +17,7 @@ export function UserBubble({ text }: { text: string }) {
 function AssistantRow({ children }: { children: ReactNode }) {
   return (
     <View className="flex-row items-end gap-3">
-      <Avatar28 width={28} height={28} />
+      <Avatar size={28} />
       <View className="w-[260px] rounded-[24px] rounded-bl-[8px] border border-remetra-line-subtle bg-white px-4 py-3">
         {children}
       </View>
@@ -55,7 +55,7 @@ function TypingDot({ delay }: { delay: number }) {
 export function TypingBubble() {
   return (
     <View accessibilityLabel="Remetra is typing" className="flex-row items-end gap-3">
-      <Avatar28 width={28} height={28} />
+      <Avatar size={28} />
       <View className="flex-row items-center gap-1 rounded-[24px] rounded-bl-[8px] border border-remetra-line-subtle bg-white px-4 py-[19px]">
         <TypingDot delay={0} />
         <TypingDot delay={200} />
