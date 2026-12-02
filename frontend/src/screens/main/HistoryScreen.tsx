@@ -9,12 +9,14 @@ import {
 } from 'react-native';
 import { ClipboardList } from 'lucide-react-native';
 import { BackgroundGradient } from '../../components/BackgroundGradient';
+import { TonightsDinnerPreview } from '../../components/DinnerCard';
 import { FoodCard } from '../../components/FoodCard';
 import { LoggingCalendar } from '../../components/LoggingCalendar';
 import { SymptomCard } from '../../components/SymptomCard';
 import { useBankStore } from '../../store/bankStore';
 import { useCalendarStore } from '../../store/calendarStore';
 import { useUIStore } from '../../store/uiStore';
+import { useAppNavigation } from '../../navigation/hooks';
 import { TimelineEntry } from '../../types/timeline';
 import { monthOf } from '../../utils/calendarGrid';
 import { addDays, parseDayKey, toDayKey } from '../../utils/dayKey';
@@ -39,6 +41,7 @@ function timestampForDay(day: string): Date {
 // ─── screen ───────────────────────────────────────────────────────────────────
 
 export function HistoryScreen() {
+  const navigation = useAppNavigation();
   const { foods, symptoms, fetchFoods, fetchSymptoms, scannedFood } = useBankStore();
   const openLogModal = useUIStore((s) => s.openLogModal);
   const logVersion = useUIStore((s) => s.logVersion);
@@ -193,6 +196,10 @@ export function HistoryScreen() {
             }
             keyboardShouldPersistTaps="handled"
           >
+            <View className="mb-4">
+              <TonightsDinnerPreview onPress={() => navigation.navigate('TonightsDinner')} />
+            </View>
+
             <LoggingCalendar
               month={month}
               data={monthData}

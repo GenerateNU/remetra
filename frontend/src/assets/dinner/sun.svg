@@ -1,0 +1,21 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="96" height="96" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Sun" filter="url(#filter0_df_0_74)">
+<circle cx="48" cy="42" r="28" fill="url(#paint0_linear_0_74)"/>
+</g>
+<defs>
+<filter id="filter0_df_0_74" x="0" y="0" width="96" height="96" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="6"/>
+<feGaussianBlur stdDeviation="10"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.94902 0 0 0 0 0.478431 0 0 0 0 0.305882 0 0 0 0.25 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_0_74"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_0_74" result="shape"/>
+<feGaussianBlur stdDeviation="1.7" result="effect2_foregroundBlur_0_74"/>
+</filter>
+<linearGradient id="paint0_linear_0_74" x1="48" y1="14" x2="48" y2="70" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFD36B"/>
+<stop offset="1" stop-color="#FF9440"/>
+</linearGradient>
+</defs>
+</svg>
