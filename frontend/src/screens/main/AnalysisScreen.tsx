@@ -6,12 +6,15 @@ import { HealthTrendsChart } from '../../components/HealthTrendsChart';
 import { HealthBreakdownPieChart } from '../../components/HealthBreakdownPieChart';
 import { HealthCalendarHeatmap } from '../../components/HealthCalendarHeatmap';
 import { symptomLogService, SymptomLogResponse } from '../../api/symptom_log_service';
-import { foodLogService } from '../../api/food_log_service';
+import { foodLogService, FoodLogResponse } from '../../api/food_log_service';
 import { healthService, HealthDayResponse } from '../../api/health_service';
 import { rangeBounds, toDayKey } from '../../utils/healthChartData';
 import { useBankStore } from '../../store/bankStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useAlgorithmStore } from '../../store/useAlgorithmStore';
+import { useUIStore } from '../../store/uiStore';
+import { EarlyInsights } from '../../components/insights/EarlyInsights';
+import { symptomCounts, type SymptomCount } from '../../utils/symptomStats';
 import { useAppNavigation, useTabBarClearance } from '../../navigation/hooks';
 import { AskEntryCard } from '../../components/ask/AskEntryCard';
 import { ChevronRight } from 'lucide-react-native';
@@ -24,23 +27,16 @@ function getHealthTrendRange(): { start: string; end: string } {
   return rangeBounds(toDayKey(new Date()), HEALTH_TREND_DAYS);
 }
 
-interface SymptomCount {
-  symptomId: string;
-  name: string;
-  location: string;
-  sensation: string;
-  count: number;
-  avgIntensity: number;
-}
-
 export function AnalysisScreen() {
   const navigation = useAppNavigation();
   const tabBarClearance = useTabBarClearance();
-  const { symptoms, fetchSymptoms } = useBankStore();
+  const { fetchSymptoms, fetchFoods } = useBankStore();
+  const logVersion = useUIStore((s) => s.logVersion);
   const username = useAuthStore((s) => s.user.name);
   const { runAlgorithm } = useAlgorithmStore();
-  const [symptomCounts, setSymptomCounts] = useState<SymptomCount[]>([]);
+  const [counts, setSymptomCounts] = useState<SymptomCount[]>([]);
   const [symptomLogs, setSymptomLogs] = useState<SymptomLogResponse[]>([]);
+  const [foodLogs, setFoodLogs] = useState<FoodLogResponse[]>([]);
   const [totalLogs, setTotalLogs] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -52,48 +48,26 @@ export function AnalysisScreen() {
   useEffect(() => {
     async function load() {
       try {
-        await fetchSymptoms();
-        const [logs, foodLogs] = await Promise.all([
+        setError(null);
+        // Food names are only needed by the early Insights day sheet
+        await Promise.all([fetchSymptoms(), fetchFoods()]);
+        const [logs, foods] = await Promise.all([
           symptomLogService.getMySymptomLogs(),
           foodLogService.getMyFoodLogs(),
         ]);
 
-        const total = logs.length + foodLogs.length;
+        const total = logs.length + foods.length;
         setTotalLogs(total);
+        setFoodLogs(foods);
 
         if (total < MIN_LOGS_FOR_ANALYSIS) {
           setSymptomLogs(logs);
           return;
         }
 
-        const countMap: Record<string, number> = {};
-        const intensityMap: Record<string, number[]> = {};
-        for (const log of logs) {
-          countMap[log.symptom_id] = (countMap[log.symptom_id] ?? 0) + 1;
-          if (!intensityMap[log.symptom_id]) intensityMap[log.symptom_id] = [];
-          intensityMap[log.symptom_id].push(log.intensity);
-        }
+        const ranked = symptomCounts(logs, useBankStore.getState().symptoms);
 
-        const counts: SymptomCount[] = useBankStore
-          .getState()
-          .symptoms.map((s) => {
-            const intensities = intensityMap[s.id] ?? [];
-            const avg = intensities.length > 0
-              ? intensities.reduce((a, b) => a + b, 0) / intensities.length
-              : 0;
-            return {
-              symptomId: s.id,
-              name: s.name,
-              location: s.location,
-              sensation: s.sensation,
-              count: countMap[s.id] ?? 0,
-              avgIntensity: Math.round(avg * 10) / 10,
-            };
-          })
-          .filter((s) => s.count > 0)
-          .sort((a, b) => b.count - a.count);
-
-        setSymptomCounts(counts);
+        setSymptomCounts(ranked);
         setSymptomLogs(logs);
 
         if (username) {
@@ -107,7 +81,8 @@ export function AnalysisScreen() {
     }
 
     load();
-  }, []);
+    // Reload after a new log so the early Insights grid and the unlock check stay current
+  }, [logVersion]);
 
   // Loaded separately so a health-data failure doesn't block the symptom analysis
   useEffect(() => {
@@ -119,7 +94,19 @@ export function AnalysisScreen() {
   }, [healthRange]);
 
   const belowThreshold = totalLogs < MIN_LOGS_FOR_ANALYSIS;
-  const navigation = useAppNavigation(); // TEMP: for the weekly results preview button
+
+  if (loading) {
+    return (
+      <View className="flex-1 bg-white">
+        <ActivityIndicator testID="analysis-loading" color="#b2939b" style={{ marginTop: 120 }} />
+      </View>
+    );
+  }
+
+  // Until there are enough logs, the tab shows Figma "Insights / Early, still growing" instead of the analysis
+  if (!error && belowThreshold) {
+    return <EarlyInsights symptomLogs={symptomLogs} foodLogs={foodLogs} />;
+  }
 
   return (
     <View className="flex-1">
@@ -141,22 +128,9 @@ export function AnalysisScreen() {
 
         <SectionDivider label="Symptoms by Occurrences"/>
 
-        {loading ? (
-          <ActivityIndicator color="#b2939b" style={{ marginTop: 24 }} />
-        ) : error ? (
+        {error ? (
           <Text className="text-remetra-burgundy text-center mt-6">{error}</Text>
-        ) : belowThreshold ? (
-          <View className="bg-white/35 rounded-xl p-5 mt-4">
-            <Text className="text-remetra-mauve text-center text-base font-semibold mb-2">
-              Keep logging to unlock your analysis
-            </Text>
-            <Text className="text-remetra-muted text-center text-sm">
-              You need at least {MIN_LOGS_FOR_ANALYSIS} total logs (food + symptoms) before we can run your analysis.
-              {'\n\n'}
-              You currently have {totalLogs} — {MIN_LOGS_FOR_ANALYSIS - totalLogs} more to go.
-            </Text>
-          </View>
-        ) : symptomCounts.length === 0 ? (
+        ) : counts.length === 0 ? (
           <Text className="text-remetra-muted text-center mt-6 text-sm">
             No symptoms logged yet.
           </Text>
@@ -164,12 +138,12 @@ export function AnalysisScreen() {
           <>
             <SymptomsOverTimeChart
               logs={symptomLogs}
-              symptomNames={Object.fromEntries(symptomCounts.map(s => [s.symptomId, s.name]))}
+              symptomNames={Object.fromEntries(counts.map(s => [s.symptomId, s.name]))}
             />
 
             <SectionDivider label="Details" />
             <View className="gap-2.5">
-              {symptomCounts.map((item, index) => (
+              {counts.map((item, index) => (
                 <SymptomRow key={item.symptomId} rank={index + 1} item={item} />
               ))}
             </View>

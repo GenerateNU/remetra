@@ -3,11 +3,22 @@ import { apiClient, ApiError } from './client';
 // Mirrors backend/schemas/weekly_results.py. Labels only: the backend never sends confidence numbers.
 export type WeeklyLabel = 'looks_fine' | 'likely_trigger' | 'still_learning';
 
+export type ComponentCategory = 'fodmap' | 'protein_allergen' | 'food_chemical' | 'meal_property';
+
+/** One component behind a label, with its taxonomy text (backend/data/taxonomy/components.yaml). */
+export interface LabelMember {
+  slug: string;
+  display_name: string;
+  category: ComponentCategory | string; // a string fallback so a new backend category doesn't break parsing
+  definition: string | null;
+}
+
 export interface WeeklyLabelItem {
   id: string; // component slug, or merge group id when is_group is true
   display_name: string;
   is_group: boolean; // always-together foods (e.g. dairy) are labelled as one group
   member_slugs: string[]; // component slugs in the group, or just this component
+  members: LabelMember[]; // the components behind member_slugs, same order
   label: WeeklyLabel;
 }
 
