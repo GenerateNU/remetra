@@ -21,9 +21,10 @@ interface FoodLogFormProps {
   onBack: () => void;
   onCloseModal: () => void;
   prefill?: FoodPrefill;
+  initialTimestamp?: Date;
 }
 
-export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCloseModal, prefill }) => {
+export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCloseModal, prefill, initialTimestamp }) => {
   const username = useAuthStore((s) => s.user.name) ?? "";
   const { foods, addFood } = useBankStore();
   const navigation = useNavigation<any>();
@@ -45,7 +46,14 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
   }, [scannedFood, setScannedFood]);
 
   const [servings, setServings] = useState("1");
-  const [timestamp, setTimestamp] = useState(prefill?.timestamp ?? new Date());
+  const [timestamp, setTimestamp] = useState(() => prefill?.timestamp ?? initialTimestamp ?? new Date());
+
+  // The form can stay mounted between opens (e.g. when the modal opens straight to food)
+  const [prevInitialTimestamp, setPrevInitialTimestamp] = useState(initialTimestamp);
+  if (initialTimestamp !== prevInitialTimestamp) {
+    setPrevInitialTimestamp(initialTimestamp);
+    if (initialTimestamp) setTimestamp(initialTimestamp);
+  }
   const [notes, setNotes] = useState("");
 
   const filtered = foods.filter((f) =>

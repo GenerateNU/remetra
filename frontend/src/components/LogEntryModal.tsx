@@ -4,16 +4,18 @@ import { X, Utensils, Stethoscope } from "lucide-react-native";
 
 import { LogEntry, ModalStep } from "../types/logs";
 import { FoodLogForm, FoodPrefill } from "./FoodLogForm";
+import { KeyboardAvoider } from "./KeyboardAvoider";
 import { SymptomLogForm } from "./SymptomLogForm";
 
 interface LogEntryModalProps {
   visible: boolean;
   onClose: () => void;
   onLogEntry: (entry: LogEntry) => void;
-  initialStep?: ModalStep; 
+  initialStep?: ModalStep;
+  initialTimestamp?: Date;
   foodPrefill?: FoodPrefill;
 }
-const LogEntryModal: React.FC<LogEntryModalProps> = ({ visible, onClose, onLogEntry, initialStep, foodPrefill }) => {
+const LogEntryModal: React.FC<LogEntryModalProps> = ({ visible, onClose, onLogEntry, initialStep, initialTimestamp, foodPrefill }) => {
   const [step, setStep] = useState<ModalStep>(initialStep ?? "select_type");
   const [openSnapshot, setOpenSnapshot] = useState({ visible, initialStep });
 
@@ -43,6 +45,7 @@ const LogEntryModal: React.FC<LogEntryModalProps> = ({ visible, onClose, onLogEn
       transparent={true}
       onRequestClose={handleClose}
     >
+      <KeyboardAvoider>
       <TouchableOpacity
         className="flex-1 bg-black/50 justify-center items-center px-5"
         activeOpacity={1}
@@ -87,16 +90,22 @@ const LogEntryModal: React.FC<LogEntryModalProps> = ({ visible, onClose, onLogEn
               <FoodLogForm 
               prefill={foodPrefill}
               onSubmit={handleSubmit} 
-              onBack={() => setStep("select_type")} 
-              onCloseModal={handleClose} /> 
+              onBack={() => setStep("select_type")}
+              onCloseModal={handleClose}
+              initialTimestamp={initialTimestamp} />
             )}
 
             {step === "symptom" && (
-              <SymptomLogForm onSubmit={handleSubmit} onBack={() => setStep("select_type")} />
+              <SymptomLogForm
+                onSubmit={handleSubmit}
+                onBack={() => setStep("select_type")}
+                initialTimestamp={initialTimestamp}
+              />
             )}
           </ScrollView>
         </View>
       </TouchableOpacity>
+      </KeyboardAvoider>
     </Modal>
   );
 };

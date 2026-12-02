@@ -5,6 +5,7 @@ import logging
 import os
 
 from google import genai
+from google.genai import types
 from sqlalchemy.orm import Session
 
 import auth_context as auth
@@ -12,6 +13,14 @@ from chatbot import prompts, safety
 from chatbot.context_builder import ContextBuilder
 from schemas.chat import ChatModelOutput, ChatResponse
 from services.food_service import FoodService
+
+# Hard cap on billed output per reply. Kept loose because thinking tokens may count toward it, and a
+# reply cut off mid-JSON fails to parse. Tighten once the usage logs show what replies really use.
+MAX_OUTPUT_TOKENS = 1024
+
+# How long to wait for Gemini before giving up, in milliseconds. A timeout raises, which becomes a ChatError (502),
+# so a hung call fails fast instead of holding the request open.
+GEMINI_TIMEOUT_MS = 30_000
 
 
 class ChatError(Exception):
@@ -22,7 +31,10 @@ class ChatService:
     """Service that sends the user's summary and question to Gemini and enforces the chat rules."""
 
     def __init__(self):
-        self.client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+        self.client = genai.Client(
+            api_key=os.getenv("GEMINI_API_KEY"),
+            http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS),
+        )
         self.context_builder = ContextBuilder()
         self.food_service = FoodService()
 
@@ -64,9 +76,9 @@ class ChatService:
         logs = self.context_builder.get_logs(db)
 
         return {
-            "trends": self.context_builder.get_trends(db),
-            "food_logs": [prompts.truncate_note(log) for log in logs["food_logs"]],
-            "symptom_logs": [prompts.truncate_note(log) for log in logs["symptom_logs"]],
+            "trends": self.context_builder.get_trends(db, logs=logs),
+            "food_logs": [prompts.truncate_note(log) for log in prompts.most_recent(logs["food_logs"])],
+            "symptom_logs": [prompts.truncate_note(log) for log in prompts.most_recent(logs["symptom_logs"])],
             "reported_triggers": self._get_reported_triggers(db),
         }
 
@@ -76,7 +88,12 @@ class ChatService:
 
         An empty list means the bot never calls anything a trigger.
         """
-        return [insight["label"] for insight in self.context_builder.get_revealed_insights(db)]
+        # TODO: blocked on ContextBuilder.get_revealed_insights (still NotImplementedError).
+        # Once it lands, return the revealed food/ingredient names from it here, e.g.
+        #   insights = self.context_builder.get_revealed_insights(db, ...)
+        #   return [insight["label"] for insight in insights]
+        # Until then the list stays empty, so every trigger claim is refused.
+        return []
 
     def _food_vocabulary(self, db: Session) -> list[str]:
         """Names and ingredients of the signed-in user's foods, for the answer-text trigger check."""
@@ -87,6 +104,20 @@ class ChatService:
             words.extend(food.ingredients or [])
         return words
 
+    @staticmethod
+    def _log_usage(response) -> None:
+        """Log the token counts Gemini bills for, to see where chat cost goes."""
+        usage = getattr(response, "usage_metadata", None)
+        if usage is None:
+            return
+        logging.info(
+            "Chat token usage: input=%s output=%s thinking=%s total=%s",
+            getattr(usage, "prompt_token_count", None),
+            getattr(usage, "candidates_token_count", None),
+            getattr(usage, "thoughts_token_count", None),
+            getattr(usage, "total_token_count", None),
+        )
+
     def _call_model(self, summary: dict, question: str) -> ChatModelOutput:
         try:
             response = self.client.models.generate_content(
@@ -95,8 +126,11 @@ class ChatService:
                 config={
                     "system_instruction": prompts.SYSTEM_PROMPT,
                     "response_mime_type": "application/json",
+                    "max_output_tokens": MAX_OUTPUT_TOKENS,
                 },
             )
+            # logged before parsing, so a reply cut off at the token cap still shows up
+            self._log_usage(response)
 
             data = json.loads(response.text)
             return ChatModelOutput(**data)
