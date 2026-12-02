@@ -18,6 +18,7 @@ import { useUIStore } from '../../store/uiStore';
 import { TimelineEntry } from '../../types/timeline';
 import { monthOf } from '../../utils/calendarGrid';
 import { addDays, parseDayKey, toDayKey } from '../../utils/dayKey';
+import { timestampForDay } from '../../utils/earlyInsights';
 import { toTimelineEntries } from '../../utils/timelineEntries';
 
 // ─── screen-local helpers ─────────────────────────────────────────────────────
@@ -26,14 +27,6 @@ function formatDayHeader(day: string, today: string): string {
   if (day === today) return 'Today';
   if (day === addDays(today, -1)) return 'Yesterday';
   return parseDayKey(day).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
-}
-
-/** Today's current time moved onto `day`, so a past day starts at a sensible time and today is never in the future. */
-function timestampForDay(day: string): Date {
-  const now = new Date();
-  const date = parseDayKey(day);
-  date.setHours(now.getHours(), now.getMinutes(), 0, 0);
-  return date > now ? now : date;
 }
 
 // ─── screen ───────────────────────────────────────────────────────────────────

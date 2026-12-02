@@ -5,12 +5,15 @@ import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-nat
 const WIDTH = 393;
 const HEIGHT = 240;
 
-/** A peach fade from the top, with a golden glow in the top-right corner. */
-export function SkyBackground() {
+/**
+ * A peach fade from the top, with a golden glow in the top-right corner. Taller bands (the early Insights state
+ * uses 380) stretch the same drawing, which is how Figma scales it.
+ */
+export function SkyBackground({ height = HEIGHT }: { height?: number }) {
   return (
     <Svg
       width="100%"
-      height={HEIGHT}
+      height={height}
       viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
       preserveAspectRatio="none"
       style={styles.sky}

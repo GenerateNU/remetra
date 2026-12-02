@@ -50,6 +50,9 @@ module.exports = {
         'remetra-fine-bg':        '#f0fdf4',
         'remetra-fine-line':      '#247f48',
         'remetra-fine-text':      '#065f46',
+        // Symptom rows (Figma "Log entry row": food = peach, symptom = plum)
+        'remetra-plum-bg':        '#f4eaf1',
+        'remetra-plum':           '#7a3366',
       },
       fontSize: {
         // Brand wordmark used across onboarding screens

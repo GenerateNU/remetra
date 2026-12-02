@@ -184,6 +184,21 @@ class TestWeeklyResultsService:
         assert wheat.member_slugs == ["gluten", "fructans_grain"]
         assert wheat.display_name == "Wheat, rye & barley (gluten or wheat carbs)"
 
+    def test_items_carry_member_taxonomy_text(self, db_session, planted_onion_user, taxonomy):
+        """The expanded trigger card shows each member's name and definition, in member_slugs order."""
+        taxonomy["gluten"].definition = "The storage proteins in wheat."
+        db_session.flush()
+
+        results = WeeklyResultsService().get_weekly_results(db_session, planted_onion_user, now=NOW)
+
+        wheat = next(item for item in results.looks_fine if item.id == "wheat")
+        assert [(m.slug, m.display_name, m.category) for m in wheat.members] == [
+            ("gluten", "Gluten", "test"),
+            ("fructans_grain", "Wheat fructans", "test"),
+        ]
+        assert wheat.members[0].definition == "The storage proteins in wheat."
+        assert wheat.members[1].definition is None
+
     def test_group_uses_combined_confidence(self, db_session, authenticated_user, taxonomy):
         """Each member alone would look fine (0.03), but Q_G = 1 - 0.97^2 > 0.05, so the group is still learning."""
         username = authenticated_user["username"]
@@ -243,7 +258,10 @@ class TestWeeklyResultsEndpoint:
         assert [item["label"] for item in body["likely_trigger"]] == ["likely_trigger"]
         for items in (body["likely_trigger"], body["still_learning"], body["looks_fine"]):
             for item in items:
-                assert set(item) == {"id", "display_name", "is_group", "member_slugs", "label"}
+                assert set(item) == {"id", "display_name", "is_group", "member_slugs", "members", "label"}
+                assert [member["slug"] for member in item["members"]] == item["member_slugs"]
+                for member in item["members"]:
+                    assert set(member) == {"slug", "display_name", "category", "definition"}
 
     def test_database_error_returns_500(self, test_client, authenticated_user, monkeypatch):
         def boom(*args, **kwargs):

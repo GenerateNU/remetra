@@ -20,7 +20,7 @@ from analysis.weekly_labels import (
 )
 from repositories.family_confidence_repository import FamilyConfidenceRepository
 from repositories.weekly_results_repository import WeeklyResultsRepository
-from schemas.weekly_results import WeeklyLabelItem, WeeklyResultsResponse
+from schemas.weekly_results import LabelMember, WeeklyLabelItem, WeeklyResultsResponse
 
 
 @dataclass(frozen=True)
@@ -50,9 +50,17 @@ class WeeklyResultsService:
 
         family_qs: dict[str, list[float]] = defaultdict(list)
         display_names: dict[str, str] = {}
+        members: dict[str, LabelMember] = {}
         for row in rows:
-            family_qs[row.component.slug].append(to_probability(row.log_odds))
-            display_names[row.component.slug] = row.component.display_name
+            component = row.component
+            family_qs[component.slug].append(to_probability(row.log_odds))
+            display_names[component.slug] = component.display_name
+            members[component.slug] = LabelMember(
+                slug=component.slug,
+                display_name=component.display_name,
+                category=component.category,
+                definition=component.definition,
+            )
         component_q = {slug: combine(qs) for slug, qs in family_qs.items()}
 
         meals = self._settled_meals(db, username, now)
@@ -75,6 +83,7 @@ class WeeklyResultsService:
                     display_name=unit.display_name,
                     is_group=unit.is_group,
                     member_slugs=list(unit.members),
+                    members=[members[slug] for slug in unit.members],
                     label=label,
                 )
             )

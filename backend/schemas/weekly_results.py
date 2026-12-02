@@ -5,6 +5,17 @@ from pydantic import BaseModel, ConfigDict, Field
 from analysis.weekly_labels import Label
 
 
+class LabelMember(BaseModel):
+    """One component inside a labelled item, with the taxonomy text the expanded trigger card shows."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    slug: str
+    display_name: str
+    category: str = Field(description="Taxonomy category: fodmap, protein_allergen, food_chemical or meal_property")
+    definition: str | None = None
+
+
 class WeeklyLabelItem(BaseModel):
     """One food component, or one always-together group, and its label. Never carries a confidence number."""
 
@@ -14,6 +25,7 @@ class WeeklyLabelItem(BaseModel):
     display_name: str
     is_group: bool
     member_slugs: list[str] = Field(description="Component slugs in the group, or just this component")
+    members: list[LabelMember] = Field(default=[], description="The components behind member_slugs, in the same order")
     label: Label
 
 
