@@ -12,7 +12,6 @@ import { dinnerService, TonightsDinner } from '../../api/dinner_service';
 import { DinnerCard } from '../../components/DinnerCard';
 import { PillButton } from '../../components/PillButton';
 import { useAppNavigation } from '../../navigation/hooks';
-import { useBankStore } from '../../store/bankStore';
 
 const LOAD_ERROR = 'Could not load tonight’s dinner. Please try again.';
 
@@ -76,15 +75,6 @@ export function TonightsDinnerScreen() {
     Linking.openURL(recipe.source_url).catch(() => setError('Could not open the recipe.'));
   };
 
-  // History opens the food log, pre-filled, when it sees a scanned food
-  const logMeal = (meal: TonightsDinner) => {
-    useBankStore.getState().setScannedFood({
-      name: meal.recipe.title,
-      ingredients: meal.ingredients.map((ingredient) => ingredient.name),
-    });
-    leave();
-  };
-
   if (!fontsLoaded && !fontError) {
     return null;
   }
@@ -119,7 +109,7 @@ export function TonightsDinnerScreen() {
         <DinnerCard
           dinner={dinner}
           onMakeThis={() => openRecipe(dinner.recipe)}
-          onLogMeal={() => logMeal(dinner)}
+          onSwap={() => {}}
           onNotTonight={leave}
         />
         {error ? (

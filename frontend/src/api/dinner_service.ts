@@ -14,6 +14,8 @@ export interface TonightsDinner {
     date: string;
     ingredients: DinnerIngredient[];
     recipe: Recipe;
+    minutes?: number;
+    servings?: number;
 }
 
 export const SAMPLE_DINNER: TonightsDinner = {
@@ -29,6 +31,8 @@ export const SAMPLE_DINNER: TonightsDinner = {
         title: 'Sweet Potato Fries',
         source_url: 'https://www.food.com/recipe/sweet-potato-fries-43469'
     },
+    minutes: 35,
+    servings: 2,
 };
 
 export const dinnerService = {

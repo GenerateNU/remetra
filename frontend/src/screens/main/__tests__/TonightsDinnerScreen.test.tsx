@@ -3,7 +3,6 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { TonightsDinnerScreen } from '../TonightsDinnerScreen';
 import { ApiError } from '../../../api/client';
 import { dinnerService, SAMPLE_DINNER } from '../../../api/dinner_service';
-import { useBankStore } from '../../../store/bankStore';
 
 const mockNavigation = { canGoBack: jest.fn(), goBack: jest.fn(), replace: jest.fn() };
 
@@ -31,7 +30,6 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockNavigation.canGoBack.mockReturnValue(true);
   mockGetDinner.mockResolvedValue(SAMPLE_DINNER);
-  useBankStore.setState({ scannedFood: null });
 });
 
 test('shows a spinner, then tonight’s recipe and its ingredients', async () => {
@@ -40,6 +38,8 @@ test('shows a spinner, then tonight’s recipe and its ingredients', async () =>
   expect(screen.getByLabelText('Loading tonight’s dinner')).toBeTruthy();
   expect(await screen.findByText(SAMPLE_DINNER.recipe.title)).toBeTruthy();
   expect(screen.getByText(ingredientLine)).toBeTruthy();
+  expect(screen.getByText('35 min')).toBeTruthy();
+  expect(screen.getByText('2 servings')).toBeTruthy();
 });
 
 test('Make this opens the recipe', async () => {
@@ -51,16 +51,14 @@ test('Make this opens the recipe', async () => {
   expect(openURL).toHaveBeenCalledWith(SAMPLE_DINNER.recipe.source_url);
 });
 
-test('Log what I ate pre-fills the food log with the dinner and goes back', async () => {
+test('Swap something stays on this dinner', async () => {
   render(<TonightsDinnerScreen />);
 
-  fireEvent.press(await screen.findByText('Log what I ate'));
+  fireEvent.press(await screen.findByText('Swap something'));
 
-  expect(useBankStore.getState().scannedFood).toEqual({
-    name: SAMPLE_DINNER.recipe.title,
-    ingredients: SAMPLE_DINNER.ingredients.map((i) => i.name),
-  });
-  expect(mockNavigation.goBack).toHaveBeenCalled();
+  expect(mockNavigation.goBack).not.toHaveBeenCalled();
+  expect(mockNavigation.replace).not.toHaveBeenCalled();
+  expect(screen.getByText(SAMPLE_DINNER.recipe.title)).toBeTruthy();
 });
 
 test('Not tonight and Back return to where the user came from', async () => {
@@ -77,7 +75,7 @@ test('coming straight from onboarding, leaving opens the main tabs', async () =>
   mockNavigation.canGoBack.mockReturnValue(false);
   render(<TonightsDinnerScreen />);
 
-  fireEvent.press(await screen.findByText('Log what I ate'));
+  fireEvent.press(await screen.findByText('Not tonight'));
 
   expect(mockNavigation.replace).toHaveBeenCalledWith('Tabs');
   expect(mockNavigation.goBack).not.toHaveBeenCalled();

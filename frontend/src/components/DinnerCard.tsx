@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import { Figtree_600SemiBold } from '@expo-google-fonts/figtree';
-import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, RadialGradient, Rect, Stop, SvgXml } from 'react-native-svg';
+import { LinearGradient } from 'expo-linear-gradient';
 import { ChevronRight } from 'lucide-react-native';
 import { dinnerService, TonightsDinner } from '../api/dinner_service';
+import { clock, forkKnife, glassArch, sun } from '../assets/dinner/markup';
 import { PillButton } from './PillButton';
 
 const CARD_SHADOW = {
@@ -23,25 +25,7 @@ const PREVIEW_SHADOW = {
   elevation: 3,
 };
 
-const GLOW_SIZE = 260;
 const PREVIEW_GLOW_SIZE = 44;
-
-// Stands in for a food photo until recipes come with one
-function DinnerGlow() {
-  return (
-    <Svg width={GLOW_SIZE} height={GLOW_SIZE} viewBox="0 0 260 260" opacity={0.7}>
-      <Defs>
-        <RadialGradient id="dinnerGlow" cx="50%" cy="50%" r="50%">
-          <Stop offset="0" stopColor="#F26A5B" />
-          <Stop offset="0.35" stopColor="#F7A35C" />
-          <Stop offset="0.68" stopColor="#FFE3A6" stopOpacity={0.85} />
-          <Stop offset="1" stopColor="#FFE3A6" stopOpacity={0} />
-        </RadialGradient>
-      </Defs>
-      <Circle cx={130} cy={130} r={130} fill="url(#dinnerGlow)" />
-    </Svg>
-  );
-}
 
 function PreviewGlow() {
   return (
@@ -58,42 +42,104 @@ function PreviewGlow() {
   );
 }
 
+function SkyPlaceholder() {
+  return (
+    <View className="h-[147px] overflow-hidden" pointerEvents="none">
+      <LinearGradient
+        colors={['#fce6c4', 'rgba(254,242,224,0.8)', 'rgba(254,242,224,0.8)', 'rgba(254,242,224,0)']}
+        locations={[0, 0.55, 0.88, 1]}
+        style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
+      />
+      <Svg
+        width="100%"
+        height="147"
+        viewBox="0 0 360 147"
+        preserveAspectRatio="none"
+        style={{ position: 'absolute', top: 0, left: 0, right: 0 }}
+      >
+        <Defs>
+          <RadialGradient
+            id="dinnerSkyGlow"
+            cx="0"
+            cy="0"
+            r="10"
+            gradientUnits="userSpaceOnUse"
+            gradientTransform="matrix(21.6 0 0 16.66 180 64)"
+          >
+            <Stop offset="0" stopColor="#FFD98A" stopOpacity={0.9} />
+            <Stop offset="0.4" stopColor="#FFD98A" stopOpacity={0.35} />
+            <Stop offset="1" stopColor="#FFD98A" stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="360" height="147" fill="url(#dinnerSkyGlow)" />
+      </Svg>
+      <View style={{ position: 'absolute', top: 22, left: '50%', marginLeft: -67.5 }}>
+        <SvgXml xml={sun} />
+      </View>
+      <View style={{ position: 'absolute', top: 88, left: '50%', marginLeft: -440 }}>
+        <SvgXml xml={glassArch} />
+      </View>
+    </View>
+  );
+}
+
+function MetaItem({ icon, label }: { icon: string; label: string }) {
+  return (
+    <View className="flex-row items-center gap-2">
+      <SvgXml xml={icon} />
+      <Text className="font-figtree text-[12px] leading-4 text-remetra-text-secondary">{label}</Text>
+    </View>
+  );
+}
+
 export function DinnerCard({
   dinner,
   onMakeThis,
-  onLogMeal,
+  onSwap,
   onNotTonight,
 }: {
   dinner: TonightsDinner;
   onMakeThis: () => void;
-  onLogMeal: () => void;
+  onSwap: () => void;
   onNotTonight: () => void;
 }) {
-  return (
-    <View className="rounded-3xl bg-white" style={CARD_SHADOW}>
-      <View className="overflow-hidden rounded-3xl">
-        <View className="h-[200px] overflow-hidden bg-remetra-dawn" pointerEvents="none">
-          <View style={{ position: 'absolute', top: -40, right: -49 }}>
-            <DinnerGlow />
-          </View>
-        </View>
+  const ingredientLine = dinner.ingredients.map((ingredient) => ingredient.name).join(', ');
+  const servingsLabel =
+    dinner.servings == null
+      ? null
+      : `${dinner.servings} ${dinner.servings === 1 ? 'serving' : 'servings'}`;
 
-        <View className="gap-3 p-5">
-          <Text className="font-figtree-semibold text-[12px] uppercase leading-4 tracking-[0.96px] text-remetra-primary">
+  return (
+    <View className="h-[519px] rounded-3xl bg-white" style={CARD_SHADOW}>
+      <View className="flex-1 overflow-hidden rounded-3xl border-[0.5px] border-remetra-line-subtle">
+        <SkyPlaceholder />
+
+        <View className="flex-1 gap-3 px-6 pb-6">
+          <Text className="font-figtree-semibold text-[12px] uppercase leading-4 tracking-[0.96px] text-remetra-text-primary">
             Tonight’s dinner
           </Text>
-          <Text className="font-prata text-[20px] leading-7 text-remetra-text-primary">
+          <Text numberOfLines={2} className="font-prata text-[20px] leading-7 text-remetra-text-primary">
             {dinner.recipe.title}
           </Text>
-          <Text className="font-figtree text-[14px] leading-5 text-remetra-text-secondary">
-            {dinner.ingredients.map((ingredient) => ingredient.name).join(', ')}
+
+          {dinner.minutes != null || servingsLabel ? (
+            <View className="flex-row gap-4">
+              {dinner.minutes != null ? <MetaItem icon={clock} label={`${dinner.minutes} min`} /> : null}
+              {servingsLabel ? <MetaItem icon={forkKnife} label={servingsLabel} /> : null}
+            </View>
+          ) : null}
+
+          <Text numberOfLines={1} className="font-figtree text-[14px] leading-5 text-remetra-text-secondary">
+            {ingredientLine}
           </Text>
 
-          <View className="gap-2 py-1">
-            <PillButton label="Make this" onPress={onMakeThis} className="w-full" />
+          <View className="flex-1" />
+
+          <View className="gap-[10px] py-1">
+            <PillButton label="Make this" size="small" onPress={onMakeThis} className="w-full" />
             <View className="flex-row gap-2">
-              <PillButton label="Log what I ate" variant="secondary" onPress={onLogMeal} />
-              <PillButton label="Not tonight" variant="text" onPress={onNotTonight} className="flex-1" />
+              <PillButton label="Swap something" size="small" variant="secondary" onPress={onSwap} className="flex-1" />
+              <PillButton label="Not tonight" size="small" variant="secondary" onPress={onNotTonight} className="flex-1" />
             </View>
           </View>
         </View>
