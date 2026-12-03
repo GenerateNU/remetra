@@ -1,6 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { WeeklyResultsScreen, resultsState } from '../WeeklyResultsScreen';
-import { DEV_FIXTURES } from '../../../components/weekly/DevFixtureSwitcher';
 import { weeklyResultsService } from '../../../api/weekly_results_service';
 import { ApiError } from '../../../api/client';
 import { shortDate, weekdayDate, weeklyUpdateInfo } from '../../../utils/weeklyUpdate';
@@ -88,11 +87,7 @@ describe('WeeklyResultsScreen', () => {
     await renderWith(withTrigger);
 
     expect(screen.queryByText(/%|\d\.\d/)).toBeNull();
-    const devLabels = new Set(DEV_FIXTURES.map((f) => f.label)); // the dev-only switcher isn't user-facing
-    const numbered = screen
-      .getAllByText(/\d/)
-      .map((node) => [node.props.children].flat().join(''))
-      .filter((text) => !devLabels.has(text));
+    const numbered = screen.getAllByText(/\d/).map((node) => [node.props.children].flat().join(''));
     expect(numbered).toEqual([
       expect.stringMatching(/^Week \d+ update, [A-Z][a-z]{2} \d{1,2}$/),
       'We’ve checked 3 of 31 food groups',
@@ -192,35 +187,6 @@ describe('WeeklyResultsScreen', () => {
     await renderWith(beforeDay7);
 
     expect(await screen.findByTestId('symptoms-by-day-card')).toBeTruthy();
-  });
-
-  describe('dev fixture switcher', () => {
-    it('loads a sample instead of the API, and back to live', async () => {
-      await renderWith(withTrigger);
-      expect(mockGetWeekly).toHaveBeenCalledTimes(1);
-
-      fireEvent.press(screen.getByText('Before day 7'));
-      expect(await screen.findByTestId('weekly-results-before_day_7')).toBeTruthy();
-
-      fireEvent.press(screen.getByText('No clear pattern'));
-      expect(await screen.findByTestId('weekly-results-no_clear_pattern')).toBeTruthy();
-      expect(mockGetWeekly).toHaveBeenCalledTimes(1);
-
-      fireEvent.press(screen.getByText('Live'));
-      expect(await screen.findByTestId('trigger-card-fructans_allium')).toBeTruthy();
-      expect(mockGetWeekly).toHaveBeenCalledTimes(2);
-    });
-
-    it('is hidden outside dev builds', async () => {
-      const dev = (global as any).__DEV__;
-      (global as any).__DEV__ = false;
-      try {
-        await renderWith(withTrigger);
-        expect(screen.queryByTestId('dev-fixture-switcher')).toBeNull();
-      } finally {
-        (global as any).__DEV__ = dev;
-      }
-    });
   });
 
   it('goes back', async () => {

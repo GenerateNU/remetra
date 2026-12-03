@@ -10,8 +10,6 @@ jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('@expo-google-fonts/prata', () => ({ Prata_400Regular: 0 }));
 jest.mock('@expo-google-fonts/figtree', () => ({ Figtree_400Regular: 0, Figtree_600SemiBold: 0 }));
 jest.mock('../weekly/SkyBackground', () => ({ SkyBackground: () => null }));
-const mockNavigate = jest.fn();
-jest.mock('../../navigation/hooks', () => ({ useAppNavigation: () => ({ navigate: mockNavigate }) }));
 
 // Logs relative to today so they always land inside the three-week grid
 function daysAgo(n: number, hour = 12): Date {
@@ -104,24 +102,5 @@ describe('EarlyInsights', () => {
     expect(showLogModal).toBe(true);
     expect(toDayKey(initialLogTimestamp)).toBe(toDayKey(missed));
     expect(screen.queryByTestId('day-sheet')).toBeNull();
-  });
-
-  it('has a dev-only link to the weekly results screens', () => {
-    render(<EarlyInsights symptomLogs={[]} foodLogs={[]} />);
-
-    fireEvent.press(screen.getByTestId('dev-open-weekly-results'));
-
-    expect(mockNavigate).toHaveBeenCalledWith('WeeklyResults');
-  });
-
-  it('hides the dev link outside dev builds', () => {
-    const dev = (global as any).__DEV__;
-    (global as any).__DEV__ = false;
-    try {
-      render(<EarlyInsights symptomLogs={[]} foodLogs={[]} />);
-      expect(screen.queryByTestId('dev-open-weekly-results')).toBeNull();
-    } finally {
-      (global as any).__DEV__ = dev;
-    }
   });
 });

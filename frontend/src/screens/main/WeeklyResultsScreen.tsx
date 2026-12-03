@@ -8,7 +8,6 @@ import { SkyBackground } from '../../components/weekly/SkyBackground';
 import { InsightSection } from '../../components/weekly/InsightParts';
 import { ProgressCard } from '../../components/weekly/ProgressCard';
 import { AskEntryCard, SymptomsOverTimeEntry } from '../../components/weekly/AskEntryCard';
-import { DEV_FIXTURES, DevFixtureSwitcher } from '../../components/weekly/DevFixtureSwitcher';
 import { SymptomsByDay } from '../../components/insights/SymptomsByDay';
 import { symptomLogService, SymptomLogResponse } from '../../api/symptom_log_service';
 import { foodLogService, FoodLogResponse } from '../../api/food_log_service';
@@ -62,8 +61,7 @@ export function WeeklyResultsScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0); // bumped by "Try again" to refetch
-  const [devFixture, setDevFixture] = useState<string | null>(null); // dev builds only; null = live API
-  // Real logs for "Symptoms by day", loaded apart from the labels so it shows with dev samples too
+  // Real logs for "Symptoms by day", loaded apart from the labels
   const [logs, setLogs] = useState<{ symptoms: SymptomLogResponse[]; foods: FoodLogResponse[] } | null>(null);
   const logVersion = useUIStore((s) => s.logVersion);
   const fetchFoods = useBankStore((s) => s.fetchFoods);
@@ -71,15 +69,15 @@ export function WeeklyResultsScreen() {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
-    const sample = __DEV__ ? DEV_FIXTURES.find((f) => f.key === devFixture)?.data : undefined;
-    (sample ? Promise.resolve(sample) : weeklyResultsService.getWeekly())
+    weeklyResultsService
+      .getWeekly()
       .then((data) => {
         setResults(data);
         setError(null);
       })
       .catch((err: any) => setError(err.message ?? 'Failed to fetch weekly results'))
       .finally(() => setIsLoading(false));
-  }, [attempt, devFixture]);
+  }, [attempt]);
 
   useEffect(() => {
     // A failure here just leaves the card out; the labels still show
@@ -138,17 +136,6 @@ export function WeeklyResultsScreen() {
             <Text className="font-prata text-[32px] leading-[40px] text-remetra-text-primary">Insights</Text>
           </View>
         </View>
-
-        {__DEV__ && (
-          <DevFixtureSwitcher
-            selected={devFixture}
-            onSelect={(key) => {
-              setIsLoading(true);
-              setError(null);
-              setDevFixture(key);
-            }}
-          />
-        )}
 
         {isLoading ? (
           <ActivityIndicator testID="weekly-results-loading" color="#b2939b" style={{ marginTop: 48 }} />
