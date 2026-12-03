@@ -1,4 +1,4 @@
-import { View, Text } from 'react-native';
+import { View, Text, Modal, TouchableOpacity } from 'react-native';
 import { useState } from 'react';
 import {
   AudioModule,
@@ -6,7 +6,6 @@ import {
   setAudioModeAsync,
   useAudioRecorder,
 } from 'expo-audio';
-import { BaseAddModal } from './BaseAddModal';
 
 interface Props {
   visible: boolean;
@@ -71,38 +70,54 @@ export function VoiceRecordingModal({ visible, onClose, onRecordingComplete }: P
     onClose();
   };
 
-  return (
-    <BaseAddModal
-      visible={visible}
-      onClose={handleClose}
-      onAdd={state === 'done' ? handleSubmit : state === 'recording' ? stopRecording : startRecording}
-      addLabel={state === 'done' ? 'Use Recording' : state === 'recording' ? 'Stop' : 'Start Recording'}
-      error={error}
-    >
-      <Text className="text-lg font-light font-ptserif text-remetra-espresso/70 mb-4 text-center">
-        Voice Food Log
-      </Text>
+  const actionLabel = state === 'done' ? 'Use Recording' : state === 'recording' ? 'Stop' : 'Start Recording';
+  const actionHandler = state === 'done' ? handleSubmit : state === 'recording' ? stopRecording : startRecording;
 
-      <View className="items-center py-6">
-        {state === 'idle' && (
-          <Text className="text-sm font-ptserif text-remetra-espresso/60 text-center">
-            Tap below to start recording.{'\n'}Describe what you ate.
+  return (
+    <Modal visible={visible} transparent animationType="fade">
+      <View className="flex-1 bg-black/50 justify-center items-center">
+        <View className="bg-white rounded-[20px] p-8 w-4/5">
+          <Text className="text-lg font-prata text-remetra-text-primary mb-4 text-center">
+            Voice Food Log
           </Text>
-        )}
-        {state === 'recording' && (
-          <View className="items-center">
-            <View className="w-4 h-4 rounded-full bg-remetra-rose mb-3" />
-            <Text className="text-sm font-ptserif text-remetra-espresso/60">
-              Recording...
-            </Text>
+
+          <View className="items-center py-6">
+            {state === 'idle' && (
+              <Text className="text-sm font-figtree text-remetra-text-secondary text-center">
+                Tap below to start recording.{'\n'}Describe what you ate.
+              </Text>
+            )}
+            {state === 'recording' && (
+              <View className="items-center">
+                <View className="w-4 h-4 rounded-full bg-remetra-rose mb-3" />
+                <Text className="text-sm font-figtree text-remetra-text-secondary">
+                  Recording...
+                </Text>
+              </View>
+            )}
+            {state === 'done' && (
+              <Text className="text-sm font-figtree text-remetra-text-secondary text-center">
+                Recording captured.{'\n'}Tap {'"'}Use Recording{'"'} to continue.
+              </Text>
+            )}
           </View>
-        )}
-        {state === 'done' && (
-          <Text className="text-sm font-ptserif text-remetra-espresso/60 text-center">
-            Recording captured.{'\n'}Tap {'"'}Use Recording{'"'} to continue.
-          </Text>
-        )}
+
+          {error ? <Text className="text-remetra-rose text-sm font-figtree mt-2 mb-1">{error}</Text> : null}
+
+          <View className="mt-5 gap-3">
+            <TouchableOpacity
+              onPress={actionHandler}
+              className="rounded-full h-[54px] items-center justify-center"
+              style={{ backgroundColor: '#2a1f1a' }}
+            >
+              <Text className="text-base font-figtree-semibold text-white">{actionLabel}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={handleClose} className="items-center py-2">
+              <Text className="text-sm font-figtree text-remetra-text-secondary">Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </View>
-    </BaseAddModal>
+    </Modal>
   );
 }
