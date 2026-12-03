@@ -7,7 +7,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useUIStore } from "../store/uiStore";
 import { useState, useEffect } from "react";
 import { View, Text, TouchableOpacity, TextInput, ActivityIndicator } from "react-native";
-import { ArrowLeft, Camera, Mic } from "lucide-react-native";
+import { ArrowLeft, Mic, ScanBarcode } from "lucide-react-native";
 import { VoiceRecordingModal } from "./VoiceRecordingModal";
 import { LogDateTimePicker } from "./LogDateTimePicker";
 import { voiceParseService } from "../api/voice_service";
@@ -158,35 +158,13 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
         <ArrowLeft size={18} color="#B8624F" strokeWidth={2} />
         <Text className="text-base font-ptserif text-remetra-burgundy">Back</Text>
       </TouchableOpacity>
-      <View className="flex-row justify-between items-center mb-3">
+      <View className="mb-3">
         <Text className="text-2xl font-bold font-ptserif text-remetra-espresso">
-          Log Food
+          What did you eat?
         </Text>
-        {!selectedFood && !isCustom && (
-          <View className="flex-row gap-2">
-            <TouchableOpacity
-              className="border border-remetra-burgundy/80 bg-remetra-burgundy/80 rounded-full p-2"
-              onPress={() => setVoiceModalVisible(true)}
-              disabled={voiceLoading}
-              style={{ opacity: voiceLoading ? 0.4 : 1 }}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="Voice Log"
-            >
-              <Mic size={18} color="#ffffff" strokeWidth={2} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              className="border border-remetra-burgundy/80 bg-remetra-burgundy/80 rounded-full p-2"
-              onPress={() => {
-                onCloseModal();
-                setTimeout(() => navigation.navigate('BarcodeScanner'), 300);
-              }}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="Scan Barcode"
-            >
-              <Camera size={18} color="#ffffff" strokeWidth={2} />
-            </TouchableOpacity>
-          </View>
-        )}
+        <Text className="text-sm font-ptserif text-remetra-warm-brown mt-1">
+          Search, pick one of your meals, or say it.
+        </Text>
       </View>
 
       {voiceLoading && (
@@ -203,11 +181,39 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
       {!selectedFood && !isCustom && (
         <>
           <TextInput
-            className="border border-remetra-border rounded-lg p-3 mb-2 bg-remetra-surface"
-            placeholder="Search foods..."
+            className="border border-remetra-border rounded-xl p-3 mb-3 bg-remetra-surface"
+            placeholder="Search foods or dishes"
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
+
+          {/* Action tiles — matches Figma "Say it" / "Scan" cards */}
+          <View className="flex-row gap-2 mb-4">
+            <TouchableOpacity
+              className="flex-1 items-center justify-center border border-remetra-border rounded-xl py-4 bg-remetra-surface"
+              onPress={() => setVoiceModalVisible(true)}
+              disabled={voiceLoading}
+              style={{ opacity: voiceLoading ? 0.4 : 1 }}
+              activeOpacity={0.6}
+              accessibilityLabel="Say it"
+            >
+              <Mic size={22} color="#3D2B1F" strokeWidth={1.5} />
+              <Text className="text-sm font-ptserif text-remetra-espresso mt-1.5">Say it</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              className="flex-1 items-center justify-center border border-remetra-border rounded-xl py-4 bg-remetra-surface"
+              onPress={() => {
+                onCloseModal();
+                setTimeout(() => navigation.navigate('BarcodeScanner'), 300);
+              }}
+              activeOpacity={0.6}
+              accessibilityLabel="Scan"
+            >
+              <ScanBarcode size={22} color="#3D2B1F" strokeWidth={1.5} />
+              <Text className="text-sm font-ptserif text-remetra-espresso mt-1.5">Scan</Text>
+            </TouchableOpacity>
+          </View>
+
           <TouchableOpacity
             className="rounded-lg p-3.5 bg-remetra-burgundy mb-2 opacity-80"
             onPress={handleSwitchToCustom}
