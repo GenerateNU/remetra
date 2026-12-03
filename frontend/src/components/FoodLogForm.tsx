@@ -190,18 +190,18 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
           {/* Action tiles — matches Figma "Say it" / "Scan" cards */}
           <View className="flex-row gap-2 mb-4">
             <TouchableOpacity
-              className="flex-1 items-center justify-center border border-remetra-border rounded-xl py-4 bg-remetra-surface"
+              className="flex-1 items-center justify-center rounded-[18px] py-3 bg-remetra-line-subtle"
               onPress={() => setVoiceModalVisible(true)}
               disabled={voiceLoading}
               style={{ opacity: voiceLoading ? 0.4 : 1 }}
               activeOpacity={0.6}
               accessibilityLabel="Say it"
             >
-              <Mic size={22} color="#3D2B1F" strokeWidth={1.5} />
-              <Text className="text-sm font-ptserif text-remetra-espresso mt-1.5">Say it</Text>
+              <Mic size={22} color="#3b2a24" strokeWidth={1.5} />
+              <Text className="text-sm font-figtree-semibold text-remetra-text-primary mt-1.5">Say it</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              className="flex-1 items-center justify-center border border-remetra-border rounded-xl py-4 bg-remetra-surface"
+              className="flex-1 items-center justify-center rounded-[18px] py-3 bg-remetra-line-subtle"
               onPress={() => {
                 onCloseModal();
                 setTimeout(() => navigation.navigate('BarcodeScanner'), 300);
@@ -209,8 +209,8 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
               activeOpacity={0.6}
               accessibilityLabel="Scan"
             >
-              <ScanBarcode size={22} color="#3D2B1F" strokeWidth={1.5} />
-              <Text className="text-sm font-ptserif text-remetra-espresso mt-1.5">Scan</Text>
+              <ScanBarcode size={22} color="#3b2a24" strokeWidth={1.5} />
+              <Text className="text-sm font-figtree-semibold text-remetra-text-primary mt-1.5">Scan</Text>
             </TouchableOpacity>
           </View>
 
