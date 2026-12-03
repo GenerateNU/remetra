@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import { Prata_400Regular } from '@expo-google-fonts/prata';
 import { Figtree_400Regular, Figtree_600SemiBold } from '@expo-google-fonts/figtree';
@@ -8,7 +8,6 @@ import { GrowingCard, InfoNote, NextStepsCard } from './EarlyInsightsCards';
 import { SymptomsByDay } from './SymptomsByDay';
 import type { FoodLogResponse } from '../../api/food_log_service';
 import type { SymptomLogResponse } from '../../api/symptom_log_service';
-import { useAppNavigation } from '../../navigation/hooks';
 import { shortDate, weekdayDate } from '../../utils/weeklyUpdate';
 import { loggedDays, upcomingUpdate } from '../../utils/earlyInsights';
 
@@ -24,7 +23,6 @@ export function EarlyInsights({
   foodLogs: FoodLogResponse[];
 }) {
   const [fontsLoaded, fontError] = useFonts({ Prata_400Regular, Figtree_400Regular, Figtree_600SemiBold });
-  const navigation = useAppNavigation();
   const daysLogged = useMemo(() => loggedDays(symptomLogs, foodLogs).size, [symptomLogs, foodLogs]);
   const update = upcomingUpdate(foodLogs);
 
@@ -57,19 +55,6 @@ export function EarlyInsights({
           </Text>
           <Text className="font-prata text-[32px] leading-[40px] text-remetra-text-primary">Insights</Text>
         </View>
-        {/* Dev builds only: reach the weekly results screens (and their sample switcher) before 30 logs */}
-        {__DEV__ && (
-          <Pressable
-            testID="dev-open-weekly-results"
-            onPress={() => navigation.navigate('WeeklyResults')}
-            accessibilityRole="button"
-            className="rounded-[16px] border border-dashed border-remetra-chip-line px-[12px] py-[10px]"
-          >
-            <Text className="font-figtree-semibold text-[12px] text-remetra-text-tertiary">
-              DEV · Open weekly results (sample data inside) ›
-            </Text>
-          </Pressable>
-        )}
         <GrowingCard daysLogged={daysLogged} />
         <NextStepsCard steps={steps} />
         <SymptomsByDay symptomLogs={symptomLogs} foodLogs={foodLogs} />
