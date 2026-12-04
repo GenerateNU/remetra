@@ -7,20 +7,19 @@ import { ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
-import { Bell, Cake, Globe, Info, Leaf, Pill, Scale, TriangleAlert, User, Utensils, X } from 'lucide-react-native';
+import { Bell, Cake, Info, Leaf, Pill, Scale, TriangleAlert, User, Utensils, X } from 'lucide-react-native';
 import { Card, LargeTopBar, ListRow, PillButton, SectionTitle, Sky } from '../../components/profile/ProfileKit';
 import { SignOutSheet } from '../../components/profile/SignOutSheet';
 import { useAskFonts } from '../../components/ask/useAskFonts';
-import { plantHero } from '../../assets/profile/markup';
+import { PLANT_HEIGHT, PLANT_WIDTH, plantSvg } from '../../assets/profile/plant';
 import { algorithmService } from '../../api/algorithm_service';
 import { foodLogService } from '../../api/food_log_service';
 import { ingredientService, IngredientLabelsPayload } from '../../api/ingredient_service';
 import { symptomLogService } from '../../api/symptom_log_service';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useUIStore } from '../../store/uiStore';
-import { useAppNavigation, useTabBarClearance } from '../../navigation/hooks';
-import { timezoneLabel } from '../../utils/timezone';
-import { formatPlantedDate, gardenStats, GardenStats, summarizeNames } from '../../utils/gardenStats';
+import { useAppNavigation } from '../../navigation/hooks';
+import { formatPlantedDate, gardenStats, GardenStats, plantStage, summarizeNames } from '../../utils/gardenStats';
 
 /** "1994-03-21" → "Mar 21, 1994" */
 export function formatDob(iso: string | null): string {
@@ -39,7 +38,8 @@ const GARDEN_STEPS = [
 function Stat({ value, label }: { value: number | null; label: string }) {
   return (
     <View className="items-center gap-0.5" accessible accessibilityLabel={`${value ?? 'Unknown'} ${label}`}>
-      <Text className="font-prata text-[32px] leading-10 text-remetra-text-primary">{value ?? '–'}</Text>
+      {/* Prata's numerals are taller than its 40px line, so give them room or iOS clips the top */}
+      <Text className="font-prata text-[32px] leading-[48px] text-remetra-text-primary">{value ?? '–'}</Text>
       <Text className="font-figtree text-[12px] leading-4 text-remetra-text-tertiary">{label}</Text>
     </View>
   );
@@ -59,7 +59,6 @@ function StepRow({ number, text }: { number: number; text: string }) {
 export function ProfileScreen() {
   const fontsReady = useAskFonts();
   const insets = useSafeAreaInsets();
-  const tabBarClearance = useTabBarClearance();
   const navigation = useAppNavigation();
   const user = useAuthStore((s) => s.user);
   const refreshProfile = useAuthStore((s) => s.refreshProfile);
@@ -106,8 +105,8 @@ export function ProfileScreen() {
     <View className="flex-1 bg-white">
       <Sky />
       <ScrollView
-        contentContainerClassName="gap-4 px-4"
-        contentContainerStyle={{ paddingTop: insets.top, paddingBottom: tabBarClearance + 32 }}
+        contentContainerClassName="gap-4 px-4 pb-8"
+        contentContainerStyle={{ paddingTop: insets.top }}
         showsVerticalScrollIndicator={false}
       >
         <LargeTopBar
@@ -116,8 +115,14 @@ export function ProfileScreen() {
           onBell={() => navigation.navigate('NotificationSettings')}
         />
 
-        <Card className="items-center gap-2 p-4">
-          <SvgXml xml={plantHero} width={223.2} height={285.2} accessibilityLabel="Your plant" />
+        <Card className="items-center gap-3 px-4 pb-6 pt-8">
+          {/* Drawn at full size at every stage so the card keeps its height */}
+          <SvgXml
+            xml={plantSvg(plantStage(stats?.daysLogged ?? 0), (stats?.insights ?? 0) > 0)}
+            width={PLANT_WIDTH}
+            height={PLANT_HEIGHT}
+            accessibilityLabel="Your plant"
+          />
           <View className="w-full flex-row items-center justify-between px-3">
             <Stat value={stats?.daysLogged ?? null} label="days logged" />
             <Stat value={stats?.thisWeek ?? null} label="this week" />
@@ -184,12 +189,6 @@ export function ProfileScreen() {
               title="Notifications"
               detail="Check-ins and reminders"
               onPress={() => navigation.navigate('NotificationSettings')}
-            />
-            <ListRow
-              Icon={Globe}
-              title="Timezone"
-              right={{ kind: 'value', text: timezoneLabel(user.timezone) }}
-              onPress={() => navigation.navigate('EditTimezone')}
             />
             <ListRow
               Icon={Info}
