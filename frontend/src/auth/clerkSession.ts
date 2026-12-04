@@ -1,7 +1,8 @@
 /**
  * Every Clerk call the login and sign-up screens make.
  *
- * Sign up: clerkStartSignUp → clerkVerifySignUpEmail (6-digit code) → clerkFinishSignUp.
+ * Sign up: clerkStartSignUp → clerkVerifySignUpEmail (6-digit code, if Clerk asks for one) →
+ * clerkFinishSignUp.
  * Finishing is a separate step so the "You're verified" screen can show before Clerk's new
  * session swaps the app over to onboarding.
  *
@@ -104,11 +105,12 @@ async function run(step: Promise<{ error: ClerkFailure | null }>, flow: Paramete
 // ---- Log in ----
 
 export async function clerkSignIn(username: string, password: string): Promise<void> {
-  const signIn = futureSignIn();
-  await signIn.reset();
-  await run(signIn.password({ identifier: username, password }), 'sign-in');
-  if (signIn.status !== 'complete') throw new AuthFlowError('Incorrect username or password', 'password', 'wrong_password');
-  await run(signIn.finalize(), 'sign-in');
+  await futureSignIn().reset();
+  await run(futureSignIn().password({ identifier: username, password }), 'sign-in');
+  if (futureSignIn().status !== 'complete') {
+    throw new AuthFlowError('Incorrect username or password', 'password', 'wrong_password');
+  }
+  await run(futureSignIn().finalize(), 'sign-in');
 }
 
 // ---- Sign up ----
@@ -121,12 +123,16 @@ export interface SignUpDetails {
   password: string;
 }
 
-/** Creates the sign-up and emails a 6-digit code. No account is active until it's verified. */
-export async function clerkStartSignUp(details: SignUpDetails): Promise<void> {
-  const signUp = futureSignUp();
-  await signUp.reset();
+/**
+ * Creates the sign-up and, if Clerk wants the email confirmed, emails a 6-digit code.
+ * Returns whether a code was sent. When email verification is turned off in the Clerk dashboard,
+ * the sign-up is already complete and there's no code to enter.
+ */
+export async function clerkStartSignUp(details: SignUpDetails): Promise<{ needsCode: boolean }> {
+  await futureSignUp().reset();
   await run(
-    signUp.password({
+    // Fetched again after each step: Clerk swaps in a new sign-up object as the flow moves on
+    futureSignUp().password({
       username: details.username,
       emailAddress: details.email,
       password: details.password,
@@ -136,7 +142,9 @@ export async function clerkStartSignUp(details: SignUpDetails): Promise<void> {
     }),
     'sign-up'
   );
-  await run(signUp.verifications.sendEmailCode(), 'sign-up');
+  if (futureSignUp().status === 'complete') return { needsCode: false };
+  await run(futureSignUp().verifications.sendEmailCode(), 'sign-up');
+  return { needsCode: true };
 }
 
 export async function clerkResendSignUpCode(): Promise<void> {
@@ -144,9 +152,8 @@ export async function clerkResendSignUpCode(): Promise<void> {
 }
 
 export async function clerkVerifySignUpEmail(code: string): Promise<void> {
-  const signUp = futureSignUp();
-  await run(signUp.verifications.verifyEmailCode({ code }), 'verify');
-  if (signUp.status !== 'complete') throw new AuthFlowError(GENERIC);
+  await run(futureSignUp().verifications.verifyEmailCode({ code }), 'verify');
+  if (futureSignUp().status !== 'complete') throw new AuthFlowError(GENERIC);
 }
 
 /** Starts the new account's session. The app then moves on to onboarding by itself. */
@@ -158,10 +165,9 @@ export async function clerkFinishSignUp(): Promise<void> {
 
 /** Emails a reset code to the account with this username or email. */
 export async function clerkStartPasswordReset(identifier: string): Promise<void> {
-  const signIn = futureSignIn();
-  await signIn.reset();
-  await run(signIn.create({ identifier }), 'reset');
-  await run(signIn.resetPasswordEmailCode.sendCode(), 'reset');
+  await futureSignIn().reset();
+  await run(futureSignIn().create({ identifier }), 'reset');
+  await run(futureSignIn().resetPasswordEmailCode.sendCode(), 'reset');
 }
 
 export async function clerkResendResetCode(): Promise<void> {
@@ -170,10 +176,12 @@ export async function clerkResendResetCode(): Promise<void> {
 
 /** Checks the code and saves the new password. Doesn't sign in; the user logs in afterwards. */
 export async function clerkResetPassword(code: string, password: string): Promise<void> {
-  const signIn = futureSignIn();
-  await run(signIn.resetPasswordEmailCode.verifyCode({ code }), 'reset');
-  await run(signIn.resetPasswordEmailCode.submitPassword({ password, signOutOfOtherSessions: true }), 'reset');
-  await signIn.reset();
+  await run(futureSignIn().resetPasswordEmailCode.verifyCode({ code }), 'reset');
+  await run(
+    futureSignIn().resetPasswordEmailCode.submitPassword({ password, signOutOfOtherSessions: true }),
+    'reset'
+  );
+  await futureSignIn().reset();
 }
 
 export async function clerkSignOut(): Promise<void> {

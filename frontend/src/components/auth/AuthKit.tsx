@@ -109,11 +109,11 @@ export function AuthScreen({
         >
           {onBack ? <BackButton onPress={onBack} /> : <View className="h-[37px]" />}
 
-          <View className={centered ? 'flex-1 justify-center gap-6' : 'mt-[23px] gap-6'}>
+          <View className={centered ? 'flex-1 justify-center gap-6' : 'mt-5 gap-6'}>
             <View className="gap-2">
               <Text
                 accessibilityRole="header"
-                className={`font-prata text-[32px] leading-10 text-remetra-text-primary ${centered ? 'text-center' : ''}`}
+                className={`font-prata text-[32px] leading-[46px] text-remetra-text-primary ${centered ? 'text-center' : ''}`}
               >
                 {title}
               </Text>

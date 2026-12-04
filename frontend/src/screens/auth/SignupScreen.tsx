@@ -54,8 +54,15 @@ export function SignupScreen() {
     if (!validate()) return;
     setLoading(true);
     try {
-      await clerkStartSignUp({ firstName, lastName, username: username.trim(), email: email.trim(), password });
-      navigation.navigate('VerifyEmail', { email: email.trim() });
+      const { needsCode } = await clerkStartSignUp({
+        firstName,
+        lastName,
+        username: username.trim(),
+        email: email.trim(),
+        password,
+      });
+      if (needsCode) navigation.navigate('VerifyEmail', { email: email.trim() });
+      else navigation.navigate('Verified');
     } catch (err) {
       if (err instanceof AuthFlowError) {
         if (err.failure === 'email_taken') setEmailTaken(true);

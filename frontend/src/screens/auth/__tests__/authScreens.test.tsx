@@ -87,7 +87,7 @@ describe('Create your login', () => {
   });
 
   test('valid details start sign-up and go to Check your email', async () => {
-    mocked.clerkStartSignUp.mockResolvedValue();
+    mocked.clerkStartSignUp.mockResolvedValue({ needsCode: true });
     render(<SignupScreen />);
     fill();
     press('Create account');
@@ -100,6 +100,14 @@ describe('Create your login', () => {
       email: 'lok@remetra.app',
       password: 'password1',
     });
+  });
+
+  test('if Clerk doesn’t ask for a code, it goes straight to You’re verified', async () => {
+    mocked.clerkStartSignUp.mockResolvedValue({ needsCode: false });
+    render(<SignupScreen />);
+    fill();
+    press('Create account');
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('Verified'));
   });
 
   test('an email already in use offers Log in instead and Reset password', async () => {
