@@ -19,6 +19,8 @@ interface LogDateTimePickerProps {
   maximumDate?: Date;
   /** Tint colour for the trigger button label and Done bar */
   accentColor?: string;
+  /** Replaces the default trigger button; call `open` to show the picker */
+  renderTrigger?: (open: () => void) => React.ReactNode;
 }
 
 function pad(n: number) {
@@ -142,6 +144,7 @@ export function LogDateTimePicker({
   onChange,
   maximumDate,
   accentColor = '#B8624F', /* remetra-burgundy */
+  renderTrigger,
 }: LogDateTimePickerProps) {
   const [open, setOpen] = useState(false);
   const maxDate = maximumDate ?? (() => { const d = new Date(); d.setHours(23, 59, 59, 999); return d; })();
@@ -155,14 +158,18 @@ export function LogDateTimePicker({
 
   return (
     <>
-      <TouchableOpacity
-        onPress={() => setOpen(true)}
-        activeOpacity={0.7}
-        className="flex-row items-center border border-remetra-border rounded-[10px] px-3.5 py-3 bg-remetra-surface gap-2.5"
-      >
-        <Text className="text-[15px] text-neutral-700 flex-1">{formatDisplay(value)}</Text>
-        <Text style={{ fontSize: 12, color: accentColor, fontWeight: '600' }}>Change</Text>
-      </TouchableOpacity>
+      {renderTrigger ? (
+        renderTrigger(() => setOpen(true))
+      ) : (
+        <TouchableOpacity
+          onPress={() => setOpen(true)}
+          activeOpacity={0.7}
+          className="flex-row items-center border border-remetra-border rounded-[10px] px-3.5 py-3 bg-remetra-surface gap-2.5"
+        >
+          <Text className="text-[15px] text-neutral-700 flex-1">{formatDisplay(value)}</Text>
+          <Text style={{ fontSize: 12, color: accentColor, fontWeight: '600' }}>Change</Text>
+        </TouchableOpacity>
+      )}
 
       {open && Platform.OS === 'ios' && (
         <IOSPicker
