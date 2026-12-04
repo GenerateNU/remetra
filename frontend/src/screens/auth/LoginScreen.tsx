@@ -1,160 +1,101 @@
-import { View, Text, Pressable, TextInput, ActivityIndicator } from 'react-native';
+/** "Welcome back": log in with username and password. */
 import { useState } from 'react';
-import { useFonts } from 'expo-font';
-import { useAppNavigation } from '../../navigation/hooks';
-import { PTSerif_400Regular } from '@expo-google-fonts/pt-serif';
-import { BackgroundGradient } from '../../components/BackgroundGradient';
-import { PasswordInput } from '../../components/PasswordInput';
-import { KeyboardAwareScrollView } from '../../components/KeyboardAvoider';
-import { ApiError } from '../../api/client';
+import { View } from 'react-native';
+import {
+  AuthScreen,
+  FieldMessage,
+  LinkLine,
+  PrimaryButton,
+  TextButton,
+  TextField,
+} from '../../components/auth/AuthKit';
+import { AuthFlowError } from '../../auth/clerkSession';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useAppNavigation } from '../../navigation/hooks';
+
+type Errors = Partial<Record<'username' | 'password' | 'general', string>>;
 
 export function LoginScreen() {
   const navigation = useAppNavigation();
-  const { login } = useAuthStore()
+  const login = useAuthStore((s) => s.login);
 
-  // start value is nothing, username is updated by setUsername(name)
-  const[username, setUsername] = useState('')
-  const[password, setPassword] = useState('')
-  // holds error messages for each field
-  const[errors, setErrors] = useState<{ username?: string; password?: string; general?: string }>({});
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState<Errors>({});
   const [loading, setLoading] = useState(false);
 
-
-  const [fontsLoaded] = useFonts({
-    PTSerif_400Regular,
-  });
-
-  // checks if inputd are valid before calling API 
-    const validate = (): boolean => {
-      const newErrors: typeof errors = {};
-      const MIN_PASSWORD_LENGTH = 8;
-
-      if (!username.trim()) {
-        newErrors.username = 'Username is required';
-      } else if (username.trim().length < 3) {
-        newErrors.username = 'Username must be at least 3 characters';
-      } else if (!/^[a-zA-Z0-9_]+$/.test(username.trim())) {
-        newErrors.username = 'Username can only contain letters, numbers, and underscores';
-      }
-
-      if (!password) {
-        newErrors.password = 'Password is required';
-      } else if (password.length < MIN_PASSWORD_LENGTH) {
-        newErrors.password = `Password must be at least ${MIN_PASSWORD_LENGTH} characters`;
-      }
-
-      setErrors(newErrors);
-      return Object.keys(newErrors).length === 0;
+  const submit = async () => {
+    const next: Errors = {
+      username: username.trim() ? undefined : 'Enter your username.',
+      password: password ? undefined : 'Enter your password.',
     };
+    setErrors(next);
+    if (next.username || next.password) return;
 
-  // calls when user presses login
-  const handleLogin = async () => {
-
-    // validate inputs (try: waits for api to respond, if it fails -> it catches error)
-    if (!validate()) return;
-    // if validate fx doesnt pass, returns nothing + stops 
     setLoading(true);
     try {
-      await login({ username, password });
+      await login({ username: username.trim(), password });
     } catch (err) {
-      if (err instanceof ApiError) {
-        if (err.message.includes('Incorrect')) setErrors({ password: 'Incorrect username or password' });
-        else setErrors({ general: err.message });
+      if (err instanceof AuthFlowError && (err.field === 'username' || err.field === 'password')) {
+        setErrors({ [err.field]: err.message });
       } else {
-        setErrors({ general: 'Something went wrong. Please try again.' });
+        setErrors({ general: err instanceof Error ? err.message : 'Something went wrong. Please try again.' });
       }
-    } finally {
       setLoading(false);
     }
   };
 
-  if (!fontsLoaded) return null;
-
   return (
-    <View className="flex-1">
-      <BackgroundGradient />
-      <KeyboardAwareScrollView>
-
-      <View className="flex-1 justify-start items-center px-6 pt-[15%]">
-
-        <View className="pt-36 items-center mb-16">
-          <Text className="text-4xl text-remetra-peach tracking-[7px] mb-3 font-ptserif">
-            R E M E T R A
-          </Text>
-
-          <View className="flex-row items-center">
-            <Text className="text-lg text-remetra-peach italic">
-              welcome{' '}
-            </Text>
-            <Text className="text-lg text-remetra-peach italic">
-              back
-            </Text>
-          </View>
-        </View>
-
-        <View className="w-full px-4">
-          
-        {/* username field — turns red border if there's an error */}
-        <TextInput
-          placeholder="Username"
-          placeholderTextColor='#B8624F' /* remetra-burgundy */
+    <AuthScreen
+      tone="amber"
+      title="Welcome back"
+      subtitle="Log in to pick up where you left off."
+      onBack={() => navigation.goBack()}
+      actions={
+        <>
+          <PrimaryButton label="Log in" onPress={submit} loading={loading} />
+          <LinkLine lead="New to Remetra?" link="Sign up" onPress={() => navigation.navigate('SignupName')} />
+        </>
+      }
+    >
+      <View className="gap-3">
+        <TextField
+          label="Username"
           value={username}
           onChangeText={(text) => {
             setUsername(text);
-            if (errors.username) setErrors(prev => ({ ...prev, username: undefined }));
+            if (errors.username || errors.general) setErrors((e) => ({ ...e, username: undefined, general: undefined }));
           }}
-          autoCapitalize="none"
-          className="border border-remetra-burgundy text-remetra-burgundy py-3 pl-2 mb-2"
+          error={errors.username}
+          autoComplete="username"
+          textContentType="username"
+          editable={!loading}
+          autoFocus
         />
-        {/* if username field is error, then box turns red*/}
-        {errors.username && (
-          <Text className="text-red-400 mb-2">{errors.username}</Text>
-        )}
-
-        {/* password field — turns red border if there's an error */}
-        <PasswordInput
-          placeholder="Password"
-          placeholderTextColor='#B8624F' /* remetra-burgundy */
+        <TextField
+          label="Password"
           value={password}
           onChangeText={(text) => {
             setPassword(text);
-            if (errors.password) setErrors(prev => ({ ...prev, password: undefined }));
+            if (errors.password || errors.general) setErrors((e) => ({ ...e, password: undefined, general: undefined }));
           }}
-          className="border border-remetra-burgundy text-remetra-burgundy py-3 pl-2"
+          error={errors.password}
+          secure
+          autoComplete="password"
+          textContentType="password"
+          editable={!loading}
+          returnKeyType="go"
+          onSubmitEditing={submit}
         />
-        {errors.password && (
-          <Text className="text-red-400 mb-2">{errors.password}</Text>
-        )}
-        {errors.general && <Text className="text-red-400 text-sm mb-4">{errors.general}</Text>}
-        </View>
-
-        {/* buttons */}
-        <View className="w-full items-center mt-10">
-          <Pressable
-            onPress={handleLogin} disabled={loading}
-            className="border-2 border-white rounded-none py-2.5 px-[60px] mb-4"
-          >
-             {/* show spinner while waiting for API, otherwise show button text */}
-            {loading ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text className="text-white text-2xl font-medium">
-                Log In
-              </Text>
-            )}
-          </Pressable>
-
-        {/* Back button — goes back to Landing screen */}
-
-          <Pressable onPress={() => navigation.goBack()}>
-            <Text className="text-white text-lg underline">
-              Back
-            </Text>
-          </Pressable>
+        {errors.general ? <FieldMessage error>{errors.general}</FieldMessage> : null}
+        <View className="items-end">
+          <TextButton
+            small
+            label="Forgot password?"
+            onPress={() => navigation.navigate('ForgotPassword', { identifier: username.trim() || undefined })}
+          />
         </View>
       </View>
-      </KeyboardAwareScrollView>
-    </View>
+    </AuthScreen>
   );
 }

@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authService, MeResponse } from '../api/auth_service';
-import { clerkSignIn, clerkSignOut, clerkSignUp } from '../auth/clerkSession';
+import { clerkFinishSignUp, clerkSignIn, clerkSignOut } from '../auth/clerkSession';
 import { useBankStore } from './bankStore';
 import { useOnboardingStore } from './onboardingStore';
 import { useCalendarStore } from './calendarStore';
@@ -26,12 +26,6 @@ interface LoginPayload {
   password: string;
 }
 
-interface RegisterPayload {
-  username: string;
-  email: string;
-  password: string;
-}
-
 interface AuthState {
   isAuthenticated: boolean;
   hasCompletedOnboarding: boolean;
@@ -40,7 +34,8 @@ interface AuthState {
 
 interface AuthActions {
   login: (payload: LoginPayload) => Promise<void>;
-  register: (payload: RegisterPayload) => Promise<void>;
+  /** Starts the session for a sign-up whose email was just verified, then loads the profile. */
+  finishSignUp: () => Promise<void>;
   setSignedIn: () => void;
   clearLocal: () => void;
   logout: () => void;
@@ -118,8 +113,8 @@ export const useAuthStore = create<AuthStore>()(
         });
       },
 
-      register: async (payload) => {
-        await clerkSignUp(payload.username, payload.email, payload.password);
+      finishSignUp: async () => {
+        await clerkFinishSignUp();
         const me = await withTimezone(await authService.getMe());
         set({
           user: mapMeToUser(me),
