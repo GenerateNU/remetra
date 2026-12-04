@@ -43,6 +43,10 @@ reset-db:
 seed-rag:
     curl -X POST http://localhost:8000/ingest/folder
 
+# Seed recipes from CSV into the database (requires seed-taxonomy first; safe to re-run)
+seed-recipes:
+    docker compose run --rm backend sh -c "python scripts/init_db.py && python scripts/seed_recipes.py"
+
 # --- Taxonomy (ingredients / components / mappings) ---------------------------
 
 psql := "docker compose exec -T test-db psql -U test_user -d test_remetra -P pager=off"
