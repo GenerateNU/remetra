@@ -7,10 +7,12 @@ import { BackgroundGradient } from '../../components/BackgroundGradient';
 import { useAuthStore } from '../../store/useAuthStore';
 import { timezoneLabel } from '../../utils/timezone';
 import type { MainStackParamList } from '../../navigation/stacks/MainStack';
+import { useTabBarClearance } from '../../navigation/hooks';
 
 export function ProfileScreen() {
   const { user, logout, refreshProfile } = useAuthStore();
   const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
+  const tabBarClearance = useTabBarClearance();
 
   useFocusEffect(
     useCallback(() => {
@@ -23,7 +25,7 @@ export function ProfileScreen() {
   return (
     <View className="flex-1">
       <BackgroundGradient />
-      <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 24, paddingTop: 64 }}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 24, paddingTop: 64, paddingBottom: 24 + tabBarClearance }}>
         {/* Avatar */}
         <View className="items-center mb-6 mt-8">
           <View className="w-20 h-20 rounded-full bg-remetra-peach justify-center items-center">
