@@ -2,6 +2,9 @@ from models import (
     component as component,
 )
 from models import (
+    favorite as favorite,
+)
+from models import (
     daily_health_metrics as daily_health_metrics,
 )
 from models import (
@@ -24,6 +27,12 @@ from models import (
 )
 from models import (
     metrics as metrics,
+)
+from models import (
+    recipe as recipe,
+)
+from models import (
+    recipe_ingredient as recipe_ingredient,
 )
 from models import (
     symptom as symptom,
