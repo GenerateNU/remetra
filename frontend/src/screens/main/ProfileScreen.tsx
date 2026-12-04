@@ -1,201 +1,216 @@
-import React, { useCallback } from 'react';
-import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Info, ChevronRight, type LucideIcon } from 'lucide-react-native';
-import { BackgroundGradient } from '../../components/BackgroundGradient';
+/**
+ * Figma "Profile / Your garden": the user's garden (logging stats), how it grows, their health
+ * profile, settings and sign out. Lab results are intentionally left out (not built for this release).
+ */
+import { useCallback, useState } from 'react';
+import { ScrollView, Text, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SvgXml } from 'react-native-svg';
+import { Bell, Cake, Info, Leaf, Pill, Scale, TriangleAlert, User, Utensils, X } from 'lucide-react-native';
+import { Card, LargeTopBar, ListRow, PillButton, SectionTitle, Sky } from '../../components/profile/ProfileKit';
+import { SignOutSheet } from '../../components/profile/SignOutSheet';
+import { useAskFonts } from '../../components/ask/useAskFonts';
+import { PLANT_HEIGHT, PLANT_WIDTH, plantSvg } from '../../assets/profile/plant';
+import { algorithmService } from '../../api/algorithm_service';
+import { foodLogService } from '../../api/food_log_service';
+import { ingredientService, IngredientLabelsPayload } from '../../api/ingredient_service';
+import { symptomLogService } from '../../api/symptom_log_service';
 import { useAuthStore } from '../../store/useAuthStore';
-import type { MainStackParamList } from '../../navigation/stacks/MainStack';
+import { useUIStore } from '../../store/uiStore';
+import { useAppNavigation } from '../../navigation/hooks';
+import { formatPlantedDate, gardenStats, GardenStats, plantStage, summarizeNames } from '../../utils/gardenStats';
+
+/** "1994-03-21" → "Mar 21, 1994" */
+export function formatDob(iso: string | null): string {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return '';
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+const GARDEN_STEPS = [
+  'Log a day, and it grows. Calm days count as much as hard ones.',
+  'Miss a day, and it pauses. There’s no streak to lose, so just pick it back up.',
+  'When Remetra learns something new about your body, it blooms.',
+];
+
+function Stat({ value, label }: { value: number | null; label: string }) {
+  return (
+    <View className="items-center gap-0.5" accessible accessibilityLabel={`${value ?? 'Unknown'} ${label}`}>
+      {/* Prata's numerals are taller than its 40px line, so give them room or iOS clips the top */}
+      <Text className="font-prata text-[32px] leading-[48px] text-remetra-text-primary">{value ?? '–'}</Text>
+      <Text className="font-figtree text-[12px] leading-4 text-remetra-text-tertiary">{label}</Text>
+    </View>
+  );
+}
+
+function StepRow({ number, text }: { number: number; text: string }) {
+  return (
+    <View className="w-full flex-row items-start gap-3.5 py-3">
+      <View className="h-7 w-7 items-center justify-center rounded-full bg-remetra-line-subtle">
+        <Text className="font-figtree-semibold text-[14px] leading-5 text-remetra-text-primary">{number}</Text>
+      </View>
+      <Text className="flex-1 font-figtree text-[14px] leading-5 text-remetra-text-primary">{text}</Text>
+    </View>
+  );
+}
 
 export function ProfileScreen() {
-  const { user, logout, refreshProfile } = useAuthStore();
-  const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
+  const fontsReady = useAskFonts();
+  const insets = useSafeAreaInsets();
+  const navigation = useAppNavigation();
+  const user = useAuthStore((s) => s.user);
+  const refreshProfile = useAuthStore((s) => s.refreshProfile);
+  const logout = useAuthStore((s) => s.logout);
+  const logVersion = useUIStore((s) => s.logVersion);
+
+  const [stats, setStats] = useState<GardenStats | null>(null);
+  const [labels, setLabels] = useState<IngredientLabelsPayload | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      refreshProfile().catch(() => {
-        // Silent — fall back to whatever is in the persisted store.
-      });
-    }, [refreshProfile])
+      let active = true;
+      // Each source loads on its own, so one failing request doesn't blank the whole screen
+      refreshProfile().catch(() => {});
+      ingredientService
+        .getLabels()
+        .then((data) => active && setLabels(data))
+        .catch(() => {});
+      Promise.all([
+        foodLogService.getMyFoodLogs(),
+        symptomLogService.getMySymptomLogs(),
+        algorithmService.getAssociations().catch(() => []),
+      ])
+        .then(([foodLogs, symptomLogs, associations]) => {
+          if (!active) return;
+          const timestamps = [...foodLogs, ...symptomLogs].map((log) => log.timestamp);
+          setStats(gardenStats(timestamps, associations));
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
+      // logVersion: reload after a new log is saved from the log modal
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [refreshProfile, logVersion])
   );
 
+  if (!fontsReady) return <View className="flex-1 bg-white" />;
+
+  const planted = formatPlantedDate(user.createdAt);
+
   return (
-    <View className="flex-1">
-      <BackgroundGradient />
-      <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 24, paddingTop: 64 }}>
-        {/* Avatar */}
-        <View className="items-center mb-6 mt-8">
-          <View className="w-20 h-20 rounded-full bg-remetra-peach justify-center items-center">
-            <Text className="text-4xl">🌺</Text>
+    <View className="flex-1 bg-white">
+      <Sky />
+      <ScrollView
+        contentContainerClassName="gap-4 px-4 pb-8"
+        contentContainerStyle={{ paddingTop: insets.top }}
+        showsVerticalScrollIndicator={false}
+      >
+        <LargeTopBar
+          eyebrow={planted ? `Planted ${planted}, the day you joined` : ''}
+          title="Your garden"
+          onBell={() => navigation.navigate('NotificationSettings')}
+        />
+
+        <Card className="items-center gap-3 px-4 pb-6 pt-8">
+          {/* Drawn at full size at every stage so the card keeps its height */}
+          <SvgXml
+            xml={plantSvg(plantStage(stats?.daysLogged ?? 0), (stats?.insights ?? 0) > 0)}
+            width={PLANT_WIDTH}
+            height={PLANT_HEIGHT}
+            accessibilityLabel="Your plant"
+          />
+          <View className="w-full flex-row items-center justify-between px-3">
+            <Stat value={stats?.daysLogged ?? null} label="days logged" />
+            <Stat value={stats?.thisWeek ?? null} label="this week" />
+            <Stat value={stats?.insights ?? null} label={stats?.insights === 1 ? 'insight bloomed' : 'insights bloomed'} />
           </View>
-          {user?.name ? (
-            <Text className="text-lg font-semibold text-remetra-rose mt-3">{user.name}</Text>
-          ) : null}
-          {user?.email ? (
-            <Text className="text-sm text-remetra-muted mt-1">{user.email}</Text>
-          ) : null}
-        </View>
+        </Card>
 
-        <View className="gap-3">
-          <SectionDivider label="Health Profile" />
+        <Card className="gap-1 p-4">
+          <SectionTitle>How your garden grows</SectionTitle>
+          {GARDEN_STEPS.map((text, i) => (
+            <StepRow key={text} number={i + 1} text={text} />
+          ))}
+        </Card>
 
-          <View className="bg-white/70 rounded-xl overflow-hidden">
-            <ReadOnlyRow
-              label="Date of Birth"
-              value={formatDobForDisplay(user.dob) || '—'}
-            />
-            <RowSeparator />
-            <ReadOnlyRow label="Gender" value={user.gender ?? '—'} />
-            <RowSeparator />
-            <EditableRow
-              label="Weight"
-              value={user.weight != null ? `${user.weight} lbs` : '—'}
-              onPress={() => navigation.navigate('EditWeight')}
-            />
-            <RowSeparator />
-            <EditableChipRow
-              label="Conditions"
-              items={user.disease}
+        <View className="gap-2">
+          <SectionTitle>Your health profile</SectionTitle>
+          <Card className="px-4">
+            <ListRow
+              Icon={Leaf}
+              title="Conditions"
+              detail={summarizeNames(user.disease) || 'None added'}
               onPress={() => navigation.navigate('EditConditions')}
             />
-            <RowSeparator />
-            <EditableChipRow
-              label="Medications"
-              items={user.medication}
+            <ListRow
+              Icon={X}
+              title="Foods you avoid"
+              detail={summarizeNames(labels?.avoid ?? []) || 'None added'}
+              onPress={() => navigation.navigate('EditFoods', { kind: 'avoid' })}
+            />
+            <ListRow
+              Icon={TriangleAlert}
+              title="Foods you suspect"
+              detail={summarizeNames(labels?.suspect ?? []) || 'None added'}
+              onPress={() => navigation.navigate('EditFoods', { kind: 'suspect' })}
+            />
+            <ListRow
+              Icon={Utensils}
+              title="Foods you eat"
+              detail={summarizeNames(labels?.safe ?? []) || 'None added'}
+              onPress={() => navigation.navigate('EditFoods', { kind: 'safe' })}
+            />
+            <ListRow
+              Icon={Pill}
+              title="Medications"
+              detail={summarizeNames(user.medication) || 'None added'}
               onPress={() => navigation.navigate('EditMedications')}
             />
-          </View>
-
-          <SectionDivider label="App" />
-
-          <ActionRow
-            Icon={Info}
-            label="About Remetra"
-            onPress={() => navigation.navigate('About')}
-          />
-
-          <TouchableOpacity
-            onPress={logout}
-            className="bg-remetra-burgundy rounded-xl p-4 items-center mt-2"
-          >
-            <Text className="text-white text-base font-semibold">Log Out</Text>
-          </TouchableOpacity>
+            <ListRow
+              Icon={Scale}
+              title="Weight"
+              right={{ kind: 'value', text: user.weight != null ? `${user.weight} lbs` : '—' }}
+              onPress={() => navigation.navigate('EditWeight')}
+            />
+            <ListRow Icon={Cake} title="Date of birth" right={{ kind: 'value', text: formatDob(user.dob) || '—' }} />
+            <ListRow Icon={User} title="Gender" right={{ kind: 'value', text: user.gender ?? '—' }} last />
+          </Card>
         </View>
+
+        <View className="gap-2">
+          <SectionTitle>Settings</SectionTitle>
+          <Card className="px-4">
+            <ListRow
+              Icon={Bell}
+              title="Notifications"
+              detail="Check-ins and reminders"
+              onPress={() => navigation.navigate('NotificationSettings')}
+            />
+            <ListRow
+              Icon={Info}
+              title="About Remetra"
+              detail="Version, terms and privacy"
+              onPress={() => navigation.navigate('About')}
+              last
+            />
+          </Card>
+        </View>
+
+        <PillButton label="Sign out" variant="text" onPress={() => setSigningOut(true)} />
       </ScrollView>
+
+      <SignOutSheet
+        visible={signingOut}
+        onCancel={() => setSigningOut(false)}
+        onConfirm={() => {
+          setSigningOut(false);
+          logout();
+        }}
+      />
     </View>
   );
-}
-
-function SectionDivider({ label }: { label: string }) {
-  return (
-    <View className="flex-row items-center mt-2 mb-1">
-      <Text className="text-xs text-remetra-espresso mr-2 tracking-[1px]">
-        {label.toUpperCase()}
-      </Text>
-      <View className="flex-1 h-px bg-white" />
-    </View>
-  );
-}
-
-function ActionRow({
-  Icon,
-  label,
-  onPress,
-}: {
-  Icon: LucideIcon;
-  label: string;
-  onPress: () => void;
-}) {
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      className="bg-white/70 rounded-xl p-4 flex-row items-center gap-3"
-    >
-      <Icon size={20} color="#5C2E14" strokeWidth={2} />
-      <Text className="text-[15px] text-remetra-espresso flex-1">{label}</Text>
-      <ChevronRight size={16} color="#5C2E14" strokeWidth={2} />
-    </TouchableOpacity>
-  );
-}
-
-function ReadOnlyRow({ label, value }: { label: string; value: string }) {
-  return (
-    <View className="flex-row justify-between items-center px-4 py-3.5">
-      <Text className="text-xs font-semibold text-remetra-espresso tracking-[1px]">
-        {label.toUpperCase()}
-      </Text>
-      <Text className="text-[15px] text-remetra-espresso">{value}</Text>
-    </View>
-  );
-}
-
-function EditableRow({
-  label,
-  value,
-  onPress,
-}: {
-  label: string;
-  value: string;
-  onPress: () => void;
-}) {
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      className="flex-row justify-between items-center px-4 py-3.5"
-    >
-      <Text className="text-xs font-semibold text-remetra-espresso tracking-[1px]">
-        {label.toUpperCase()}
-      </Text>
-      <View className="flex-row items-center gap-2">
-        <Text className="text-[15px] text-remetra-espresso">{value}</Text>
-        <ChevronRight size={16} color="#5C2E14" strokeWidth={2} />
-      </View>
-    </TouchableOpacity>
-  );
-}
-
-function EditableChipRow({
-  label,
-  items,
-  onPress,
-}: {
-  label: string;
-  items: string[];
-  onPress: () => void;
-}) {
-  return (
-    <TouchableOpacity onPress={onPress} className="px-4 py-3.5">
-      <View className="flex-row justify-between items-center mb-1.5">
-        <Text className="text-xs font-semibold text-remetra-espresso tracking-[1px]">
-          {label.toUpperCase()}
-        </Text>
-        <ChevronRight size={16} color="#5C2E14" strokeWidth={2} />
-      </View>
-      {items.length === 0 ? (
-        <Text className="text-[15px] text-neutral-400">—</Text>
-      ) : (
-        <View className="flex-row flex-wrap gap-2">
-          {items.map((item, i) => (
-            <View
-              key={`${item}-${i}`}
-              className="bg-remetra-burgundy opacity-80 rounded-full py-1.5 px-3"
-            >
-              <Text className="text-sm font-semibold text-white">{item}</Text>
-            </View>
-          ))}
-        </View>
-      )}
-    </TouchableOpacity>
-  );
-}
-
-function RowSeparator() {
-  return <View className="h-px bg-white mx-6" />;
-}
-
-function formatDobForDisplay(iso: string | null): string {
-  if (!iso) return '';
-  const [yyyy, mm, dd] = iso.split('-');
-  if (!yyyy || !mm || !dd) return '';
-  return `${mm}/${dd}/${yyyy}`;
 }
