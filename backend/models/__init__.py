@@ -2,10 +2,10 @@ from models import (
     component as component,
 )
 from models import (
-    favorite as favorite,
+    daily_health_metrics as daily_health_metrics,
 )
 from models import (
-    daily_health_metrics as daily_health_metrics,
+    favorite as favorite,
 )
 from models import (
     food as food,

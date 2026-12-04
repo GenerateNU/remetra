@@ -26,11 +26,11 @@ from routers.food_router import router as food_router
 from routers.health_router import router as health_router
 from routers.ingest_router import router as ingest_router
 from routers.meal_follow_up_router import router as meal_follow_up_router
+from routers.recipe_router import router as recipe_router
 from routers.symptom_log_router import router as symptom_log_router
 from routers.symptom_router import router as symptom_router
 from routers.tag_router import router as tag_router
 from routers.user_ingredient_router import router as user_ingredient_router
-from routers.recipe_router import router as recipe_router
 from routers.voice_router import router as voice_router
 from services.nightly_scheduler import nightly_loop, scheduler_enabled
 
