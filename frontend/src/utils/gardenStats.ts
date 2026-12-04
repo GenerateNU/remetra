@@ -43,3 +43,17 @@ export function summarizeNames(names: string[], max = 3): string {
   const shown = names.slice(0, max).join(', ');
   return names.length > max ? `${shown} +${names.length - max} more` : shown;
 }
+
+/** 0 seed, 1 sprout (one leaf), 2 two leaves, 3 three leaves, 4 full height with a bud. */
+export type PlantStage = 0 | 1 | 2 | 3 | 4;
+
+// Fewest days logged to reach each stage
+export const STAGE_DAYS = [0, 1, 3, 6, 10] as const;
+
+export function plantStage(daysLogged: number): PlantStage {
+  let stage = 0;
+  STAGE_DAYS.forEach((days, i) => {
+    if (daysLogged >= days) stage = i;
+  });
+  return stage as PlantStage;
+}

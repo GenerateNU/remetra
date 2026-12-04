@@ -11,7 +11,7 @@ import { Bell, Cake, Info, Leaf, Pill, Scale, TriangleAlert, User, Utensils, X }
 import { Card, LargeTopBar, ListRow, PillButton, SectionTitle, Sky } from '../../components/profile/ProfileKit';
 import { SignOutSheet } from '../../components/profile/SignOutSheet';
 import { useAskFonts } from '../../components/ask/useAskFonts';
-import { plantHero } from '../../assets/profile/markup';
+import { PLANT_HEIGHT, PLANT_WIDTH, plantSvg } from '../../assets/profile/plant';
 import { algorithmService } from '../../api/algorithm_service';
 import { foodLogService } from '../../api/food_log_service';
 import { ingredientService, IngredientLabelsPayload } from '../../api/ingredient_service';
@@ -19,7 +19,7 @@ import { symptomLogService } from '../../api/symptom_log_service';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useUIStore } from '../../store/uiStore';
 import { useAppNavigation } from '../../navigation/hooks';
-import { formatPlantedDate, gardenStats, GardenStats, summarizeNames } from '../../utils/gardenStats';
+import { formatPlantedDate, gardenStats, GardenStats, plantStage, summarizeNames } from '../../utils/gardenStats';
 
 /** "1994-03-21" → "Mar 21, 1994" */
 export function formatDob(iso: string | null): string {
@@ -38,7 +38,8 @@ const GARDEN_STEPS = [
 function Stat({ value, label }: { value: number | null; label: string }) {
   return (
     <View className="items-center gap-0.5" accessible accessibilityLabel={`${value ?? 'Unknown'} ${label}`}>
-      <Text className="font-prata text-[32px] leading-10 text-remetra-text-primary">{value ?? '–'}</Text>
+      {/* Prata's numerals are taller than its 40px line, so give them room or iOS clips the top */}
+      <Text className="font-prata text-[32px] leading-[48px] text-remetra-text-primary">{value ?? '–'}</Text>
       <Text className="font-figtree text-[12px] leading-4 text-remetra-text-tertiary">{label}</Text>
     </View>
   );
@@ -114,8 +115,14 @@ export function ProfileScreen() {
           onBell={() => navigation.navigate('NotificationSettings')}
         />
 
-        <Card className="items-center gap-2 p-4">
-          <SvgXml xml={plantHero} width={223.2} height={285.2} accessibilityLabel="Your plant" />
+        <Card className="items-center gap-3 px-4 pb-6 pt-8">
+          {/* Drawn at full size at every stage so the card keeps its height */}
+          <SvgXml
+            xml={plantSvg(plantStage(stats?.daysLogged ?? 0), (stats?.insights ?? 0) > 0)}
+            width={PLANT_WIDTH}
+            height={PLANT_HEIGHT}
+            accessibilityLabel="Your plant"
+          />
           <View className="w-full flex-row items-center justify-between px-3">
             <Stat value={stats?.daysLogged ?? null} label="days logged" />
             <Stat value={stats?.thisWeek ?? null} label="this week" />

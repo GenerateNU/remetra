@@ -1,4 +1,5 @@
-import { formatPlantedDate, gardenStats, summarizeNames } from '../gardenStats';
+import { formatPlantedDate, gardenStats, plantStage, summarizeNames } from '../gardenStats';
+import { plantSvg } from '../../assets/profile/plant';
 
 const now = new Date('2026-12-03T15:00:00');
 const at = (daysAgo: number, hour = 12) => {
@@ -37,4 +38,17 @@ test('long lists are shortened', () => {
   expect(summarizeNames(['Shellfish', 'mushrooms', 'pork'])).toBe('Shellfish, mushrooms, pork');
   expect(summarizeNames(['a', 'b', 'c', 'd', 'e'])).toBe('a, b, c +2 more');
   expect(summarizeNames([])).toBe('');
+});
+
+test('the plant grows in stages from a seed to full height', () => {
+  expect([0, 1, 2, 3, 5, 6, 9, 10, 40].map(plantStage)).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 4]);
+});
+
+test('each stage draws more of the plant, and only an insight opens the flower', () => {
+  const leaves = (svg: string) => (svg.match(/<g id="Leaf/g) ?? []).length;
+  expect(plantSvg(0, false)).not.toContain('id="Stem"');
+  expect([1, 2, 3, 4].map((stage) => leaves(plantSvg(stage as 1 | 2 | 3 | 4, false)))).toEqual([1, 2, 3, 4]);
+  expect(plantSvg(4, false)).not.toContain('id="Bud"');
+  expect(plantSvg(4, true)).toContain('id="Bud"');
+  expect(plantSvg(2, true)).not.toContain('id="Bud"');
 });

@@ -54,8 +54,10 @@ function GlassCircle({ children, onPress, label, size }: { children: ReactNode; 
       accessibilityLabel={label}
       onPress={onPress}
       hitSlop={8}
-      className="items-center justify-center rounded-full border-[0.5px] border-white/75 bg-white"
-      style={({ pressed }) => [{ width: size, height: size, opacity: pressed ? 0.7 : 1 }, SOFT_SHADOW]}
+      className="items-center justify-center rounded-full border-[0.5px] border-white/75 bg-white active:opacity-70"
+      // A plain style object (not a function) so NativeWind keeps the fixed size; alignSelf stops a
+      // parent column from stretching the circle across the screen
+      style={[{ width: size, height: size, alignSelf: 'flex-start' }, SOFT_SHADOW]}
     >
       {children}
     </Pressable>
