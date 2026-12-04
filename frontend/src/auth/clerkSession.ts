@@ -1,81 +1,187 @@
+/**
+ * Every Clerk call the login and sign-up screens make.
+ *
+ * Sign up: clerkStartSignUp → clerkVerifySignUpEmail (6-digit code, if Clerk asks for one) →
+ * clerkFinishSignUp.
+ * Finishing is a separate step so the "You're verified" screen can show before Clerk's new
+ * session swaps the app over to onboarding.
+ *
+ * Forgot password: clerkStartPasswordReset → clerkResetPassword (code + new password). The user
+ * then logs in again with the new password.
+ *
+ * Failures throw AuthFlowError, which says which field to show the message under.
+ */
 import { getClerkInstance } from '@clerk/expo';
 import { ApiError } from '../api/client';
+
+export type AuthField = 'username' | 'email' | 'password' | 'code' | 'identifier' | 'general';
+export type AuthFailure = 'email_taken' | 'username_taken' | 'wrong_password' | 'wrong_code' | 'not_found' | 'other';
+
+export class AuthFlowError extends ApiError {
+  constructor(
+    message: string,
+    readonly field: AuthField = 'general',
+    readonly failure: AuthFailure = 'other'
+  ) {
+    super(message);
+    this.name = 'AuthFlowError';
+  }
+}
 
 type ClerkFailure = {
   code?: string;
   message?: string;
   longMessage?: string;
+  meta?: { paramName?: string };
+  errors?: ClerkFailure[];
 };
+
+const GENERIC = 'Something went wrong. Please try again.';
 
 function futureSignIn() {
   const future = getClerkInstance().client?.signIn?.__internal_future;
-  if (!future) {
-    throw new ApiError('Something went wrong. Please try again.');
-  }
+  if (!future) throw new AuthFlowError(GENERIC);
   return future;
 }
 
 function futureSignUp() {
   const future = getClerkInstance().client?.signUp?.__internal_future;
-  if (!future) {
-    throw new ApiError('Something went wrong. Please try again.');
-  }
+  if (!future) throw new AuthFlowError(GENERIC);
   return future;
 }
 
-function messageFor(error: ClerkFailure, flow: 'sign-in' | 'sign-up'): string {
+// Clerk API errors carry a list; the first entry has the specific code
+const first = (error: ClerkFailure): ClerkFailure => error.errors?.[0] ?? error;
+
+/** Turns a Clerk error into the message and field the screens show. */
+export function toAuthError(raw: ClerkFailure, flow: 'sign-in' | 'sign-up' | 'verify' | 'reset'): AuthFlowError {
+  const error = first(raw);
   const code = error.code ?? '';
-  const detail = `${error.longMessage ?? ''} ${error.message ?? ''}`.toLowerCase();
+  const param = error.meta?.paramName ?? '';
 
+  if (code === 'form_identifier_exists') {
+    return param === 'username'
+      ? new AuthFlowError('That username is taken. Try another.', 'username', 'username_taken')
+      : new AuthFlowError('There’s already an account with this email.', 'email', 'email_taken');
+  }
+  if (code === 'form_code_incorrect' || code === 'verification_failed') {
+    const message =
+      flow === 'reset'
+        ? 'That code didn’t work. Check your email or resend it.'
+        : 'That code didn’t work. Check the email again or send a new code.';
+    return new AuthFlowError(message, 'code', 'wrong_code');
+  }
+  if (code === 'verification_expired') {
+    return new AuthFlowError('That code has expired. Send a new one.', 'code', 'wrong_code');
+  }
+  if (code === 'form_password_incorrect') {
+    return new AuthFlowError('That password doesn’t match this username.', 'password', 'wrong_password');
+  }
+  if (code === 'form_identifier_not_found') {
+    return flow === 'reset'
+      ? new AuthFlowError('We couldn’t find an account with that username or email.', 'identifier', 'not_found')
+      : new AuthFlowError('We couldn’t find an account with that username.', 'username', 'not_found');
+  }
+  if (code.startsWith('form_password') || param === 'password') {
+    return new AuthFlowError(error.longMessage || error.message || 'Choose a different password.', 'password');
+  }
+  if (param === 'email_address') {
+    return new AuthFlowError(error.longMessage || 'Enter a full email address, like name@example.com.', 'email');
+  }
+  if (param === 'username') {
+    return new AuthFlowError(error.longMessage || 'Choose a different username.', 'username');
+  }
   if (flow === 'sign-in') {
-    return 'Incorrect username or password';
+    return new AuthFlowError('Incorrect username or password', 'password', 'wrong_password');
   }
-
-  if (code.includes('exist') || detail.includes('exist') || detail.includes('taken')) {
-    return 'Username already registered';
-  }
-
-  return error.longMessage || error.message || 'Something went wrong. Please try again.';
+  return new AuthFlowError(error.longMessage || error.message || GENERIC);
 }
+
+async function run(step: Promise<{ error: ClerkFailure | null }>, flow: Parameters<typeof toAuthError>[1]) {
+  const { error } = await step;
+  if (error) throw toAuthError(error, flow);
+}
+
+// ---- Log in ----
 
 export async function clerkSignIn(username: string, password: string): Promise<void> {
-  const signIn = futureSignIn();
-  await signIn.reset();
-
-  const { error } = await signIn.password({ identifier: username, password });
-  if (error) {
-    throw new ApiError(messageFor(error, 'sign-in'));
+  await futureSignIn().reset();
+  await run(futureSignIn().password({ identifier: username, password }), 'sign-in');
+  if (futureSignIn().status !== 'complete') {
+    throw new AuthFlowError('Incorrect username or password', 'password', 'wrong_password');
   }
-  if (signIn.status !== 'complete') {
-    throw new ApiError('Incorrect username or password');
-  }
-
-  const finalized = await signIn.finalize();
-  if (finalized.error) {
-    throw new ApiError(messageFor(finalized.error, 'sign-in'));
-  }
+  await run(futureSignIn().finalize(), 'sign-in');
 }
 
-export async function clerkSignUp(username: string, email: string, password: string): Promise<void> {
-  const signUp = futureSignUp();
-  await signUp.reset();
+// ---- Sign up ----
 
-  const { error } = await signUp.password({
-    emailAddress: email,
-    username,
-    password,
-  });
-  if (error) {
-    throw new ApiError(messageFor(error, 'sign-up'));
-  }
-  if (signUp.status !== 'complete') {
-    throw new ApiError('Something went wrong. Please try again.');
-  }
+export interface SignUpDetails {
+  firstName: string;
+  lastName: string;
+  username: string;
+  email: string;
+  password: string;
+}
 
-  const finalized = await signUp.finalize();
-  if (finalized.error) {
-    throw new ApiError(messageFor(finalized.error, 'sign-up'));
-  }
+/**
+ * Creates the sign-up and, if Clerk wants the email confirmed, emails a 6-digit code.
+ * Returns whether a code was sent. When email verification is turned off in the Clerk dashboard,
+ * the sign-up is already complete and there's no code to enter.
+ */
+export async function clerkStartSignUp(details: SignUpDetails): Promise<{ needsCode: boolean }> {
+  await futureSignUp().reset();
+  await run(
+    // Fetched again after each step: Clerk swaps in a new sign-up object as the flow moves on
+    futureSignUp().password({
+      username: details.username,
+      emailAddress: details.email,
+      password: details.password,
+      // Clerk's first/last name fields only work if they're turned on in the dashboard, so the
+      // name rides along as metadata instead and can't block sign-up.
+      unsafeMetadata: { firstName: details.firstName, lastName: details.lastName },
+    }),
+    'sign-up'
+  );
+  if (futureSignUp().status === 'complete') return { needsCode: false };
+  await run(futureSignUp().verifications.sendEmailCode(), 'sign-up');
+  return { needsCode: true };
+}
+
+export async function clerkResendSignUpCode(): Promise<void> {
+  await run(futureSignUp().verifications.sendEmailCode(), 'verify');
+}
+
+export async function clerkVerifySignUpEmail(code: string): Promise<void> {
+  await run(futureSignUp().verifications.verifyEmailCode({ code }), 'verify');
+  if (futureSignUp().status !== 'complete') throw new AuthFlowError(GENERIC);
+}
+
+/** Starts the new account's session. The app then moves on to onboarding by itself. */
+export async function clerkFinishSignUp(): Promise<void> {
+  await run(futureSignUp().finalize(), 'sign-up');
+}
+
+// ---- Forgot password ----
+
+/** Emails a reset code to the account with this username or email. */
+export async function clerkStartPasswordReset(identifier: string): Promise<void> {
+  await futureSignIn().reset();
+  await run(futureSignIn().create({ identifier }), 'reset');
+  await run(futureSignIn().resetPasswordEmailCode.sendCode(), 'reset');
+}
+
+export async function clerkResendResetCode(): Promise<void> {
+  await run(futureSignIn().resetPasswordEmailCode.sendCode(), 'reset');
+}
+
+/** Checks the code and saves the new password. Doesn't sign in; the user logs in afterwards. */
+export async function clerkResetPassword(code: string, password: string): Promise<void> {
+  await run(futureSignIn().resetPasswordEmailCode.verifyCode({ code }), 'reset');
+  await run(
+    futureSignIn().resetPasswordEmailCode.submitPassword({ password, signOutOfOtherSessions: true }),
+    'reset'
+  );
+  await futureSignIn().reset();
 }
 
 export async function clerkSignOut(): Promise<void> {
