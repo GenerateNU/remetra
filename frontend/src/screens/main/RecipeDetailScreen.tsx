@@ -76,7 +76,7 @@ export function RecipeDetailScreen() {
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={{ paddingBottom: 140 }}>
-        <MealArt mealType={recipe.meal_type} width={width} height={320} />
+        <MealArt mealType={recipe.meal_type} width={width} height={320} layout="hero" />
 
         <View style={styles.body}>
           <View style={{ gap: 12 }}>
