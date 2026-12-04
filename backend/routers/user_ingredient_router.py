@@ -9,7 +9,13 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from routers.auth import get_current_user
-from schemas.user import UserIngredientLabelsUpdate, UserIngredientsResponse, UserIngredientsUpdate, UserResponse
+from schemas.user import (
+    UserIngredientLabelsResponse,
+    UserIngredientLabelsUpdate,
+    UserIngredientsResponse,
+    UserIngredientsUpdate,
+    UserResponse,
+)
 from services.user_ingredient_service import UnknownOnboardingLabel, UserIngredientService
 
 router = APIRouter(
@@ -29,6 +35,19 @@ async def get_my_ingredients(
 ) -> UserIngredientsResponse:
     """Get the user's ingredients grouped by their preferences."""
     return UserIngredientService().get_ingredients(db, current_user.username)
+
+
+@router.get(
+    "/me/ingredients/labels",
+    response_model=UserIngredientLabelsResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def get_my_ingredient_labels(
+    db: Session = Depends(get_db),
+    current_user: UserResponse = Depends(get_current_user),
+) -> UserIngredientLabelsResponse:
+    """Get the onboarding food-group labels the user's saved preferences add up to."""
+    return UserIngredientService().get_labels(db, current_user.username)
 
 
 @router.put(

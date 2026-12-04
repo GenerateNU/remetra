@@ -80,6 +80,20 @@ class UserIngredientLabelsUpdate(BaseModel):
         return self
 
 
+class UserIngredientLabelsResponse(BaseModel):
+    """Onboarding food-group labels that the user's saved ingredients add up to, for each list.
+
+    Lets the app show the same chips as onboarding when editing. A label is listed when every
+    ingredient in its group is saved in that list, or in a list that outranks it (avoid, then suspect).
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    avoid: list[str] = []
+    suspect: list[str] = []
+    safe: list[str] = []
+
+
 class UserIngredientsResponse(BaseModel):
     """The user's ingredient preferences, grouped by category. All three lists are always present."""
 
