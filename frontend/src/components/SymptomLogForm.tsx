@@ -80,6 +80,7 @@ export const SymptomLogForm: React.FC<SymptomLogFormProps> = ({ onSubmit, onBack
     }
 
     let safety: string | null = null;
+    let logId: string;
     try {
       const created = await symptomLogService.createSymptomLog({
         symptom_id: symptomId,
@@ -90,6 +91,7 @@ export const SymptomLogForm: React.FC<SymptomLogFormProps> = ({ onSubmit, onBack
         username,
       });
       safety = created.safety_message;
+      logId = created.id;
       useUIStore.getState().notifyLogCreated()
     } catch (error) {
       console.error("Failed to create symptom log entry:", error);
@@ -105,6 +107,7 @@ export const SymptomLogForm: React.FC<SymptomLogFormProps> = ({ onSubmit, onBack
       intensity,
       timestamp,
       durationMinutes: showDuration ? parseFloat(durationMinutes) || null : null,
+      logId,
     };
     if (safety) {
       setPendingEntry(entry);

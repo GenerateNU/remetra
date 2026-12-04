@@ -273,3 +273,8 @@ coverage/
 .claude/settings.local.json
 # Mock user generator output
 backend/scripts/mock_users/output/
+
+# Expo prebuild output (generated native iOS project, Pods, build)
+frontend/ios/
+# Local-only demo data for the weekly results screen
+backend/scripts/seed_weekly_results_demo.py
