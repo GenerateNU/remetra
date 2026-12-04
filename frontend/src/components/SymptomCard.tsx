@@ -1,67 +1,26 @@
 import React, { useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
-import { Check } from 'lucide-react-native';
-import { symptomLogService } from '../api/symptom_log_service';
-import { LogDateTimePicker } from './LogDateTimePicker';
 import { SymptomTimelineEntry } from '../types/timeline';
-import {
-  EditLabel,
-  EditTextInput,
-  SaveCancelRow,
-  formatTime,
-  intensityBgCls,
-  intensityHex,
-} from './TimelineCardHelpers';
+import { EditSymptomSheet, SymptomEditResult } from './EditSymptomSheet';
+import { formatTime, intensityBgCls, intensityHex } from './TimelineCardHelpers';
 
 export function SymptomCard({
   entry,
   onUpdate,
+  onChanged,
 }: {
   entry: SymptomTimelineEntry;
   onUpdate: (updated: Partial<SymptomTimelineEntry>) => void;
+  /** The log was replaced or deleted, so the day needs refetching */
+  onChanged: () => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const [intensity, setIntensity] = useState(entry.intensity);
-  const [duration, setDuration] = useState(entry.duration?.toString() ?? '');
-  const [hasDuration, setHasDuration] = useState(entry.duration !== null);
-  const [notes, setNotes] = useState(entry.notes ?? '');
-  const [timestamp, setTimestamp] = useState(entry.timestamp);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const intensity = entry.intensity;
 
-  const handleCancel = () => {
-    setIntensity(entry.intensity);
-    setDuration(entry.duration?.toString() ?? '');
-    setHasDuration(entry.duration !== null);
-    setNotes(entry.notes ?? '');
-    setTimestamp(entry.timestamp);
-    setError(null);
-    setExpanded(false);
-  };
-
-  const handleSave = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      const durationVal = hasDuration && duration ? parseInt(duration, 10) : undefined;
-      await symptomLogService.updateSymptomLog(entry.id, {
-        intensity,
-        timestamp: timestamp.toISOString(),
-        duration: durationVal,
-        notes: notes || undefined,
-      });
-      onUpdate({
-        intensity,
-        timestamp,
-        duration: durationVal ?? null,
-        notes: notes || null,
-      });
-      setExpanded(false);
-    } catch {
-      setError('Failed to save. Please try again.');
-    } finally {
-      setSaving(false);
-    }
+  const handleDone = (result: SymptomEditResult) => {
+    setEditing(false);
+    if (result.kind === 'updated') onUpdate(result.patch);
+    else onChanged();
   };
 
   const intHex = intensityHex(intensity);
@@ -73,7 +32,9 @@ export function SymptomCard({
       style={{ backgroundColor: '#FBF0F2', borderLeftWidth: 4, borderLeftColor: intHex }}
     >
       <TouchableOpacity
-        onPress={() => setExpanded((prev) => !prev)}
+        onPress={() => setEditing(true)}
+        accessibilityRole="button"
+        accessibilityHint="Opens the edit symptom sheet"
         activeOpacity={0.7}
         className="p-3.5"
       >
@@ -95,7 +56,7 @@ export function SymptomCard({
             {entry.location ? (
               <Text style={{ fontSize: 12, color: '#9E7080' }}>Location: {entry.location}</Text>
             ) : null}
-            {!expanded && entry.notes ? (
+            {entry.notes ? (
               <Text style={{ fontSize: 12, color: '#9E7080', marginTop: 4, fontStyle: 'italic' }} numberOfLines={1}>
                 {entry.notes}
               </Text>
@@ -103,66 +64,14 @@ export function SymptomCard({
           </View>
           <View className="items-end gap-1 ml-2">
             <Text style={{ fontSize: 12, color: '#9E7080' }}>{formatTime(entry.timestamp)}</Text>
-            <Text style={{ fontSize: 11, color: '#9E7080' }}>{expanded ? '▲ collapse' : '▼ edit'}</Text>
+            <Text style={{ fontSize: 11, color: '#9E7080' }}>Edit</Text>
           </View>
         </View>
       </TouchableOpacity>
 
-      {expanded && (
-        <View className="px-3.5 pb-3.5" style={{ borderTopWidth: 1, borderTopColor: '#F0D0DA' }}>
-          <EditLabel>Intensity</EditLabel>
-          <View className="flex-row flex-wrap gap-1.5">
-            {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-              <TouchableOpacity
-                key={n}
-                onPress={() => setIntensity(n)}
-                className={`w-9 h-9 rounded-[18px] justify-center items-center ${
-                  intensity === n ? intensityBgCls(n) : 'bg-[#F5E8EC]'
-                }`}
-                style={{
-                  borderWidth: intensity === n ? 0 : 1,
-                  borderColor: '#E0C8D0',
-                }}
-              >
-                <Text
-                  className={`text-[13px] font-semibold ${intensity === n ? 'text-white' : 'text-[#9E7080]'}`}
-                >
-                  {n}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <EditLabel>Date & Time</EditLabel>
-          <LogDateTimePicker value={timestamp} onChange={setTimestamp} />
-
-          <View className="flex-row items-center gap-2 mt-2.5">
-            <TouchableOpacity
-              onPress={() => setHasDuration((prev) => !prev)}
-              className={`w-5 h-5 rounded border justify-center items-center ${
-                hasDuration ? 'bg-remetra-burgundy border-remetra-burgundy' : 'bg-white border-remetra-border'
-              }`}
-            >
-              {hasDuration ? <Check size={12} color="#ffffff" strokeWidth={3} /> : null}
-            </TouchableOpacity>
-            <Text style={{ fontSize: 13, color: '#7B3B4E' }}>Duration (minutes)</Text>
-          </View>
-          {hasDuration && (
-            <View className="mt-1.5">
-              <EditTextInput value={duration} onChange={setDuration} placeholder="e.g. 30" integerOnly />
-            </View>
-          )}
-
-          <EditLabel>Notes</EditLabel>
-          <EditTextInput value={notes} onChange={setNotes} placeholder="Optional notes…" multiline />
-
-          {error ? (
-            <Text className="text-remetra-rose text-xs mt-2">{error}</Text>
-          ) : null}
-
-          <SaveCancelRow saving={saving} onSave={handleSave} onCancel={handleCancel} />
-        </View>
-      )}
+      {editing ? (
+        <EditSymptomSheet entry={entry} visible onClose={() => setEditing(false)} onDone={handleDone} />
+      ) : null}
     </View>
   );
 }

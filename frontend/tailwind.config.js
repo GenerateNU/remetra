@@ -43,6 +43,12 @@ module.exports = {
         'remetra-text-tertiary':  '#7a7068',
         'remetra-line-subtle':    '#f4f0ec',
         'remetra-ember-end':      '#ffe09e',
+        // Logging sheets (Figma "Logging / …")
+        'remetra-ink':            '#2a1f1a',  // fill/accent: slider fill, solid buttons
+        'remetra-ink-soft':       'rgba(26,20,17,0.94)', // button/primary/background
+        'remetra-mic':            '#1a1411',  // mic disc behind the listening icon
+        'remetra-honey':          '#e8a23a',  // voice waveform, mic halo, bullet dots
+        'remetra-text-faint':     '#b5a9a0',  // trailing transcript text
       },
       fontSize: {
         // Brand wordmark used across onboarding screens

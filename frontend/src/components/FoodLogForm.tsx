@@ -5,13 +5,11 @@ import { foodLogService } from "../api/food_log_service";
 import { useAuthStore } from "../store/useAuthStore";
 import { useNavigation } from '@react-navigation/native';
 import { useUIStore } from "../store/uiStore";
-import { useState, useEffect } from "react";
-import { View, Text, TouchableOpacity, TextInput, ActivityIndicator } from "react-native";
+import { useState, useEffect, useRef } from "react";
+import { View, Text, TouchableOpacity, TextInput, type TextInputInstance } from "react-native";
 import { ArrowLeft, Mic, ScanBarcode } from "lucide-react-native";
-import { VoiceRecordingModal } from "./VoiceRecordingModal";
+import { VoiceLogSheet } from "./voice/VoiceLogSheet";
 import { LogDateTimePicker } from "./LogDateTimePicker";
-import { voiceParseService } from "../api/voice_service";
-
 
 interface FoodLogFormProps {
   onSubmit: (entry: FoodLogEntry) => void;
@@ -51,29 +49,17 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
     if (initialTimestamp) setTimestamp(initialTimestamp);
   }
   const [notes, setNotes] = useState("");
-  const [voiceModalVisible, setVoiceModalVisible] = useState(false);
-  const [voiceLoading, setVoiceLoading] = useState(false);
-  const [voiceError, setVoiceError] = useState("");
+  const [voiceSheetVisible, setVoiceSheetVisible] = useState(false);
+  const searchInputRef = useRef<TextInputInstance>(null);
 
   const filtered = foods.filter((f) =>
     f.name.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const handleVoiceRecording = async (uri: string) => {
-    setVoiceModalVisible(false);
-    setVoiceError("");
-    setVoiceLoading(true);
-    try {
-      const result = await voiceParseService.parseVoice(uri);
-      setSelectedFood(null);
-      setIsCustom(true);
-      setCustomName(result.name);
-      setCustomIngredients(result.ingredients);
-    } catch (e: any) {
-      setVoiceError(e.message);
-    } finally {
-      setVoiceLoading(false);
-    }
+  // "Type it instead" from the voice sheet: back to search with the keyboard up
+  const handleTypeInstead = () => {
+    setVoiceSheetVisible(false);
+    setTimeout(() => searchInputRef.current?.focus(), 350);
   };
 
   const handleSelectFood = (food: FoodItem) => {
@@ -150,20 +136,11 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
         </Text>
       </View>
 
-      {voiceLoading && (
-        <View className="flex-row items-center gap-2 mb-2">
-          <ActivityIndicator size="small" color="#B8624F" />
-          <Text className="text-sm font-ptserif text-remetra-warm-brown">Processing recording…</Text>
-        </View>
-      )}
-      {!!voiceError && !isCustom && (
-        <Text className="text-sm font-ptserif text-remetra-rose mb-2">{voiceError}</Text>
-      )}
-
       {/* Search / Select */}
       {!selectedFood && !isCustom && (
         <>
           <TextInput
+            ref={searchInputRef}
             className="border border-remetra-border rounded-xl p-3 mb-3 bg-remetra-surface"
             placeholder="Search foods or dishes"
             value={searchQuery}
@@ -174,9 +151,7 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
           <View className="flex-row gap-2 mb-4">
             <TouchableOpacity
               className="flex-1 items-center justify-center rounded-[18px] py-3 bg-remetra-line-subtle"
-              onPress={() => setVoiceModalVisible(true)}
-              disabled={voiceLoading}
-              style={{ opacity: voiceLoading ? 0.4 : 1 }}
+              onPress={() => setVoiceSheetVisible(true)}
               activeOpacity={0.6}
               accessibilityLabel="Say it"
             >
@@ -304,11 +279,18 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
         </>
       )}
 
-      <VoiceRecordingModal
-        visible={voiceModalVisible}
-        onClose={() => setVoiceModalVisible(false)}
-        onRecordingComplete={handleVoiceRecording}
+      {voiceSheetVisible && (
+      <VoiceLogSheet
+        visible
+        onClose={() => setVoiceSheetVisible(false)}
+        onTypeInstead={handleTypeInstead}
+        onLogged={(entry) => {
+          setVoiceSheetVisible(false);
+          onSubmit(entry);
+        }}
+        initialTimestamp={timestamp}
       />
+      )}
     </View>
   );
 };
