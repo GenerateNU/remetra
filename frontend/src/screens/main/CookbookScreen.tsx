@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Check, Heart, Search, X } from 'lucide-react-native';
+import { Check, ChevronLeft, Heart, Search, X } from 'lucide-react-native';
 import { RecipeSummary, recipeService } from '../../api/recipe_service';
 import { useAskFonts } from '../../components/ask/useAskFonts';
 import { colors, shadow, type, ui } from '../../components/cookbookTheme';
@@ -151,6 +151,15 @@ export function CookbookScreen() {
     <View style={styles.screen}>
       <CookbookSky />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+                {/* Temporary: the Cookbook opens from History until the nav bar's Cookbook tab lands. Remove with the History button. */}
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          accessibilityLabel="Back"
+          style={[ui.backButton, styles.back]}
+        >
+          <ChevronLeft size={20} color={colors.textPrimary} />
+        </TouchableOpacity>
+
         {/* Top bar */}
         <View style={styles.topBar}>
           <Text style={type.overline}>Recipes that fit your profile</Text>
@@ -223,6 +232,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
   content: { paddingTop: 54, paddingHorizontal: 16, paddingBottom: 140, gap: 16 },
   topBar: { paddingHorizontal: 8, paddingVertical: 12, gap: 4 },
+  back: { alignSelf: 'flex-start', marginLeft: 8 },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
