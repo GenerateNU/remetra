@@ -19,6 +19,7 @@ interface UserProfile {
   disease: string[];
   medication: string[];
   timezone: string | null;
+  createdAt: string | null; // when the account was made; shown as "Planted <date>" on Profile
 }
 
 interface LoginPayload {
@@ -58,6 +59,7 @@ const initialUserProfile: UserProfile = {
   disease: [],
   medication: [],
   timezone: null,
+  createdAt: null,
 };
 
 const mapMeToUser = (me: MeResponse): UserProfile => ({
@@ -71,6 +73,7 @@ const mapMeToUser = (me: MeResponse): UserProfile => ({
   disease: me.disease ?? [],
   medication: me.medication ?? [],
   timezone: me.timezone ?? null,
+  createdAt: me.created_at ?? null,
 });
 
 // A user with no saved timezone gets the device's. A failed save must not block sign-in.
