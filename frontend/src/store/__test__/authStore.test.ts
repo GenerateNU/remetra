@@ -1,6 +1,6 @@
 import { useAuthStore } from "../useAuthStore";
 import { authService } from "../../api/auth_service";
-import { clerkSignIn, clerkSignOut, clerkSignUp } from "../../auth/clerkSession";
+import { clerkFinishSignUp, clerkSignIn, clerkSignOut } from "../../auth/clerkSession";
 
 jest.mock("../../api/auth_service", () => ({
   ...jest.requireActual("../../api/auth_service"),
@@ -12,13 +12,13 @@ jest.mock("../../api/auth_service", () => ({
 
 jest.mock("../../auth/clerkSession", () => ({
   clerkSignIn: jest.fn(),
-  clerkSignUp: jest.fn(),
+  clerkFinishSignUp: jest.fn(),
   clerkSignOut: jest.fn(),
 }));
 
 const mockGetMe = authService.getMe as jest.Mock;
 const mockClerkSignIn = clerkSignIn as jest.Mock;
-const mockClerkSignUp = clerkSignUp as jest.Mock;
+const mockClerkFinishSignUp = clerkFinishSignUp as jest.Mock;
 const mockClerkSignOut = clerkSignOut as jest.Mock;
 
 const resetStore = () => {
@@ -38,7 +38,7 @@ describe("AuthStore navigation states", () => {
     resetStore();
     jest.clearAllMocks();
     mockClerkSignIn.mockResolvedValue(undefined);
-    mockClerkSignUp.mockResolvedValue(undefined);
+    mockClerkFinishSignUp.mockResolvedValue(undefined);
     mockClerkSignOut.mockResolvedValue(undefined);
     mockGetMe.mockResolvedValue({
       username: "testuser",
@@ -86,14 +86,10 @@ describe("AuthStore navigation states", () => {
     expect(getInitialScreen()).toBe("auth");
   });
 
-  test("register signs up with Clerk and loads the profile", async () => {
-    await useAuthStore.getState().register({
-      username: "newuser",
-      email: "new@example.com",
-      password: "password123",
-    });
+  test("finishing sign-up starts the Clerk session and loads the profile", async () => {
+    await useAuthStore.getState().finishSignUp();
 
-    expect(mockClerkSignUp).toHaveBeenCalledWith("newuser", "new@example.com", "password123");
+    expect(mockClerkFinishSignUp).toHaveBeenCalledTimes(1);
     expect(mockClerkSignIn).not.toHaveBeenCalled();
     expect(mockGetMe).toHaveBeenCalledTimes(1);
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
@@ -101,16 +97,10 @@ describe("AuthStore navigation states", () => {
     expect(useAuthStore.getState().user.name).toBe("testuser");
   });
 
-  test("register failure does not update state", async () => {
-    mockClerkSignUp.mockRejectedValue(new Error("Username already registered"));
+  test("a failed sign-up finish does not update state", async () => {
+    mockClerkFinishSignUp.mockRejectedValue(new Error("Something went wrong. Please try again."));
 
-    await expect(
-      useAuthStore.getState().register({
-        username: "existing",
-        email: "taken@example.com",
-        password: "password123",
-      })
-    ).rejects.toThrow("Username already registered");
+    await expect(useAuthStore.getState().finishSignUp()).rejects.toThrow("Something went wrong");
 
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
   });

@@ -56,6 +56,10 @@ module.exports = {
         'remetra-day-unlogged':   '#f1ebe6',
         'remetra-day-unlogged-line': '#cdbfb5',
         'remetra-intensity-off':  '#eadfd7',
+        // Form errors (login / sign up)
+        'remetra-error':          '#dc2626',  // field border
+        'remetra-error-soft':     '#fecaca',  // code box border
+        'remetra-error-text':     '#7f1d1d',  // message under a field
         // Safety banner
         'remetra-emergency':      '#2a1f1a',
         'remetra-emergency-label': '#3b2230',
