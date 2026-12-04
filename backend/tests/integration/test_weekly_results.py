@@ -14,10 +14,10 @@ from models.food import Food
 from models.food_log import FoodLog
 from models.ingredient import Ingredient
 from models.ingredient_component import IngredientComponent
-from models.symptom_family import MODELED_FAMILIES, SymptomFamily
+from models.symptom_family import SymptomFamily
 from models.user import User
 from models.user_background_total import UserBackgroundTotal
-from models.user_family_confidence import UserFamilyConfidence
+from models.user_component_confidence import FAMILY_COLUMNS, UserComponentConfidence
 from repositories.weekly_results_repository import WeeklyResultsRepository
 from services.weekly_results_service import WeeklyResultsService
 
@@ -46,7 +46,7 @@ INGREDIENTS = {
 @pytest.fixture
 def taxonomy(db_session):
     """A small taxonomy: two always-together groups (wheat, dairy) and two single components."""
-    for model in (UserFamilyConfidence, UserBackgroundTotal, IngredientComponent, Ingredient, Component):
+    for model in (UserComponentConfidence, UserBackgroundTotal, IngredientComponent, Ingredient, Component):
         db_session.execute(delete(model))
 
     components = {}
@@ -75,17 +75,21 @@ def taxonomy(db_session):
 
 
 def _set_confidence(db, username, components, slug, confidence):
-    """Store rows so that Q_c == confidence: all of it in GI, ~0 in the other families."""
-    for family in MODELED_FAMILIES:
-        q = confidence if family == SymptomFamily.GI else 1e-12
-        db.execute(
-            sa.insert(UserFamilyConfidence).values(
-                username=username,
-                component_id=components[slug].id,
-                family=family.value,
-                log_odds=math.log(q / (1 - q)),
-            )
+    """Store the component's row so that Q_c == confidence: all of it in GI, ~0 in the other families."""
+
+    def log_odds(q):
+        return math.log(q / (1 - q))
+
+    db.execute(
+        sa.insert(UserComponentConfidence).values(
+            username=username,
+            component_id=components[slug].id,
+            **{
+                columns.log_odds: log_odds(confidence if family == SymptomFamily.GI else 1e-12)
+                for family, columns in FAMILY_COLUMNS.items()
+            },
         )
+    )
 
 
 def _log_meal(db, username, ingredients, when):

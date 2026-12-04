@@ -44,16 +44,18 @@ class WeeklyResultsService:
         Uses Q_c = 1 - prod_f(1 - q_{c,f}) per component and Q_G = 1 - prod_{c in G}(1 - Q_c) per group.
         """
         now = now or datetime.now(timezone.utc)
-        rows = self.confidence_repo.get_all_confidences(db, username)
+        rows = self.confidence_repo.get_component_confidences(db, username)
         if not rows:
             return WeeklyResultsResponse()
 
+        # Confidence rows carry only the slug; names, categories and definitions come from the taxonomy
+        taxonomy = {component.slug: component for component in self.confidence_repo.get_all_components(db)}
         family_qs: dict[str, list[float]] = defaultdict(list)
         display_names: dict[str, str] = {}
         members: dict[str, LabelMember] = {}
         for row in rows:
-            component = row.component
-            family_qs[component.slug].append(to_probability(row.log_odds))
+            component = taxonomy[row.component_slug]
+            family_qs[component.slug].extend(to_probability(f.log_odds) for f in row.families.values())
             display_names[component.slug] = component.display_name
             members[component.slug] = LabelMember(
                 slug=component.slug,
