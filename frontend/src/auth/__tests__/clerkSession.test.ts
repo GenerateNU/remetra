@@ -71,7 +71,8 @@ describe('toAuthError', () => {
 describe('sign up', () => {
   test('starting sends the details, name as metadata, then emails a code', async () => {
     const { signUp } = mockClerk();
-    await clerkStartSignUp({ firstName: 'Lok Ye', lastName: 'Young', username: 'lok', email: 'l@x.com', password: 'password1' });
+    const result = await clerkStartSignUp({ firstName: 'Lok Ye', lastName: 'Young', username: 'lok', email: 'l@x.com', password: 'password1' });
+    expect(result).toEqual({ needsCode: true });
 
     expect(signUp.password).toHaveBeenCalledWith({
       username: 'lok',
@@ -80,6 +81,17 @@ describe('sign up', () => {
       unsafeMetadata: { firstName: 'Lok Ye', lastName: 'Young' },
     });
     expect(signUp.verifications.sendEmailCode).toHaveBeenCalled();
+  });
+
+  test('with email verification off in Clerk, no code is sent', async () => {
+    const { signUp } = mockClerk();
+    signUp.password.mockImplementation(async () => {
+      signUp.status = 'complete';
+      return { error: null };
+    });
+    const result = await clerkStartSignUp({ firstName: 'A', lastName: '', username: 'a_1', email: 'a@x.com', password: 'password1' });
+    expect(result).toEqual({ needsCode: false });
+    expect(signUp.verifications.sendEmailCode).not.toHaveBeenCalled();
   });
 
   test('a rejected sign-up never sends a code', async () => {
