@@ -11,6 +11,7 @@ Usage inside Docker:
 """
 
 import csv
+import html
 import re
 import sys
 from pathlib import Path
@@ -75,7 +76,7 @@ def seed(db) -> dict[str, int]:
     skipped = 0
 
     for row in rows:
-        title = row["name"].strip()
+        title = html.unescape(row["name"].strip())
         existing = db.execute(select(Recipe).where(Recipe.title == title)).scalar_one_or_none()
         if existing:
             skipped += 1
