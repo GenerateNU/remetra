@@ -2,17 +2,20 @@
 
 import math
 from datetime import datetime, timezone
+from unittest.mock import patch
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import Float, delete
 
 from analysis.model_constants import INITIAL_LOG_ODDS, P0
 from models.component import Component
 from models.symptom_family import MODELED_FAMILIES, SymptomFamily
 from models.user import User
 from models.user_background_total import UserBackgroundTotal
-from models.user_family_confidence import UserFamilyConfidence
+from models.user_component_confidence import FAMILY_COLUMNS, UserComponentConfidence
 from repositories.family_confidence_repository import FamilyConfidenceRepository
+
+GI = SymptomFamily.GI
 
 
 def _component(slug: str) -> Component:
@@ -28,7 +31,7 @@ def _component(slug: str) -> Component:
 @pytest.fixture
 def setup_user_and_components(db_session):
     """Create a test user and 2 components. Cleans existing rows first."""
-    for model in (UserFamilyConfidence, UserBackgroundTotal, Component):
+    for model in (UserComponentConfidence, UserBackgroundTotal, Component):
         db_session.execute(delete(model))
 
     user = db_session.query(User).filter(User.username == "testuser").one_or_none()
@@ -55,6 +58,18 @@ def test_routed_families_match_confidence_families():
     assert route_symptom("Aching", "Knees").family not in MODELED_FAMILIES
 
 
+def test_every_modeled_family_has_its_own_columns():
+    """FAMILY_COLUMNS is the one place a family's columns are named, so every modeled family needs an entry."""
+    columns = UserComponentConfidence.__table__.columns
+    names = [name for family_columns in FAMILY_COLUMNS.values() for name in family_columns]
+
+    assert set(FAMILY_COLUMNS) == set(MODELED_FAMILIES)
+    assert len(set(names)) == len(names)
+    for name in names:
+        assert isinstance(columns[name].type, Float)
+        assert not columns[name].nullable
+
+
 class TestFamilyConfidenceRepository:
     def test_initialize_creates_rows(self, db_session, setup_user_and_components):
         user, gluten, lactose = setup_user_and_components
@@ -64,6 +79,29 @@ class TestFamilyConfidenceRepository:
 
         confidences = repo.get_all_confidences(db_session, user.username)
         assert len(confidences) == 6  # 2 components x 3 families
+
+    def test_initialize_creates_one_row_per_component(self, db_session, setup_user_and_components):
+        user, _, _ = setup_user_and_components
+        repo = FamilyConfidenceRepository()
+
+        repo.initialize_for_user(db_session, user.username)
+
+        rows = repo.get_component_confidences(db_session, user.username)
+        assert [row.component_slug for row in rows] == ["gluten", "lactose"]
+        for row in rows:
+            assert set(row.families) == set(MODELED_FAMILIES)
+            assert row.exposure_count == 0
+        assert db_session.query(UserComponentConfidence).filter_by(username=user.username).count() == 2
+
+    def test_initialize_starts_every_family_at_the_given_log_odds(self, db_session, setup_user_and_components):
+        user, gluten, _ = setup_user_and_components
+        repo = FamilyConfidenceRepository()
+
+        repo.initialize_for_user(db_session, user.username, {gluten.id: -1.0})
+
+        for row in repo.get_all_confidences(db_session, user.username):
+            expected = -1.0 if row.component_id == gluten.id else INITIAL_LOG_ODDS
+            assert row.log_odds == pytest.approx(expected), (row.component_slug, row.family)
 
     def test_initialize_is_idempotent(self, db_session, setup_user_and_components):
         user, _, _ = setup_user_and_components
@@ -128,25 +166,72 @@ class TestFamilyConfidenceRepository:
         rows = repo.get_confidences(db_session, user.username, SymptomFamily.GI, [gluten.id])
         assert len(rows) == 1
 
-    def test_update_log_odds(self, db_session, setup_user_and_components):
+    def test_add_to_confidences_adds_log_odds(self, db_session, setup_user_and_components):
         user, gluten, _ = setup_user_and_components
         repo = FamilyConfidenceRepository()
 
         repo.initialize_for_user(db_session, user.username)
-        repo.update_log_odds(db_session, user.username, SymptomFamily.GI, {gluten.id: 1.5})
+        repo.add_to_confidences(db_session, user.username, log_odds={(gluten.id, GI): 1.5})
 
         rows = repo.get_confidences(db_session, user.username, SymptomFamily.GI, [gluten.id])
         assert abs(rows[0].log_odds - (INITIAL_LOG_ODDS + 1.5)) < 1e-6
 
-    def test_add_expected_reactions(self, db_session, setup_user_and_components):
+    def test_add_to_confidences_adds_expected_reactions(self, db_session, setup_user_and_components):
         user, gluten, _ = setup_user_and_components
         repo = FamilyConfidenceRepository()
 
         repo.initialize_for_user(db_session, user.username)
-        repo.add_expected_reactions(db_session, user.username, SymptomFamily.GI, {gluten.id: 0.5})
+        repo.add_to_confidences(db_session, user.username, expected_reactions={(gluten.id, GI): 0.5})
 
         rows = repo.get_confidences(db_session, user.username, SymptomFamily.GI, [gluten.id])
         assert abs(rows[0].expected_reactions - 0.5) < 1e-6
+
+    @pytest.mark.parametrize("family", MODELED_FAMILIES)
+    def test_add_to_confidences_changes_only_the_given_family_and_component(
+        self, db_session, setup_user_and_components, family
+    ):
+        user, gluten, _ = setup_user_and_components
+        repo = FamilyConfidenceRepository()
+        repo.initialize_for_user(db_session, user.username)
+
+        repo.add_to_confidences(
+            db_session,
+            user.username,
+            log_odds={(gluten.id, family): 1.5},
+            expected_reactions={(gluten.id, family): 0.5},
+        )
+
+        db_session.expire_all()
+        for row in repo.get_all_confidences(db_session, user.username):
+            changed = (row.component_id, row.family) == (gluten.id, family)
+            assert row.log_odds == pytest.approx(INITIAL_LOG_ODDS + (1.5 if changed else 0.0)), row
+            assert row.expected_reactions == pytest.approx(0.5 if changed else 0.0), row
+
+    def test_add_to_confidences_adds_exposure_counts(self, db_session, setup_user_and_components):
+        user, gluten, _ = setup_user_and_components
+        repo = FamilyConfidenceRepository()
+        repo.initialize_for_user(db_session, user.username)
+
+        repo.add_to_confidences(db_session, user.username, exposure_counts={gluten.id: 2})
+        repo.add_to_confidences(db_session, user.username, exposure_counts={gluten.id: 1})
+
+        db_session.expire_all()
+        counts = {
+            row.component_slug: row.exposure_count for row in repo.get_component_confidences(db_session, user.username)
+        }
+        assert counts == {"gluten": 3, "lactose": 0}
+
+    def test_add_to_confidences_rolls_back_on_error(self, db_session, setup_user_and_components):
+        user, gluten, _ = setup_user_and_components
+        repo = FamilyConfidenceRepository()
+
+        with (
+            patch.object(db_session, "execute", side_effect=RuntimeError("write failed")),
+            patch.object(db_session, "rollback") as rollback,
+        ):
+            with pytest.raises(RuntimeError, match="write failed"):
+                repo.add_to_confidences(db_session, user.username, log_odds={(gluten.id, GI): 1.0})
+        rollback.assert_called_once()
 
     def test_add_background_total(self, db_session, setup_user_and_components):
         user, _, _ = setup_user_and_components
@@ -273,11 +358,28 @@ class TestFamilyConfidenceService:
         results = service.get_component_confidences(db_session, user.username)
         before = [r for r in results if r.component_slug == "gluten"][0]
 
-        repo.update_log_odds(db_session, user.username, SymptomFamily.GI, {gluten.id: 3.0})
+        repo.add_to_confidences(db_session, user.username, log_odds={(gluten.id, GI): 3.0})
 
         results = service.get_component_confidences(db_session, user.username)
         after = [r for r in results if r.component_slug == "gluten"][0]
         assert after.confidence > before.confidence
+
+    def test_get_component_confidences_combines_the_families_of_one_row(self, db_session, setup_user_and_components):
+        """GI at 50%, SKIN and HEAD at 4%: Q_c = 1 - 0.5 x 0.96 x 0.96 = 0.5392."""
+        user, gluten, _ = setup_user_and_components
+        from services.family_confidence_service import FamilyConfidenceService
+
+        repo = FamilyConfidenceRepository()
+        repo.initialize_for_user(db_session, user.username)
+        repo.add_to_confidences(db_session, user.username, log_odds={(gluten.id, GI): -INITIAL_LOG_ODDS})
+
+        db_session.expire_all()
+        results = {
+            r.component_slug: r.confidence
+            for r in FamilyConfidenceService().get_component_confidences(db_session, user.username)
+        }
+        assert results["gluten"] == pytest.approx(0.5392, abs=1e-4)
+        assert results["lactose"] == pytest.approx(0.1153, abs=1e-4)
 
     def test_get_background_rate_raises_if_before_creation(self, db_session, setup_user_and_components):
         user, _, _ = setup_user_and_components

@@ -4,6 +4,7 @@ import { useFonts } from 'expo-font';
 import { Prata_400Regular } from '@expo-google-fonts/prata';
 import { Figtree_400Regular, Figtree_600SemiBold } from '@expo-google-fonts/figtree';
 import { SkyBackground } from '../weekly/SkyBackground';
+import { useTabBarInset } from '../../navigation/FloatingTabBar';
 import { GrowingCard, InfoNote, NextStepsCard } from './EarlyInsightsCards';
 import { SymptomsByDay } from './SymptomsByDay';
 import type { FoodLogResponse } from '../../api/food_log_service';
@@ -23,6 +24,8 @@ export function EarlyInsights({
   foodLogs: FoodLogResponse[];
 }) {
   const [fontsLoaded, fontError] = useFonts({ Prata_400Regular, Figtree_400Regular, Figtree_600SemiBold });
+  // Shown inside the Insights tab, so content has to clear the floating tab bar
+  const tabBarInset = useTabBarInset();
   const daysLogged = useMemo(() => loggedDays(symptomLogs, foodLogs).size, [symptomLogs, foodLogs]);
   const update = upcomingUpdate(foodLogs);
 
@@ -47,7 +50,7 @@ export function EarlyInsights({
   return (
     <View testID="early-insights" className="flex-1 bg-white">
       <SkyBackground height={380} />
-      <ScrollView contentContainerStyle={{ flexGrow: 1, gap: 16, paddingHorizontal: 16, paddingTop: 54, paddingBottom: 48 }}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, gap: 16, paddingHorizontal: 16, paddingTop: 54, paddingBottom: tabBarInset }}>
         {/* Figma "Top bar" (Large): eyebrow date and Prata title */}
         <View className="w-full gap-[2px] px-[8px] py-[12px]">
           <Text className="font-figtree-semibold text-[12px] uppercase leading-[16px] tracking-[0.96px] text-remetra-text-tertiary">

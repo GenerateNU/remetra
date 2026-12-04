@@ -9,17 +9,20 @@ import {
 } from 'react-native';
 import { ClipboardList } from 'lucide-react-native';
 import { BackgroundGradient } from '../../components/BackgroundGradient';
+import { AskEntryCard } from '../../components/ask/AskEntryCard';
 import { FoodCard } from '../../components/FoodCard';
 import { LoggingCalendar } from '../../components/LoggingCalendar';
 import { SymptomCard } from '../../components/SymptomCard';
 import { useBankStore } from '../../store/bankStore';
 import { useCalendarStore } from '../../store/calendarStore';
 import { useUIStore } from '../../store/uiStore';
+import { useAppNavigation } from '../../navigation/hooks';
 import { TimelineEntry } from '../../types/timeline';
 import { monthOf } from '../../utils/calendarGrid';
 import { addDays, parseDayKey, toDayKey } from '../../utils/dayKey';
 import { timestampForDay } from '../../utils/earlyInsights';
 import { toTimelineEntries } from '../../utils/timelineEntries';
+import { useTabBarInset } from '../../navigation/FloatingTabBar';
 
 // ─── screen-local helpers ─────────────────────────────────────────────────────
 
@@ -32,6 +35,8 @@ function formatDayHeader(day: string, today: string): string {
 // ─── screen ───────────────────────────────────────────────────────────────────
 
 export function HistoryScreen() {
+  const tabBarInset = useTabBarInset();
+  const navigation = useAppNavigation();
   const { foods, symptoms, fetchFoods, fetchSymptoms, scannedFood } = useBankStore();
   const openLogModal = useUIStore((s) => s.openLogModal);
   const logVersion = useUIStore((s) => s.logVersion);
@@ -174,13 +179,21 @@ export function HistoryScreen() {
           </TouchableOpacity>
         </View>
 
+        <View className="px-5 mb-4">
+          <AskEntryCard
+            title="Ask about your logs"
+            subtitle="Get answers from your food and symptom logs"
+            onPress={() => navigation.navigate('AskRemetra', { entry: 'log' })}
+          />
+        </View>
+
         {loading && !monthData ? (
           <View className="flex-1 justify-center items-center">
             <ActivityIndicator size="large" color="#b2939b" /* remetra-mauve */ />
           </View>
         ) : (
           <ScrollView
-            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: tabBarInset }}
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#b2939b" />
             }

@@ -73,3 +73,19 @@ class TestSyncSchema:
 
         with patch("main.sa_inspect", return_value=mock_inspector):
             _sync_schema()  # Covers the no-drift branch (line 53)
+
+
+class TestDropAllTables:
+    def test_drops_legacy_tables_before_the_model_tables(self):
+        """Legacy tables still hold foreign keys to users and components, so they go first."""
+        from database import Base, drop_all_tables
+
+        bind = MagicMock()
+        conn = bind.begin.return_value.__enter__.return_value
+        with patch.object(Base.metadata, "drop_all") as drop_all:
+            drop_all_tables(bind)
+
+        dropped = [str(call.args[0]) for call in conn.execute.call_args_list]
+        assert "DROP TABLE IF EXISTS user_family_confidences" in dropped
+        assert "DROP TABLE IF EXISTS user_component_states" in dropped
+        drop_all.assert_called_once_with(bind=bind)

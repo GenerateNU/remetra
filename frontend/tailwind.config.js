@@ -53,6 +53,15 @@ module.exports = {
         // Symptom rows (Figma "Log entry row": food = peach, symptom = plum)
         'remetra-plum-bg':        '#f4eaf1',
         'remetra-plum':           '#7a3366',
+        // Symptom calendar + intensity
+        'remetra-day-symptoms':   '#c9a3c9',
+        'remetra-day-clear':      '#fbd7bf',
+        'remetra-day-unlogged':   '#f1ebe6',
+        'remetra-day-unlogged-line': '#cdbfb5',
+        'remetra-intensity-off':  '#eadfd7',
+        // Safety banner
+        'remetra-emergency':      '#2a1f1a',
+        'remetra-emergency-label': '#3b2230',
       },
       fontSize: {
         // Brand wordmark used across onboarding screens
@@ -64,6 +73,7 @@ module.exports = {
         prata:             ['Prata_400Regular'],
         figtree:           ['Figtree_400Regular'],
         'figtree-semibold': ['Figtree_600SemiBold'],
+        'figtree-bold':     ['Figtree_700Bold'],
       },
     },
   },

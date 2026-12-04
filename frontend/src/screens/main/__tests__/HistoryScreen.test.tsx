@@ -9,6 +9,8 @@ import { useUIStore } from '../../../store/uiStore';
 import { shiftMonth, monthOf } from '../../../utils/calendarGrid';
 import { toDayKey } from '../../../utils/dayKey';
 
+jest.mock('../../../components/ask/useAskFonts', () => ({ useAskFonts: () => true }));
+jest.mock('../../../navigation/hooks', () => ({ useAppNavigation: () => ({ navigate: jest.fn() }) }));
 jest.mock('../../../api/food_log_service', () => ({
   foodLogService: { getMyFoodLogs: jest.fn(), updateFoodLog: jest.fn() },
 }));
