@@ -48,7 +48,7 @@ test('real listRecipes sends the filters as query params', async () => {
 
   await recipeService.listRecipes({ search: 'salm', max_minutes: 20 });
 
-  expect(mockGet).toHaveBeenCalledWith('/recipes', { params: { search: 'salm', max_minutes: 20 } });
+  expect(mockGet).toHaveBeenCalledWith('/recipes/', { params: { search: 'salm', max_minutes: 20 } });
 });
 
 test('real getRecipe calls the recipe endpoint', async () => {
