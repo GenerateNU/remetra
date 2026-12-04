@@ -2,11 +2,9 @@
 
 import uuid
 
-import pytest
 from sqlalchemy.orm import Session
 
 from models.component import Component
-from models.favorite import Favorite
 from models.ingredient import Ingredient
 from models.ingredient_component import IngredientComponent
 from models.recipe import Recipe
