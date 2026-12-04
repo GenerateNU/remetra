@@ -17,6 +17,7 @@ interface UserProfile {
   weight: number | null;
   disease: string[];
   medication: string[];
+  createdAt: string | null; // when the account was made; shown as "Planted <date>" on Profile
 }
 
 interface LoginPayload {
@@ -60,6 +61,7 @@ const initialUserProfile: UserProfile = {
   weight: null,
   disease: [],
   medication: [],
+  createdAt: null,
 };
 
 const mapMeToUser = (me: MeResponse): UserProfile => ({
@@ -72,6 +74,7 @@ const mapMeToUser = (me: MeResponse): UserProfile => ({
   weight: me.weight ?? null,
   disease: me.disease ?? [],
   medication: me.medication ?? [],
+  createdAt: me.created_at ?? null,
 });
 
 // disease stays null until onboarding is saved. [] means they finished and skipped conditions.

@@ -8,6 +8,8 @@ import { EditWeightScreen } from '../../screens/main/EditWeightScreen';
 import { EditConditionsScreen } from '../../screens/main/EditConditionsScreen';
 import { EditMedicationsScreen } from '../../screens/main/EditMedicationsScreen';
 import { AskRemetraScreen } from '../../screens/main/AskRemetraScreen';
+import { NotificationSettingsScreen } from '../../screens/main/NotificationSettingsScreen';
+import { EditFoodsScreen, type FoodListKind } from '../../screens/main/EditFoodsScreen';
 import type { AskEntry } from '../../types/chat';
 
 export type MainStackParamList = {
@@ -19,6 +21,8 @@ export type MainStackParamList = {
   EditWeight: undefined;
   EditConditions: undefined;
   EditMedications: undefined;
+  NotificationSettings: undefined;
+  EditFoods: { kind: FoodListKind };
 };
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
@@ -29,6 +33,8 @@ export const MainStack = () => (
     <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />
     <Stack.Screen name="Correlations" component={CorrelationsScreen} />
     <Stack.Screen name="AskRemetra" component={AskRemetraScreen} options={{ gestureEnabled: true }} />
+    <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen} options={{ gestureEnabled: true }} />
+    <Stack.Screen name="EditFoods" component={EditFoodsScreen} options={{ gestureEnabled: true }} />
     <Stack.Screen
       name="About"
       component={AboutScreen}
