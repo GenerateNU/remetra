@@ -146,7 +146,7 @@ function setSampleFavorite(id: string, isFavorite: boolean): void {
 
 export const recipeService = {
   // Returns sample data until the backend endpoints exist. Set to false to call the real API.
-  useSampleData: true,
+  useSampleData: false,
 
   // list_recipes()
   async listRecipes(filters: RecipeFilters = {}): Promise<RecipeSummary[]> {
@@ -154,7 +154,7 @@ export const recipeService = {
       return filterSampleRecipes(filters);
     }
     try {
-      const { data } = await apiClient.get<RecipeSummary[]>('/recipes', { params: filters });
+      const { data } = await apiClient.get<RecipeSummary[]>('/recipes/', { params: filters });
       return data;
     } catch (err: any) {
       throw new ApiError(err.response?.data?.detail ?? 'Failed to load recipes');
