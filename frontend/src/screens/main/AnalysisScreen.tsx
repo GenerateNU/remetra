@@ -15,6 +15,7 @@ import { useAlgorithmStore } from '../../store/useAlgorithmStore';
 import { useAppNavigation } from '../../navigation/hooks';
 import { AskEntryCard } from '../../components/ask/AskEntryCard';
 import { ChevronRight } from 'lucide-react-native';
+import { useTabBarInset } from '../../navigation/FloatingTabBar';
 
 const MIN_LOGS_FOR_ANALYSIS = 30;
 // Fetch the longest chart range once; the 7/30-day toggles slice it client-side
@@ -34,6 +35,7 @@ interface SymptomCount {
 }
 
 export function AnalysisScreen() {
+  const tabBarInset = useTabBarInset();
   const navigation = useAppNavigation();
   const { symptoms, fetchSymptoms } = useBankStore();
   const username = useAuthStore((s) => s.user.name);
@@ -122,7 +124,7 @@ export function AnalysisScreen() {
   return (
     <View className="flex-1">
       <BackgroundGradient />
-      <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 24, paddingTop: 64 }}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 24, paddingTop: 64, paddingBottom: tabBarInset }}>
         <Text className="text-2xl font-semibold text-remetra-mauve italic tracking-[1px] text-center mb-8">
           YOUR ANALYSIS
         </Text>
