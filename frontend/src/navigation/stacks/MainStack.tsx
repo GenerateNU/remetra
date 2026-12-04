@@ -8,6 +8,9 @@ import { EditWeightScreen } from '../../screens/main/EditWeightScreen';
 import { EditConditionsScreen } from '../../screens/main/EditConditionsScreen';
 import { EditMedicationsScreen } from '../../screens/main/EditMedicationsScreen';
 import { AskRemetraScreen } from '../../screens/main/AskRemetraScreen';
+import { CookbookScreen } from '../../screens/main/CookbookScreen';
+import { RecipeDetailScreen } from '../../screens/main/RecipeDetailScreen';
+import { CookScreen } from '../../screens/main/CookScreen';
 import type { AskEntry } from '../../types/chat';
 import { EditTimezoneScreen } from '../../screens/main/EditTimezoneScreen';
 
@@ -21,6 +24,9 @@ export type MainStackParamList = {
   EditConditions: undefined;
   EditMedications: undefined;
   EditTimezone: undefined;
+  Cookbook: undefined;
+  RecipeDetail: { recipeId: string };
+  Cook: { recipeId?: string } | undefined;
 };
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
@@ -56,5 +62,8 @@ export const MainStack = () => (
       component={EditTimezoneScreen}
       options={{ headerShown: true, headerBackTitle: 'Back', title: 'Edit Timezone', gestureEnabled: true }}
     />
+    <Stack.Screen name="Cookbook" component={CookbookScreen} options={{ gestureEnabled: true }} />
+    <Stack.Screen name="RecipeDetail" component={RecipeDetailScreen} options={{ gestureEnabled: true }} />
+    <Stack.Screen name="Cook" component={CookScreen} options={{ gestureEnabled: true }} />
   </Stack.Navigator>
 );
