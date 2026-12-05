@@ -3,6 +3,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, useW
 import { RouteProp, useRoute } from '@react-navigation/native';
 import { ChevronLeft, TriangleAlert } from 'lucide-react-native';
 import { FlaggedIngredient, RecipeDetail, recipeService } from '../../api/recipe_service';import { useAskFonts } from '../../components/ask/useAskFonts';
+import { AddToWeekSection } from '../../components/cookbook/AddToWeekSection';
 import { colors, type, ui } from '../../components/cookbookTheme';
 import { MadeItSheet } from '../../components/MadeItSheet';
 import { MealArt } from '../../components/MealArt';
@@ -84,6 +85,8 @@ export function RecipeDetailScreen() {
             <Text style={type.titleLarge}>{recipe.title}</Text>
             <RecipeMeta totalMinutes={recipe.total_minutes} servings={recipe.servings} />
           </View>
+
+          <AddToWeekSection recipe={recipe} />
 
           <IngredientChecklist ingredients={recipe.ingredients}>
             {flagged.map((ingredient) => (
