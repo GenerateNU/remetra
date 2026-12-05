@@ -26,6 +26,9 @@ from models import (
     metrics as metrics,
 )
 from models import (
+    mood_check_in as mood_check_in,
+)
+from models import (
     symptom as symptom,
 )
 from models import (
