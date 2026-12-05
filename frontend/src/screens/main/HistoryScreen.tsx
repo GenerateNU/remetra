@@ -20,7 +20,9 @@ import { useAppNavigation } from '../../navigation/hooks';
 import { TimelineEntry } from '../../types/timeline';
 import { monthOf } from '../../utils/calendarGrid';
 import { addDays, parseDayKey, toDayKey } from '../../utils/dayKey';
+import { timestampForDay } from '../../utils/earlyInsights';
 import { toTimelineEntries } from '../../utils/timelineEntries';
+import { useTabBarInset } from '../../navigation/FloatingTabBar';
 
 // ─── screen-local helpers ─────────────────────────────────────────────────────
 
@@ -30,17 +32,10 @@ function formatDayHeader(day: string, today: string): string {
   return parseDayKey(day).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
-/** Today's current time moved onto `day`, so a past day starts at a sensible time and today is never in the future. */
-function timestampForDay(day: string): Date {
-  const now = new Date();
-  const date = parseDayKey(day);
-  date.setHours(now.getHours(), now.getMinutes(), 0, 0);
-  return date > now ? now : date;
-}
-
 // ─── screen ───────────────────────────────────────────────────────────────────
 
 export function HistoryScreen() {
+  const tabBarInset = useTabBarInset();
   const navigation = useAppNavigation();
   const { foods, symptoms, fetchFoods, fetchSymptoms, scannedFood } = useBankStore();
   const openLogModal = useUIStore((s) => s.openLogModal);
@@ -198,7 +193,7 @@ export function HistoryScreen() {
           </View>
         ) : (
           <ScrollView
-            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: tabBarInset }}
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#b2939b" />
             }
