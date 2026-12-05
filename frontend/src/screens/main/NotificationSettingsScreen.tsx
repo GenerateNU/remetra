@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Bell, Clock, Leaf, Sun, type LucideIcon } from 'lucide-react-native';
 import { BackButton, Card, ListRow, PillButton, Sky } from '../../components/profile/ProfileKit';
+import { CheckInTestPanel } from '../../components/profile/CheckInTestPanel';
 import { useAskFonts } from '../../components/ask/useAskFonts';
 import { NotificationKey, useNotificationPrefsStore } from '../../store/notificationPrefsStore';
 import { useAppNavigation } from '../../navigation/hooks';
@@ -95,6 +96,8 @@ export function NotificationSettingsScreen() {
             </Pressable>
           </View>
         ) : null}
+
+        {__DEV__ ? <CheckInTestPanel /> : null}
       </ScrollView>
 
       {picking && Platform.OS === 'android' ? (

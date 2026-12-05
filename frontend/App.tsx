@@ -6,12 +6,17 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { ClerkSessionBridge } from './src/auth/ClerkSessionBridge';
 import { NoConnectionScreen } from './src/screens/NoConnectionScreen';
+import { configureNotifications } from './src/notifications/notificationSetup';
+import { useCheckInResponses } from './src/notifications/useCheckInResponses';
 import "./global.css";
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!;
 
+configureNotifications().catch((e) => console.warn('Notification setup failed', e));
+
 export default function App() {
   const netInfo = useNetInfo();
+  useCheckInResponses();
 
   return (
     <SafeAreaProvider>
