@@ -42,16 +42,10 @@ function timestampForDay(day: string): Date {
 
 export function HistoryScreen() {
   const navigation = useAppNavigation();
-  const { foods, symptoms, fetchFoods, fetchSymptoms, scannedFood } = useBankStore();
+  const { foods, symptoms, fetchFoods, fetchSymptoms } = useBankStore();
   const openLogModal = useUIStore((s) => s.openLogModal);
   const logVersion = useUIStore((s) => s.logVersion);
   const { months, days, loadMonth, loadDay, prefetchAround, refresh } = useCalendarStore();
-
-  useEffect(() => {
-    if (scannedFood) {
-      openLogModal('food');
-    }
-  }, [scannedFood, openLogModal]);
 
   const today = toDayKey(new Date());
   const [month, setMonth] = useState(() => monthOf(today));

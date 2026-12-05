@@ -59,6 +59,8 @@ module.exports = {
         // Safety banner
         'remetra-emergency':      '#2a1f1a',
         'remetra-emergency-label': '#3b2230',
+        // Log wash colors
+        'remetra-wash-lilac':     '#dcd9f2',
       },
       fontSize: {
         // Brand wordmark used across onboarding screens

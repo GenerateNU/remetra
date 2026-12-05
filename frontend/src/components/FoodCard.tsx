@@ -1,49 +1,26 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
-import { foodLogService } from '../api/food_log_service';
-import { LogDateTimePicker } from './LogDateTimePicker';
+import { useAppNavigation } from '../navigation/hooks';
 import { FoodTimelineEntry } from '../types/timeline';
-import { EditLabel, EditTextInput, SaveCancelRow, formatTime } from './TimelineCardHelpers';
+import { formatTime } from './TimelineCardHelpers';
 
 export function FoodCard({
   entry,
-  onUpdate,
 }: {
   entry: FoodTimelineEntry;
-  onUpdate: (updated: Partial<FoodTimelineEntry>) => void;
+  /** Unused since editing moved to Food details; kept so HistoryScreen doesn't change. */
+  onUpdate?: (updated: Partial<FoodTimelineEntry>) => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const [quantity, setQuantity] = useState(entry.quantity ?? '');
-  const [notes, setNotes] = useState(entry.notes ?? '');
-  const [timestamp, setTimestamp] = useState(entry.timestamp);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const navigation = useAppNavigation();
 
-  const handleCancel = () => {
-    setQuantity(entry.quantity ?? '');
-    setNotes(entry.notes ?? '');
-    setTimestamp(entry.timestamp);
-    setError(null);
-    setExpanded(false);
-  };
-
-  const handleSave = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      await foodLogService.updateFoodLog(entry.id, {
-        quantity: quantity || undefined,
-        notes: notes || undefined,
-        timestamp: timestamp.toISOString(),
-      });
-      onUpdate({ quantity: quantity || null, notes: notes || null, timestamp });
-      setExpanded(false);
-    } catch {
-      setError('Failed to save. Please try again.');
-    } finally {
-      setSaving(false);
-    }
-  };
+  const openEdit = () =>
+    navigation.navigate('FoodDetails', {
+      name: entry.name,
+      ingredients: entry.ingredients,
+      initialTimestamp: entry.timestamp.toISOString(),
+      editLogId: entry.id,
+      quantity: entry.quantity,
+    });
 
   return (
     <View
@@ -51,8 +28,10 @@ export function FoodCard({
       style={{ backgroundColor: '#FEF0E7', borderLeftWidth: 4, borderLeftColor: '#fca450' /* remetra-orange */ }}
     >
       <TouchableOpacity
-        onPress={() => setExpanded((prev) => !prev)}
+        onPress={openEdit}
         activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={`Edit ${entry.name}`}
         className="p-3.5"
       >
         <View className="flex-row justify-between items-start">
@@ -64,11 +43,11 @@ export function FoodCard({
               <Text style={{ fontSize: 13, color: '#A0673A', marginBottom: 2 }}>Qty: {entry.quantity}</Text>
             ) : null}
             {entry.ingredients.length > 0 && (
-              <Text style={{ fontSize: 12, color: '#B07850' }} numberOfLines={expanded ? undefined : 2}>
+              <Text style={{ fontSize: 12, color: '#B07850' }} numberOfLines={2}>
                 {entry.ingredients.join(', ')}
               </Text>
             )}
-            {!expanded && entry.notes ? (
+            {entry.notes ? (
               <Text style={{ fontSize: 12, color: '#9E7050', marginTop: 4, fontStyle: 'italic' }} numberOfLines={1}>
                 {entry.notes}
               </Text>
@@ -76,29 +55,10 @@ export function FoodCard({
           </View>
           <View className="items-end gap-1 ml-2">
             <Text style={{ fontSize: 12, color: '#B07850' }}>{formatTime(entry.timestamp)}</Text>
-            <Text style={{ fontSize: 11, color: '#B07850' }}>{expanded ? '▲ collapse' : '▼ edit'}</Text>
+            <Text style={{ fontSize: 11, color: '#B07850' }}>Edit ›</Text>
           </View>
         </View>
       </TouchableOpacity>
-
-      {expanded && (
-        <View className="px-3.5 pb-3.5" style={{ borderTopWidth: 1, borderTopColor: '#FAD9C4' }}>
-          <EditLabel>Quantity</EditLabel>
-          <EditTextInput value={quantity} onChange={setQuantity} placeholder="e.g. 2 servings, 1.5oz"/>
-
-          <EditLabel>Date & Time</EditLabel>
-          <LogDateTimePicker value={timestamp} onChange={setTimestamp} />
-
-          <EditLabel>Notes</EditLabel>
-          <EditTextInput value={notes} onChange={setNotes} placeholder="Optional notes…" multiline />
-
-          {error ? (
-            <Text className="text-remetra-rose text-xs mt-2">{error}</Text>
-          ) : null}
-
-          <SaveCancelRow saving={saving} onSave={handleSave} onCancel={handleCancel} />
-        </View>
-      )}
     </View>
   );
 }
