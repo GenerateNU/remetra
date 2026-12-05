@@ -26,6 +26,9 @@ from models import (
     knowledge_chunk as knowledge_chunk,
 )
 from models import (
+    meal_plan as meal_plan,
+)
+from models import (
     metrics as metrics,
 )
 from models import (
