@@ -4,6 +4,10 @@ import type { RecipeSummary } from '../../../api/recipe_service';
 import { WeekMealsCard, plannedSummary } from '../WeekMealsCard';
 import { weekdayName } from '../WeekDays';
 
+// The first render loads and transforms the icon and SVG libraries. On CI there's no transform cache
+// and the runner is slower, so that first test can pass Jest's default 5s; give it room.
+jest.setTimeout(20000);
+
 const CURRY: RecipeSummary = {
   id: 'curry',
   title: 'Coconut lentil curry',
