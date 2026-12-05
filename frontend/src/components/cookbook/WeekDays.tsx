@@ -17,19 +17,21 @@ interface PlanDayTileProps {
   day: PlannedDay;
   today: string;
   onPress: () => void;
+  plannableOnly?: boolean; // disable every past day, even ones with meals
 }
 
 /**
  * One day in the week row. Days with a meal planned show a fork and knife on a muted fill, open
  * days a plus on a dashed outline, and today gets a dark outline. Three dots under the icon fill
- * in for breakfast, lunch, and dinner. Past days with nothing planned can't be planned, so they fade.
+ * in for breakfast, lunch, and dinner. Past days can't be planned, so they fade unless they have
+ * meals to look back at (or always, with plannableOnly).
  */
-export function PlanDayTile({ day, today, onPress }: PlanDayTileProps) {
+export function PlanDayTile({ day, today, onPress, plannableOnly = false }: PlanDayTileProps) {
   const count = plannedMealCount(day.meals);
   const planned = count > 0;
   const isToday = day.date === today;
   const isPast = day.date < today;
-  const disabled = isPast && !planned;
+  const disabled = isPast && (plannableOnly || !planned);
   const Icon = planned ? ForkKnife : Plus;
 
   const status = planned
@@ -63,13 +65,20 @@ interface WeekDaysRowProps {
   days: PlannedDay[];
   today: string;
   onPressDay: (day: PlannedDay) => void;
+  plannableOnly?: boolean;
 }
 
-export function WeekDaysRow({ days, today, onPressDay }: WeekDaysRowProps) {
+export function WeekDaysRow({ days, today, onPressDay, plannableOnly }: WeekDaysRowProps) {
   return (
     <View style={styles.row}>
       {days.map((day) => (
-        <PlanDayTile key={day.date} day={day} today={today} onPress={() => onPressDay(day)} />
+        <PlanDayTile
+          key={day.date}
+          day={day}
+          today={today}
+          onPress={() => onPressDay(day)}
+          plannableOnly={plannableOnly}
+        />
       ))}
     </View>
   );
