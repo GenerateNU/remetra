@@ -13,10 +13,12 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 import auth_context as auth
+from analysis.weekly_labels import results_revealed
 from services.food_log_service import FoodLogService
 from services.food_service import FoodService
 from services.symptom_log_service import SymptomLogService
 from services.symptom_service import SymptomService
+from services.weekly_results_service import WeeklyResultsService
 
 # fields copied straight from the log. id, username and created_at stay out.
 FOOD_LOG_DUMP_FIELDS = {"food_id", "quantity", "timestamp", "notes"}
@@ -35,13 +37,39 @@ class ContextBuilder:
         self.symptom_log_service = SymptomLogService()
         self.food_service = FoodService()
         self.symptom_service = SymptomService()
+        self.weekly_results_service = WeeklyResultsService()
 
-    def get_revealed_insights(self, db: Session, user_id: UUID) -> list[dict]:
+    def get_revealed_insights(self, db: Session, now: datetime | None = None) -> list[dict]:
         """
-        Labels and explanations for revealed food groups only.
-        The reveal policy is applied here on the server, never by the LLM.
+        The signed-in user's likely triggers, exactly as Insights shows them under "Likely trigger".
+
+        Read from the same weekly results as Insights, so the chatbot never knows a trigger the screen
+        doesn't show. The reveal policy is applied here on the server, never by the LLM: before
+        FIRST_RESULTS_DAYS after the first meal, nothing is revealed and this returns [].
+
+        Each insight: {"id", "label", "is_group", "members": [{"name", "category", "definition"}]}.
         """
-        raise NotImplementedError
+        username = auth.current_username.get()
+        if username is None:
+            raise ValueError("Authenticated username is required")
+
+        now = now or datetime.now(timezone.utc)
+        results = self.weekly_results_service.get_weekly_results(db, username, now=now)
+        if not results_revealed(results.first_meal_at, now):
+            return []
+
+        return [
+            {
+                "id": item.id,
+                "label": item.display_name,
+                "is_group": item.is_group,
+                "members": [
+                    {"name": member.display_name, "category": member.category, "definition": member.definition}
+                    for member in item.members
+                ],
+            }
+            for item in results.likely_trigger
+        ]
 
     def get_logs(self, db: Session, days: int = 30) -> dict:
         """

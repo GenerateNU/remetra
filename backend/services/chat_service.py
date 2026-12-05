@@ -84,16 +84,18 @@ class ChatService:
 
     def _get_reported_triggers(self, db: Session) -> list[str]:
         """
-        Food or ingredient names the user's report already flags as triggers.
+        Names the bot may call a trigger: each revealed likely trigger's label, then its members' names.
 
+        Members are allowed too because the trigger checks match names exactly, and a group label like
+        "Dairy (lactose or milk protein)" would otherwise refuse an answer that says "milk protein".
         An empty list means the bot never calls anything a trigger.
         """
-        # TODO: blocked on ContextBuilder.get_revealed_insights (still NotImplementedError).
-        # Once it lands, return the revealed food/ingredient names from it here, e.g.
-        #   insights = self.context_builder.get_revealed_insights(db, ...)
-        #   return [insight["label"] for insight in insights]
-        # Until then the list stays empty, so every trigger claim is refused.
-        return []
+        names: list[str] = []
+        for insight in self.context_builder.get_revealed_insights(db):
+            for name in (insight["label"], *(member["name"] for member in insight["members"])):
+                if name not in names:
+                    names.append(name)
+        return names
 
     def _food_vocabulary(self, db: Session) -> list[str]:
         """Names and ingredients of the signed-in user's foods, for the answer-text trigger check."""

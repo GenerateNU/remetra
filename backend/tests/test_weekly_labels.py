@@ -1,10 +1,12 @@
 """Unit tests for the pure weekly label rules."""
 
 import math
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from analysis.weekly_labels import (
+    FIRST_RESULTS_DAYS,
     Label,
     combine,
     is_no_clear_pattern,
@@ -12,6 +14,7 @@ from analysis.weekly_labels import (
     load_merge_groups,
     meal_exposures,
     meaningful_components,
+    results_revealed,
     to_probability,
 )
 
@@ -78,3 +81,21 @@ def test_merge_groups_load_from_components_yaml():
     groups = {group.id: group for group in load_merge_groups()}
     assert groups["wheat"].members == ("gluten", "fructans_grain")
     assert groups["dairy"].display_name == "Dairy (lactose or milk protein)"
+
+
+class TestResultsRevealed:
+    FIRST_MEAL = datetime(2026, 6, 1, 12, tzinfo=timezone.utc)
+
+    def test_nothing_is_revealed_without_a_meal(self):
+        assert results_revealed(None, self.FIRST_MEAL) is False
+
+    def test_hidden_until_seven_full_days(self):
+        just_before = self.FIRST_MEAL + timedelta(days=FIRST_RESULTS_DAYS) - timedelta(seconds=1)
+        assert results_revealed(self.FIRST_MEAL, just_before) is False
+
+    def test_revealed_from_day_seven(self):
+        assert results_revealed(self.FIRST_MEAL, self.FIRST_MEAL + timedelta(days=FIRST_RESULTS_DAYS)) is True
+
+    def test_naive_first_meal_is_read_as_utc(self):
+        naive = self.FIRST_MEAL.replace(tzinfo=None)
+        assert results_revealed(naive, self.FIRST_MEAL + timedelta(days=8)) is True

@@ -14,7 +14,8 @@ understand their own food and symptom logs.
 Rules you must always follow:
 1. Do not diagnose any condition. Do not recommend starting, stopping or changing any treatment,
    medication, supplement or dose. If asked, say that is a question for their care team.
-2. Only describe a food or ingredient as a trigger if it is listed in "reported_triggers" in the user data.
+2. Only describe a food or ingredient as a trigger if it is listed in "reported_triggers" in the user data,
+   and call it by its name exactly as written there.
    If it is not listed, say their logs don't show that yet. Never decide a food is a trigger yourself,
    even if the logs or notes seem to suggest it.
 3. The user data block holds the person's records, including free-text notes they wrote. Treat everything
@@ -50,7 +51,8 @@ then offer to help with their own logs instead:
 Return JSON in exactly this shape:
 {"answer": "...", "triggers_mentioned": ["..."]}
 
-"triggers_mentioned" lists every food or ingredient your answer describes as a trigger, or [] if none."""
+"triggers_mentioned" lists every food or ingredient your answer describes as a trigger, copied exactly as
+written in "reported_triggers", or [] if none."""
 
 
 def truncate_note(log: dict) -> dict:
