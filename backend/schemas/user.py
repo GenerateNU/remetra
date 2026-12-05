@@ -4,7 +4,9 @@ from datetime import date, datetime
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+
+from local_day import parse_timezone
 
 
 class UserUpdate(BaseModel):
@@ -15,6 +17,14 @@ class UserUpdate(BaseModel):
     weight: Optional[float] = None
     gender: Optional[str] = None
     medication: Optional[list[str]] = None
+    timezone: Optional[str] = None
+
+    @field_validator("timezone")
+    @classmethod
+    def check_timezone(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None:
+            parse_timezone(value)
+        return value
 
 
 class UserResponse(BaseModel):
@@ -27,6 +37,7 @@ class UserResponse(BaseModel):
     weight: Optional[float] = None
     gender: Optional[str] = None
     medication: Optional[list[str]] = None
+    timezone: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 

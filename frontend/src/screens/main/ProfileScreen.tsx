@@ -5,6 +5,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Info, ChevronRight, type LucideIcon } from 'lucide-react-native';
 import { BackgroundGradient } from '../../components/BackgroundGradient';
 import { useAuthStore } from '../../store/useAuthStore';
+import { timezoneLabel } from '../../utils/timezone';
 import type { MainStackParamList } from '../../navigation/stacks/MainStack';
 
 export function ProfileScreen() {
@@ -63,6 +64,12 @@ export function ProfileScreen() {
               label="Medications"
               items={user.medication}
               onPress={() => navigation.navigate('EditMedications')}
+            />
+            <RowSeparator />
+            <EditableRow
+              label="Timezone"
+              value={timezoneLabel(user.timezone)}
+              onPress={() => navigation.navigate('EditTimezone')}
             />
           </View>
 
