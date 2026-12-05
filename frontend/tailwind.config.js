@@ -59,6 +59,9 @@ module.exports = {
         // Safety banner
         'remetra-emergency':      '#2a1f1a',
         'remetra-emergency-label': '#3b2230',
+        // Symptom rows (Figma "Log entry row": food = peach, symptom = plum)
+        'remetra-plum-bg':        '#f4eaf1',
+        'remetra-plum':           '#7a3366',
       },
       fontSize: {
         // Brand wordmark used across onboarding screens

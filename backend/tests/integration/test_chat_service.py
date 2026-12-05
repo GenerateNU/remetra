@@ -114,6 +114,77 @@ class TestAnswers:
         assert result.answer == "Gluten is one of your reported triggers."
 
 
+REVEALED_DAIRY = [
+    {
+        "id": "dairy",
+        "label": "Dairy (lactose or milk protein)",
+        "is_group": True,
+        "members": [
+            {"name": "Milk sugar (lactose)", "category": "fodmap", "definition": None},
+            {"name": "Milk protein", "category": "protein_allergen", "definition": None},
+        ],
+    }
+]
+
+
+class TestRevealedTriggers:
+    """_get_reported_triggers reads the revealed insights; these don't stub it out."""
+
+    @pytest.fixture
+    def revealed(self, monkeypatch):
+        def use(insights):
+            monkeypatch.setattr(
+                "chatbot.context_builder.ContextBuilder.get_revealed_insights", lambda self, db, now=None: insights
+            )
+
+        return use
+
+    def test_reported_triggers_are_labels_then_member_names(self, db_session, authenticated_user, fake, revealed):
+        revealed(REVEALED_DAIRY)
+
+        ChatService().ask(db_session, "Any patterns?")
+
+        assert (
+            '"reported_triggers": ["Dairy (lactose or milk protein)", "Milk sugar (lactose)", "Milk protein"]'
+            in fake.last_contents
+        )
+
+    @pytest.mark.parametrize("named", ["Dairy (lactose or milk protein)", "milk protein"])
+    def test_a_revealed_trigger_can_be_named(self, db_session, authenticated_user, fake, revealed, named):
+        revealed(REVEALED_DAIRY)
+        fake.reply = {"answer": f"{named} is one of your likely triggers.", "triggers_mentioned": [named]}
+
+        result = ChatService().ask(db_session, "What are my triggers?")
+
+        assert result.kind == "answer"
+
+    def test_an_unrevealed_trigger_is_still_refused(self, db_session, authenticated_user, fake, revealed):
+        revealed(REVEALED_DAIRY)
+        fake.reply = {"answer": "Gluten is one of your triggers.", "triggers_mentioned": ["gluten"]}
+
+        result = ChatService().ask(db_session, "What are my triggers?")
+
+        assert result.kind == "refused"
+
+    def test_nothing_revealed_means_every_trigger_claim_is_refused(self, db_session, authenticated_user, fake):
+        """No stubs: a new user has no weekly results, so nothing is revealed."""
+        fake.reply = {"answer": "Dairy is one of your triggers.", "triggers_mentioned": ["Dairy"]}
+
+        result = ChatService().ask(db_session, "What are my triggers?")
+
+        assert '"reported_triggers": []' in fake.last_contents
+        assert result.kind == "refused"
+
+    def test_duplicate_names_are_listed_once(self, db_session, authenticated_user, fake, revealed):
+        onion = {"id": "fructans_allium", "label": "Onion & garlic family", "is_group": False,
+                 "members": [{"name": "Onion & garlic family", "category": "fodmap", "definition": None}]}  # fmt: skip
+        revealed([onion])
+
+        ChatService().ask(db_session, "Any patterns?")
+
+        assert '"reported_triggers": ["Onion & garlic family"]' in fake.last_contents
+
+
 class TestEmergency:
     @pytest.mark.parametrize("question", ["I can't breathe after eating shrimp", "my throat is closing up"])
     def test_emergency_question_never_reaches_the_model(self, db_session, authenticated_user, fake, question):

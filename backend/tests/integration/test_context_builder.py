@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 
+from analysis.weekly_labels import Label
 from auth_context import current_username
 from chatbot.context_builder import FOOD_LOG_FIELDS, SYMPTOM_LOG_FIELDS, ContextBuilder
 from repositories.symptom_repository import SymptomRepository
@@ -15,8 +16,10 @@ from repositories.user_repository import UserRepository
 from schemas.food_log import FoodLogCreate
 from schemas.symptom import SymptomCreate
 from schemas.symptom_log import SymptomLogCreate
+from schemas.weekly_results import LabelMember, WeeklyLabelItem, WeeklyResultsResponse
 from services.food_log_service import FoodLogService
 from services.symptom_log_service import SymptomLogService
+from tests.integration import test_weekly_results as weekly_data
 
 FROZEN_NOW = datetime(2026, 6, 15, 12, 0, 0, tzinfo=timezone.utc)
 ONE_MICROSECOND = timedelta(microseconds=1)
@@ -527,6 +530,126 @@ class TestGetTrends:
 
 
 # --------------------------------------------------------------------------- #
+# get_revealed_insights
+# --------------------------------------------------------------------------- #
+
+
+def _member(slug, name, category="fodmap", definition=None):
+    return LabelMember(slug=slug, display_name=name, category=category, definition=definition)
+
+
+def _item(item_id, name, label, members):
+    return WeeklyLabelItem(
+        id=item_id,
+        display_name=name,
+        is_group=len(members) > 1,
+        member_slugs=[m.slug for m in members],
+        members=members,
+        label=label,
+    )
+
+
+DAIRY = _item(
+    "dairy",
+    "Dairy (lactose or milk protein)",
+    Label.LIKELY_TRIGGER,
+    [
+        _member("lactose", "Milk sugar (lactose)", definition="The milk sugar lactose."),
+        _member("milk_protein", "Milk protein", category="protein_allergen"),
+    ],
+)
+
+
+def _weekly(first_meal_days_ago, likely=(), learning=(), fine=()):
+    first_meal = None if first_meal_days_ago is None else FROZEN_NOW - timedelta(days=first_meal_days_ago)
+    return WeeklyResultsResponse(
+        likely_trigger=list(likely), still_learning=list(learning), looks_fine=list(fine), first_meal_at=first_meal
+    )
+
+
+@pytest.fixture
+def weekly(monkeypatch, builder):
+    """Stub the weekly results (tested on their own) and record how they were asked for."""
+    calls = []
+
+    def use(response):
+        def fake(db, username, now=None):
+            calls.append((username, now))
+            return response
+
+        monkeypatch.setattr(builder.weekly_results_service, "get_weekly_results", fake)
+        return calls
+
+    return use
+
+
+def test_revealed_insights_are_the_likely_triggers_with_members(db_session, authenticated_user, builder, weekly):
+    calls = weekly(_weekly(10, likely=[DAIRY]))
+
+    insights = builder.get_revealed_insights(db_session)
+
+    assert insights == [
+        {
+            "id": "dairy",
+            "label": "Dairy (lactose or milk protein)",
+            "is_group": True,
+            "members": [
+                {"name": "Milk sugar (lactose)", "category": "fodmap", "definition": "The milk sugar lactose."},
+                {"name": "Milk protein", "category": "protein_allergen", "definition": None},
+            ],
+        }
+    ]
+    assert calls == [(authenticated_user["username"], FROZEN_NOW)]
+
+
+def test_still_learning_and_looks_fine_are_never_revealed(db_session, authenticated_user, builder, weekly):
+    egg = _item("egg", "Egg", Label.LOOKS_FINE, [_member("egg", "Egg")])
+    chili = _item("chili", "Chili peppers", Label.STILL_LEARNING, [_member("capsaicin", "Chili heat")])
+    weekly(_weekly(10, learning=[chili], fine=[egg]))
+
+    assert builder.get_revealed_insights(db_session) == []
+
+
+@pytest.mark.parametrize("first_meal_days_ago", [None, 0, 6], ids=["no meals", "day 0", "day 6"])
+def test_nothing_is_revealed_before_day_7(db_session, authenticated_user, builder, weekly, first_meal_days_ago):
+    weekly(_weekly(first_meal_days_ago, likely=[DAIRY]))
+
+    assert builder.get_revealed_insights(db_session) == []
+
+
+def test_revealed_from_day_7(db_session, authenticated_user, builder, weekly):
+    weekly(_weekly(7, likely=[DAIRY]))
+
+    assert [i["label"] for i in builder.get_revealed_insights(db_session)] == ["Dairy (lactose or milk protein)"]
+
+
+# The weekly results tests' small taxonomy (onion, egg, wheat and dairy groups), reused for a real-data check
+weekly_taxonomy = weekly_data.taxonomy
+
+
+def test_revealed_insights_from_real_weekly_results(db_session, authenticated_user, builder, weekly_taxonomy):
+    """No stubs: confidence rows and meals in the database, read through the real weekly results."""
+    username = authenticated_user["username"]
+    weekly_data._set_confidence(db_session, username, weekly_taxonomy, "fructans_allium", 0.95)
+    weekly_data._set_confidence(db_session, username, weekly_taxonomy, "egg_protein", 0.01)
+    for days_ago in (12, 11, 10):
+        weekly_data._log_meal(db_session, username, ["onion", "eggs"], FROZEN_NOW - timedelta(days=days_ago))
+    db_session.flush()
+
+    insights = builder.get_revealed_insights(db_session)
+
+    assert [(i["id"], i["label"]) for i in insights] == [("fructans_allium", "Onion & garlic")]
+    assert insights[0]["members"] == [{"name": "Onion & garlic", "category": "test", "definition": None}]
+
+
+def test_revealed_insights_need_a_signed_in_user(db_session, builder, weekly):
+    weekly(_weekly(10, likely=[DAIRY]))
+
+    with pytest.raises(ValueError):
+        builder.get_revealed_insights(db_session)
+
+
+# --------------------------------------------------------------------------- #
 # Not yet implemented
 # --------------------------------------------------------------------------- #
 
@@ -534,7 +657,6 @@ class TestGetTrends:
 @pytest.mark.parametrize(
     "call",
     [
-        pytest.param(lambda b, db: b.get_revealed_insights(db, uuid4()), id="get_revealed_insights"),
         pytest.param(lambda b, db: b.get_meal_ideas(db, uuid4(), FROZEN_NOW.date()), id="get_meal_ideas"),
         pytest.param(lambda b, db: b.adapt_recipe(db, uuid4(), {}, "make it dairy free"), id="adapt_recipe"),
         pytest.param(lambda b, db: b.get_profile_constraints(db, uuid4()), id="get_profile_constraints"),

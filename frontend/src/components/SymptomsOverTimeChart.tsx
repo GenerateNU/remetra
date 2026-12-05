@@ -11,7 +11,16 @@ interface SymptomLog {
 interface Props {
   logs: SymptomLog[];
   symptomNames: Record<string, string>;
+  /**
+   * "insights": no card or title of its own (the screen frames it), warm Insights palette and Figtree labels.
+   * Used by the Symptoms over time screen; the Analysis tab keeps the default.
+   */
+  variant?: 'default' | 'insights';
 }
+
+// Insights palette: amber, primary, peach, plum, green, then muted tones (tailwind remetra-* tokens)
+const INSIGHTS_COLORS = ['#f59e0b', '#b5582f', '#f2875a', '#7a3366', '#247f48', '#ffe09e', '#7a7068'];
+const INSIGHTS_TICK = '#7a7068'; // remetra-text-tertiary
 
 function getWeekStart(date: Date): string {
   const d = new Date(date);
@@ -39,9 +48,19 @@ function formatName(name: string): string {
     .join(' ');
 }
 
-export function SymptomsOverTimeChart({ logs, symptomNames }: Props) {
+/** Weeks (Monday start) that have at least one symptom log. The chart needs two to draw. */
+export function symptomWeekCount(logs: SymptomLog[]): number {
+  return new Set(logs.map((log) => getWeekStart(new Date(log.timestamp)))).size;
+}
+
+export function SymptomsOverTimeChart({ logs, symptomNames, variant = 'default' }: Props) {
+  const insights = variant === 'insights';
+  const colors = insights ? INSIGHTS_COLORS : SYMPTOM_COLORS;
+  const tickFill = insights ? INSIGHTS_TICK : '#666';
+  const tickFont = insights ? 'Figtree_400Regular' : undefined;
   const { width } = useWindowDimensions();
-  const chartWidth = width - 32;
+  // The insights card adds 16px padding on each side inside the screen's 16px gutter
+  const chartWidth = insights ? width - 64 : width - 32;
 
   if (logs.length === 0) return null;
 
@@ -91,17 +110,21 @@ export function SymptomsOverTimeChart({ logs, symptomNames }: Props) {
 
   const legendData = symptomIds.map((sid, i) => ({
     name: formatName(symptomNames[sid] ?? sid),
-    fill: SYMPTOM_COLORS[i % SYMPTOM_COLORS.length],
+    fill: colors[i % colors.length],
   }));
 
   const chartHeight = 260;
 
   return (
-    <View className="bg-white rounded-2xl p-4 my-4">
-      <Text className="text-center text-lg font-semibold mb-1">Symptoms Over Time</Text>
-      <Text className="text-center text-xs text-gray-500 mb-2">
-        Weekly breakdown by symptom
-      </Text>
+    <View className={insights ? '' : 'bg-white rounded-2xl p-4 my-4'}>
+      {!insights && (
+        <>
+          <Text className="text-center text-lg font-semibold mb-1">Symptoms Over Time</Text>
+          <Text className="text-center text-xs text-gray-500 mb-2">
+            Weekly breakdown by symptom
+          </Text>
+        </>
+      )}
       <VictoryChart
         theme={VictoryTheme.material}
         width={chartWidth}
@@ -116,7 +139,8 @@ export function SymptomsOverTimeChart({ logs, symptomNames }: Props) {
               fontSize: tickFontSize,
               angle: tickAngle,
               textAnchor: tickAngle !== 0 ? 'end' : 'middle',
-              fill: '#666',
+              fill: tickFill,
+              fontFamily: tickFont,
             },
             axis: { stroke: '#ddd' },
             grid: { stroke: 'transparent' },
@@ -126,7 +150,7 @@ export function SymptomsOverTimeChart({ logs, symptomNames }: Props) {
           dependentAxis
           tickFormat={(t: number) => (Number.isInteger(t) ? String(t) : '')}
           style={{
-            tickLabels: { fontSize: 9, fill: '#666' },
+            tickLabels: { fontSize: 9, fill: tickFill, fontFamily: tickFont },
             axis: { stroke: '#ddd' },
             grid: { stroke: '#f0f0f0' },
           }}
@@ -136,7 +160,7 @@ export function SymptomsOverTimeChart({ logs, symptomNames }: Props) {
             <VictoryBar
               key={symptomIds[i]}
               data={data}
-              style={{ data: { fill: SYMPTOM_COLORS[i % SYMPTOM_COLORS.length] } }}
+              style={{ data: { fill: colors[i % colors.length] } }}
               cornerRadius={{ topLeft: i === seriesData.length - 1 ? 2 : 0, topRight: i === seriesData.length - 1 ? 2 : 0 }}
             />
           ))}
@@ -147,7 +171,7 @@ export function SymptomsOverTimeChart({ logs, symptomNames }: Props) {
         {legendData.map(item => (
           <View key={item.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: item.fill }} />
-            <Text style={{ fontSize: 11, color: '#666' }}>{item.name}</Text>
+            <Text style={{ fontSize: insights ? 12 : 11, color: tickFill, fontFamily: tickFont }}>{item.name}</Text>
           </View>
         ))}
       </View>

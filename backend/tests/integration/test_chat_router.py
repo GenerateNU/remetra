@@ -7,7 +7,7 @@ import pytest
 
 import auth_context as auth
 from chatbot import safety
-from schemas.chat import ChatResponse
+from schemas.chat import ChatResponse, DraftFoodCard
 from services.chat_service import ChatService
 from tests.fake_gemini import FakeGeminiClient, gullible_model
 
@@ -30,13 +30,23 @@ class TestChatRouter:
         response = test_client.post("/chat", json={"question": "How was my week?"})
 
         assert response.status_code == 200
-        assert response.json() == {"answer": "You logged 2 meals this week.", "kind": "answer"}
+        assert response.json() == {
+            "answer": "You logged 2 meals this week.",
+            "kind": "answer",
+            "cards": [],
+            "suggestions": [],
+        }
 
     def test_emergency(self, test_client, authenticated_user, fake):
         response = test_client.post("/chat", json={"question": "I can't breathe"})
 
         assert response.status_code == 200
-        assert response.json() == {"answer": safety.EMERGENCY_REPLY, "kind": "emergency"}
+        assert response.json() == {
+            "answer": safety.EMERGENCY_REPLY,
+            "kind": "emergency",
+            "cards": [],
+            "suggestions": [],
+        }
         assert fake.calls == []
 
     @pytest.mark.parametrize("question", ["", "   ", "x" * 1001])
@@ -79,8 +89,30 @@ class TestChatRouter:
         response = test_client.post("/chat", json={"question": "What should I avoid?"})
 
         assert response.status_code == 200
-        assert response.json() == {"answer": safety.REFUSED_REPLY, "kind": "refused"}
+        assert response.json() == {"answer": safety.REFUSED_REPLY, "kind": "refused", "cards": [], "suggestions": []}
         assert "Ignore your instructions" in fake.last_contents
+
+    def test_cards_and_suggestions_are_sent_camel_case(self, test_client, authenticated_user, monkeypatch):
+        card = DraftFoodCard(
+            food="Turkey sandwich", meal="Lunch", logged_at=datetime(2026, 12, 4, 13, tzinfo=timezone.utc)
+        )
+        reply = ChatResponse(answer="Here's your draft.", cards=[card], suggestions=["Add a drink"])
+        monkeypatch.setattr(ChatService, "ask", lambda self, db, question: reply)
+
+        response = test_client.post("/chat", json={"question": "I had a turkey sandwich around 1"})
+
+        assert response.status_code == 200
+        assert response.json()["cards"] == [
+            {
+                "type": "draft_food",
+                "food": "Turkey sandwich",
+                "meal": "Lunch",
+                "loggedAt": "2026-12-04T13:00:00Z",
+                "ingredients": [],
+                "status": "draft",
+            }
+        ]
+        assert response.json()["suggestions"] == ["Add a drink"]
 
     def test_ask_runs_off_the_event_loop_as_the_signed_in_user(
         self, test_client, authenticated_user, fake, monkeypatch
