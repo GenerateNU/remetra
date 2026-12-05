@@ -1,0 +1,263 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { TodayScreen } from '../TodayScreen';
+import { calendarService } from '../../../api/calendar_service';
+import { useBankStore } from '../../../store/bankStore';
+import { useCalendarStore } from '../../../store/calendarStore';
+import { useUIStore } from '../../../store/uiStore';
+import { useAuthStore } from '../../../store/useAuthStore';
+import { addDays, toDayKey } from '../../../utils/dayKey';
+import { monthRange } from '../../../utils/calendarGrid';
+import { mealOfDay } from '../../../utils/todayHub';
+import { foodLogService } from '../../../api/food_log_service';
+
+const mockNavigate = jest.fn();
+jest.mock('../../../navigation/hooks', () => ({
+  useAppNavigation: () => ({ navigate: mockNavigate }),
+  useTabBarClearance: () => 0,
+}));
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useIsFocused: () => true,
+}));
+jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
+jest.mock('../../../components/ask/useAskFonts', () => ({ useAskFonts: () => true }));
+jest.mock('../../../auth/clerkSession', () => ({ clerkSignIn: jest.fn(), clerkSignUp: jest.fn(), clerkSignOut: jest.fn() }));
+jest.mock('../../../api/calendar_service', () => ({
+  calendarService: { getMonth: jest.fn(), getDayLogs: jest.fn() },
+}));
+
+jest.mock('../../../api/food_log_service', () => ({ foodLogService: { deleteFoodLog: jest.fn() } }));
+
+const getMonth = calendarService.getMonth as jest.Mock;
+const deleteFoodLog = foodLogService.deleteFoodLog as jest.Mock;
+const getDayLogs = calendarService.getDayLogs as jest.Mock;
+const today = toDayKey(new Date());
+const now = new Date();
+const iso = now.toISOString();
+const meal = mealOfDay(now);
+
+const foodLog = { id: 'fl1', food_id: 'oats', quantity: '1 serving(s)', timestamp: iso, notes: null, username: 'u', created_at: iso };
+const symptomLog = { id: 'sl1', symptom_id: 'fatigue', intensity: 4, duration: null, timestamp: iso, notes: null };
+
+/** Months answer with `logged` days marked, and a streak only if anything was ever logged. */
+function serve({ loggedDays = [] as string[], todayFood = [] as object[], todaySymptoms = [] as object[] } = {}) {
+  getMonth.mockImplementation(async (month: string) => {
+    const { start, end } = monthRange(month);
+    const days = [];
+    for (let d = start; d <= end; d = addDays(d, 1)) {
+      days.push({ date: d, food_count: 0, symptom_count: 0, has_health_data: false, status: loggedDays.includes(d) ? 'food_only' : 'empty' });
+    }
+    const streak = loggedDays.length > 0 ? 1 : 0;
+    return { month, days, current_streak: streak, longest_streak: streak };
+  });
+  getDayLogs.mockImplementation(async (day: string) => ({
+    date: day,
+    food_logs: day === today ? todayFood : [],
+    symptom_logs: day === today ? todaySymptoms : [],
+  }));
+}
+
+function setBank(foods = [{ id: 'oats', name: 'Overnight oats', ingredients: ['oats', 'milk'] }]) {
+  useBankStore.setState({
+    foods,
+    symptoms: [{ id: 'fatigue', name: 'Fatigue', location: 'General', sensation: 'Tired' }],
+    fetchFoods: jest.fn(async () => {}),
+    fetchSymptoms: jest.fn(async () => {}),
+  });
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  useCalendarStore.getState().clearCalendar();
+  useUIStore.setState({ showLogModal: false, initialLogType: 'select_type', foodLogStart: null, logVersion: 0, lastLoggedEntry: null });
+  useAuthStore.setState({ user: { ...useAuthStore.getState().user, name: 'Nicole' } });
+  setBank();
+  serve();
+});
+
+test('greets the user by name', async () => {
+  render(<TodayScreen />);
+  expect(await screen.findByText('Hi, Nicole')).toBeTruthy();
+});
+
+describe('day one', () => {
+  test('shows the first-day empty states', async () => {
+    setBank([]);
+    render(<TodayScreen />);
+
+    expect(await screen.findByText('Your first day. Log anything to start, even a calm day counts.')).toBeTruthy();
+    expect(screen.getByText('Your first day')).toBeTruthy();
+    expect(screen.getByText('Save meals you eat often, then log them again in one tap.')).toBeTruthy();
+  });
+
+  test('drops the chips the hub does not support', async () => {
+    render(<TodayScreen />);
+    await screen.findByText(/Your first day\. Log anything/);
+
+    expect(screen.getByText('Add symptom')).toBeTruthy();
+    expect(screen.queryByText('Medication or other')).toBeNull();
+    expect(screen.queryByText('No symptoms today')).toBeNull();
+  });
+});
+
+test('a returning user with nothing today gets the plain empty note', async () => {
+  serve({ loggedDays: [addDays(today, -1)] });
+  render(<TodayScreen />);
+
+  expect(await screen.findByText('Nothing logged yet today. A meal, a symptom or a calm day all count.')).toBeTruthy();
+  expect(screen.queryByText('Your first day')).toBeNull();
+});
+
+test('a calm day lists today’s meals, with no symptoms', async () => {
+  serve({ loggedDays: [today], todayFood: [foodLog] });
+  render(<TodayScreen />);
+
+  expect(await screen.findByText('Overnight oats')).toBeTruthy();
+  expect(screen.getByText(meal)).toBeTruthy();
+  expect(screen.queryByText(/^Intensity/)).toBeNull();
+  expect(screen.queryByText(/Nothing logged yet today/)).toBeNull();
+});
+
+test('a day in progress lists symptoms with their intensity, and marks today logged', async () => {
+  serve({ loggedDays: [today], todayFood: [foodLog], todaySymptoms: [symptomLog] });
+  render(<TodayScreen />);
+
+  expect(await screen.findByText('Fatigue')).toBeTruthy();
+  expect(screen.getByText('Intensity 4')).toBeTruthy();
+  expect(screen.getByTestId(`logged-${today}`)).toBeTruthy();
+  expect(screen.getByText('1 of 7 days logged')).toBeTruthy();
+});
+
+test('tapping a saved meal starts the food log with it selected', async () => {
+  render(<TodayScreen />);
+  fireEvent.press(await screen.findByLabelText('Log Overnight oats again'));
+
+  const ui = useUIStore.getState();
+  expect(ui.showLogModal).toBe(true);
+  expect(ui.initialLogType).toBe('food');
+  expect(ui.foodLogStart).toEqual({ food: { id: 'oats', name: 'Overnight oats', ingredients: ['oats', 'milk'] } });
+});
+
+test('searching finds saved foods, and an unknown name starts a new meal', async () => {
+  render(<TodayScreen />);
+  const search = await screen.findByLabelText('Search foods or dishes');
+
+  fireEvent.changeText(search, 'oat');
+  fireEvent.press(screen.getByLabelText('Log Overnight oats'));
+  expect(useUIStore.getState().foodLogStart).toEqual({ food: expect.objectContaining({ id: 'oats' }) });
+
+  fireEvent.changeText(search, 'Pho');
+  fireEvent.press(screen.getByText(/Save “Pho” as a new meal/));
+  expect(useUIStore.getState().foodLogStart).toEqual({ prefill: { name: 'Pho', ingredients: [] } });
+});
+
+test('Scan opens the barcode scanner, and Say it is disabled', async () => {
+  render(<TodayScreen />);
+
+  fireEvent.press(await screen.findByLabelText('Scan'));
+  expect(mockNavigate).toHaveBeenCalledWith('BarcodeScanner', {});
+  expect(screen.getByLabelText('Say it, coming soon').props.accessibilityState).toEqual({ disabled: true });
+});
+
+test('Not great and Add symptom open the symptom log', async () => {
+  render(<TodayScreen />);
+
+  fireEvent.press(await screen.findByLabelText('Not great'));
+  expect(useUIStore.getState().initialLogType).toBe('symptom');
+
+  useUIStore.setState({ showLogModal: false, initialLogType: 'select_type' });
+  fireEvent.press(screen.getByText('Add symptom'));
+  expect(useUIStore.getState().showLogModal).toBe(true);
+  expect(useUIStore.getState().initialLogType).toBe('symptom');
+});
+
+const loggedOats = { type: 'food' as const, foodId: 'oats', name: 'Overnight oats', ingredients: [], servings: 1, timestamp: now, logId: 'fl1' };
+
+test('logging a meal shows a toast named for the meal, and refreshes today', async () => {
+  render(<TodayScreen />);
+  await screen.findByText(/Your first day\. Log anything/);
+  serve({ loggedDays: [today], todayFood: [foodLog] });
+
+  act(() => {
+    useUIStore.getState().notifyLogCreated();
+    useUIStore.getState().setLastLoggedEntry(loggedOats);
+  });
+
+  expect(await screen.findByText(`${meal} logged`)).toBeTruthy();
+  expect(screen.getByLabelText('Undo')).toBeTruthy();
+  expect(await screen.findByText(meal)).toBeTruthy();
+});
+
+test('Undo deletes the log just made and refreshes', async () => {
+  deleteFoodLog.mockResolvedValueOnce({});
+  render(<TodayScreen />);
+  await screen.findByText(/Your first day\. Log anything/);
+  act(() => useUIStore.getState().setLastLoggedEntry(loggedOats));
+
+  const versionBefore = useUIStore.getState().logVersion;
+  fireEvent.press(await screen.findByLabelText('Undo'));
+
+  expect(deleteFoodLog).toHaveBeenCalledWith('fl1');
+  expect(screen.queryByText(`${meal} logged`)).toBeNull();
+  await waitFor(() => expect(useUIStore.getState().logVersion).toBe(versionBefore + 1));
+});
+
+test('a failed Undo says so', async () => {
+  deleteFoodLog.mockRejectedValueOnce(new Error('network down'));
+  render(<TodayScreen />);
+  await screen.findByText(/Your first day\. Log anything/);
+  act(() => useUIStore.getState().setLastLoggedEntry(loggedOats));
+
+  fireEvent.press(await screen.findByLabelText('Undo'));
+
+  expect(await screen.findByText("Couldn't undo. Delete it from Log.")).toBeTruthy();
+  expect(screen.queryByLabelText('Undo')).toBeNull();
+});
+
+test('Add extras starts the food log with the meal selected, ready for a note', async () => {
+  render(<TodayScreen />);
+  fireEvent.press(await screen.findByLabelText('Log Overnight oats with extras'));
+
+  const ui = useUIStore.getState();
+  expect(ui.initialLogType).toBe('food');
+  expect(ui.foodLogStart).toEqual({ food: expect.objectContaining({ id: 'oats' }), addExtras: true });
+});
+
+test('See all opens the food log on its list of saved meals, and hides on day one', async () => {
+  render(<TodayScreen />);
+  fireEvent.press(await screen.findByLabelText('See all meals'));
+
+  const ui = useUIStore.getState();
+  expect(ui.showLogModal).toBe(true);
+  expect(ui.initialLogType).toBe('food');
+  expect(ui.foodLogStart).toBeNull();
+
+  act(() => setBank([]));
+  expect(screen.queryByLabelText('See all meals')).toBeNull();
+});
+
+test('Ask Remetra opens the chat', async () => {
+  render(<TodayScreen />);
+  fireEvent.press(await screen.findByLabelText('Ask Remetra'));
+  expect(mockNavigate).toHaveBeenCalledWith('AskRemetra', { entry: 'log' });
+});
+
+test('a check-in from yesterday clears at midnight, so the card asks again', async () => {
+  const lateTonight = new Date();
+  lateTonight.setHours(23, 59, 0, 0);
+  jest.useFakeTimers({ now: lateTonight });
+  try {
+    render(<TodayScreen />);
+    fireEvent.press(await screen.findByLabelText('Okay'));
+    expect(screen.getByText("You're feeling okay")).toBeTruthy();
+
+    await act(async () => {
+      jest.advanceTimersByTime(2 * 60 * 1000);
+    });
+
+    expect(screen.queryByText("You're feeling okay")).toBeNull();
+    expect(screen.getByLabelText('Okay')).toBeTruthy();
+  } finally {
+    jest.useRealTimers();
+  }
+});
