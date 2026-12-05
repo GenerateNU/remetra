@@ -24,6 +24,16 @@ export interface FoodLogResponse {
   created_at: string;
 }
 
+// Lets other parts of the app react to a new meal (e.g. schedule the lock-screen check-in)
+// without the logging screens knowing about them.
+type FoodLoggedListener = (log: FoodLogResponse) => void;
+const foodLoggedListeners = new Set<FoodLoggedListener>();
+
+export function onFoodLogged(listener: FoodLoggedListener): () => void {
+  foodLoggedListeners.add(listener);
+  return () => foodLoggedListeners.delete(listener);
+}
+
 // service functions
 
 export const foodLogService = {
@@ -32,6 +42,7 @@ export const foodLogService = {
   async createFoodLog(payload: CreateFoodLogPayload): Promise<FoodLogResponse> {
     try {
       const { data } = await apiClient.post<FoodLogResponse>('/food-log/', payload);
+      foodLoggedListeners.forEach((listener) => listener(data));
       return data;
     } catch (err: any) {
       throw new ApiError(err.response?.data?.detail ?? 'Failed to create food log');
