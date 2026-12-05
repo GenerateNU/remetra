@@ -3,6 +3,10 @@ import { DayMeals, WeekPlan, mealPlanService } from '../../../api/meal_plan_serv
 import type { RecipeSummary } from '../../../api/recipe_service';
 import { AddToWeekSection, suggestedMeal } from '../AddToWeekSection';
 
+// The first render loads and transforms the icon and SVG libraries. On CI there's no transform cache
+// and the runner is slower, so that first test can pass Jest's default 5s; give it room.
+jest.setTimeout(20000);
+
 jest.mock('@react-navigation/native', () => {
   /* eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories can't use imports */
   const { useEffect } = require('react');
