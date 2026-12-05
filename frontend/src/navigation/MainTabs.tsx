@@ -1,31 +1,25 @@
 import React from 'react';
-import { View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { HistoryScreen } from '../screens/main/HistoryScreen';
+import { CookbookScreen } from '../screens/main/CookbookScreen';
 import { AnalysisScreen } from '../screens/main/AnalysisScreen';
 import { ProfileScreen } from '../screens/main/ProfileScreen';
 import LogEntryModal from '../components/LogEntryModal';
 import { useUIStore } from '../store/uiStore';
-import { ClipboardList, ChartColumn, User, type LucideIcon } from 'lucide-react-native';
+import { FloatingTabBar } from './FloatingTabBar';
 
+// Route names stay History and Analysis so existing navigate() calls keep working;
+// the tab bar shows them as Today and Insights.
 export type MainTabParamList = {
   History: undefined;
+  Cookbook: undefined;
   Analysis: undefined;
   Profile: undefined;
 };
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
-const TAB_ACTIVE_COLOR = '#B8624F';
-const TAB_INACTIVE_COLOR = '#b2939b';
-
-function TabIcon({ Icon, focused }: { Icon: LucideIcon; focused: boolean }) {
-  return (
-    <View style={{ alignItems: 'center', gap: 2 }}>
-      <Icon size={24} color={focused ? TAB_ACTIVE_COLOR : TAB_INACTIVE_COLOR} strokeWidth={focused ? 2.25 : 2} />
-    </View>
-  );
-}
+const renderTabBar = (props: React.ComponentProps<typeof FloatingTabBar>) => <FloatingTabBar {...props} />;
 
 export function MainTabs() {
   const { showLogModal, closeLogModal, initialLogType, initialLogTimestamp } = useUIStore();
@@ -40,47 +34,11 @@ export function MainTabs() {
         initialTimestamp={initialLogTimestamp}
       />
 
-      <Tab.Navigator
-        screenOptions={{
-          headerShown: false,
-          tabBarShowLabel: false,
-          tabBarStyle: {
-            backgroundColor: 'white',
-            borderTopWidth: 1,
-            borderTopColor: '#F0E8E8',
-            height: 70,
-            paddingBottom: 8,
-            paddingTop: 8,
-          },
-        }}
-      >
-        <Tab.Screen
-          name="History"
-          component={HistoryScreen}
-          options={{
-            tabBarIcon: ({ focused }) => (
-              <TabIcon Icon={ClipboardList} focused={focused} />
-            ),
-          }}
-        />
-        <Tab.Screen
-          name="Analysis"
-          component={AnalysisScreen}
-          options={{
-            tabBarIcon: ({ focused }) => (
-              <TabIcon Icon={ChartColumn} focused={focused} />
-            ),
-          }}
-        />
-        <Tab.Screen
-          name="Profile"
-          component={ProfileScreen}
-          options={{
-            tabBarIcon: ({ focused }) => (
-              <TabIcon Icon={User} focused={focused} />
-            ),
-          }}
-        />
+      <Tab.Navigator tabBar={renderTabBar} screenOptions={{ headerShown: false }}>
+        <Tab.Screen name="History" component={HistoryScreen} />
+        <Tab.Screen name="Cookbook" component={CookbookScreen} />
+        <Tab.Screen name="Analysis" component={AnalysisScreen} />
+        <Tab.Screen name="Profile" component={ProfileScreen} />
       </Tab.Navigator>
     </>
   );

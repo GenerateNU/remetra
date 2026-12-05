@@ -21,6 +21,7 @@ import { TimelineEntry } from '../../types/timeline';
 import { monthOf } from '../../utils/calendarGrid';
 import { addDays, parseDayKey, toDayKey } from '../../utils/dayKey';
 import { toTimelineEntries } from '../../utils/timelineEntries';
+import { useTabBarInset } from '../../navigation/FloatingTabBar';
 
 // ─── screen-local helpers ─────────────────────────────────────────────────────
 
@@ -41,6 +42,7 @@ function timestampForDay(day: string): Date {
 // ─── screen ───────────────────────────────────────────────────────────────────
 
 export function HistoryScreen() {
+  const tabBarInset = useTabBarInset();
   const navigation = useAppNavigation();
   const { foods, symptoms, fetchFoods, fetchSymptoms, scannedFood } = useBankStore();
   const openLogModal = useUIStore((s) => s.openLogModal);
@@ -198,7 +200,7 @@ export function HistoryScreen() {
           </View>
         ) : (
           <ScrollView
-            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: tabBarInset }}
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#b2939b" />
             }
