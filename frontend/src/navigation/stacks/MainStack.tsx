@@ -17,6 +17,9 @@ import type { AskEntry } from '../../types/chat';
 import { EditTimezoneScreen } from '../../screens/main/EditTimezoneScreen';
 import { EditDobScreen } from '../../screens/main/EditDobScreen';
 import { EditGenderScreen } from '../../screens/main/EditGenderScreen';
+import { AddFoodScreen } from '../../screens/main/AddFoodScreen';
+import { FoodDetailsScreen } from '../../screens/main/FoodDetailsScreen';
+import type { MealSlot } from '../../components/MealSlotPicker';
 
 export type MainStackParamList = {
   Tabs: undefined;
@@ -35,6 +38,16 @@ export type MainStackParamList = {
   Cookbook: undefined;
   RecipeDetail: { recipeId: string };
   Cook: { recipeId?: string } | undefined;
+  AddFood: { initialTimestamp?: string } | undefined;
+  FoodDetails: {
+    name: string;
+    ingredients: string[];
+    foodId?: string;
+    initialTimestamp?: string;
+    slot?: MealSlot;
+    editLogId?: string;
+    quantity?: string | null;
+  };
 };
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
@@ -43,6 +56,8 @@ export const MainStack = () => (
   <Stack.Navigator screenOptions={{ headerShown: false, gestureEnabled: false }}>
     <Stack.Screen name="Tabs" component={MainTabs} />
     <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />
+    <Stack.Screen name="AddFood" component={AddFoodScreen} options={{ gestureEnabled: true }} />
+    <Stack.Screen name="FoodDetails" component={FoodDetailsScreen} options={{ gestureEnabled: true }} />
     <Stack.Screen name="Correlations" component={CorrelationsScreen} />
     <Stack.Screen name="AskRemetra" component={AskRemetraScreen} options={{ gestureEnabled: true }} />
     <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen} options={{ gestureEnabled: true }} />

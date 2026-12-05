@@ -65,6 +65,8 @@ const colors = {
   'remetra-emergency-label': '#3b2230',
   // Today hub (neutral primary), values from the Figma Theme collection
   'remetra-ink':            INK,  // fill/accent: primary buttons, centre +, Ask Remetra, active tab, logged days
+  // Log wash colors
+  'remetra-wash-lilac':     '#dcd9f2',
   // Logging sheets (Figma "Logging / …")
   'remetra-ink-soft':       'rgba(26,20,17,0.94)', // button/primary/background
   'remetra-mic':            '#1a1411',  // mic disc behind the listening icon
