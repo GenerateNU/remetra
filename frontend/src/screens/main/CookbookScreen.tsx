@@ -5,6 +5,7 @@ import { RecipeSummary, recipeService } from '../../api/recipe_service';
 import { useAskFonts } from '../../components/ask/useAskFonts';
 import { colors, shadow, type, ui } from '../../components/cookbookTheme';
 import { CookbookSky } from '../../components/MealArt';
+import { PlanDaySheet } from '../../components/cookbook/PlanDaySheet';
 import { WeekMealsCard } from '../../components/cookbook/WeekMealsCard';
 import { useWeekPlan } from '../../components/cookbook/useWeekPlan';
 import { RecipeCard } from '../../components/RecipeCard';
@@ -37,6 +38,7 @@ export function CookbookScreen() {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const weekPlan = useWeekPlan();
+  const [planningDate, setPlanningDate] = useState<string | null>(null);
 
   const query = search.trim();
   const searching = query.length > 0;
@@ -232,13 +234,28 @@ export function CookbookScreen() {
             onRetry={weekPlan.reload}
             onPressDay={(day) => {
               if (day.recipe) navigation.navigate('RecipeDetail', { recipeId: day.recipe.id });
-              // Open days get the Plan a day sheet (next step of #208)
+              else setPlanningDate(day.date);
             }}
           />
         ) : null}
 
         {renderBody()}
       </ScrollView>
+
+      {planningDate ? (
+        <PlanDaySheet
+          date={planningDate}
+          onClose={() => {
+            setPlanningDate(null);
+            setReloadKey((key) => key + 1); // favorites may have changed in the sheet
+          }}
+          onPlanned={() => {
+            setPlanningDate(null);
+            setReloadKey((key) => key + 1);
+            weekPlan.reload();
+          }}
+        />
+      ) : null}
     </View>
   );
 }
