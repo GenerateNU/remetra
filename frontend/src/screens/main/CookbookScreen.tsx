@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Check, ChevronLeft, Heart, Search, X } from 'lucide-react-native';
+import type { PlannedDay } from '../../api/meal_plan_service';
 import { RecipeSummary, recipeService } from '../../api/recipe_service';
 import { useAskFonts } from '../../components/ask/useAskFonts';
 import { colors, shadow, type, ui } from '../../components/cookbookTheme';
@@ -38,7 +39,7 @@ export function CookbookScreen() {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const weekPlan = useWeekPlan();
-  const [planningDate, setPlanningDate] = useState<string | null>(null);
+  const [planningDay, setPlanningDay] = useState<PlannedDay | null>(null);
 
   const query = search.trim();
   const searching = query.length > 0;
@@ -232,27 +233,25 @@ export function CookbookScreen() {
             week={weekPlan.week}
             error={weekPlan.error}
             onRetry={weekPlan.reload}
-            onPressDay={(day) => {
-              if (day.recipe) navigation.navigate('RecipeDetail', { recipeId: day.recipe.id });
-              else setPlanningDate(day.date);
-            }}
+            onPressDay={setPlanningDay}
           />
         ) : null}
 
         {renderBody()}
       </ScrollView>
 
-      {planningDate ? (
+      {planningDay && weekPlan.week ? (
         <PlanDaySheet
-          date={planningDate}
+          day={planningDay}
+          today={weekPlan.week.today}
           onClose={() => {
-            setPlanningDate(null);
+            setPlanningDay(null);
             setReloadKey((key) => key + 1); // favorites may have changed in the sheet
           }}
-          onPlanned={() => {
-            setPlanningDate(null);
-            setReloadKey((key) => key + 1);
-            weekPlan.reload();
+          onChanged={weekPlan.reload}
+          onOpenRecipe={(recipeId) => {
+            setPlanningDay(null);
+            navigation.navigate('RecipeDetail', { recipeId });
           }}
         />
       ) : null}

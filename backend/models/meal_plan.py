@@ -1,4 +1,4 @@
-"""A recipe a user has planned for a day ("This week's meals")."""
+"""A recipe a user has planned for a meal on a day ("This week's meals")."""
 
 import uuid
 
@@ -8,11 +8,14 @@ from sqlalchemy.sql import func
 
 from database import Base
 
+BREAKFAST = "breakfast"
+LUNCH = "lunch"
 DINNER = "dinner"
+MEAL_TYPES = (BREAKFAST, LUNCH, DINNER)
 
 
 class MealPlan(Base):
-    """One planned recipe per user, day, and meal. Only dinner is planned for now."""
+    """One planned recipe per user, day, and meal (breakfast, lunch, or dinner)."""
 
     __tablename__ = "meal_plans"
 
@@ -20,7 +23,7 @@ class MealPlan(Base):
     username = Column(String, ForeignKey("users.username", ondelete="CASCADE"), nullable=False, index=True)
     recipe_id = Column(UUID(as_uuid=True), ForeignKey("recipes.id", ondelete="CASCADE"), nullable=False)
     plan_date = Column(Date, nullable=False)
-    meal_type = Column(String, nullable=False, default=DINNER, server_default=DINNER)
+    meal_type = Column(String, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
