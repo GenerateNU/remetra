@@ -41,6 +41,14 @@ class UserRepository:
         """Retrieve a user by their Clerk user id."""
         return db.query(User).filter(User.clerk_user_id == clerk_user_id).first()
 
+    def get_nightly_users(self, db: Session) -> list[tuple[str, str | None, bool]]:
+        """Every user's (username, timezone, onboarded), ordered by username.
+
+        Onboarded means their conditions are saved: disease is not NULL (an empty list counts).
+        """
+        rows = db.query(User.username, User.timezone, User.disease.isnot(None)).order_by(User.username).all()
+        return [(username, tz, onboarded) for username, tz, onboarded in rows]
+
     def create(
         self,
         db: Session,

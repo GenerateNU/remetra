@@ -37,16 +37,17 @@ class OnboardingService:
 
     def initialize_user_state(self, db: Session, username: str) -> int:
         """Seed a new user's model state: a confidence row per component, with every family raised by their
-        onboarding conditions and n_c at 0; background totals; and the nightly run marker (last_update = now).
+        onboarding conditions and n_c at 0; background totals; and the nightly run marker (last_update = sign-up,
+        so their first night covers everything logged since then).
 
         Returns the number of family confidences created (components x families), 0 if the user already had them.
         Safe to call again: each piece is only created if it is missing.
         """
+        user = self.user_repo.get_by_username(db, username)
+        if user is None:
+            raise ValueError(f"User '{username}' not found")
         created = 0
         if not self.repo.has_confidences(db, username):
-            user = self.user_repo.get_by_username(db, username)
-            if user is None:
-                raise ValueError(f"User '{username}' not found")
             components = self.repo.get_all_components(db)
             if not components:
                 raise ValueError("No components in the database; run scripts/seed_taxonomy.py first")
@@ -60,5 +61,5 @@ class OnboardingService:
             created = len(components) * len(MODELED_FAMILIES)
 
         if self.run_repo.get(db, username) is None:
-            self.run_repo.create(db, username, datetime.now(timezone.utc))
+            self.run_repo.create(db, username, user.created_at or datetime.now(timezone.utc))
         return created

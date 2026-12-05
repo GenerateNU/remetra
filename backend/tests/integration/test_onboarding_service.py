@@ -157,17 +157,16 @@ class TestInitializeUserState:
         with pytest.raises(ValueError, match="not found"):
             OnboardingService().initialize_user_state(db_session, "no_such_user")
 
-    def test_new_run_has_utc_last_update(self, db_session, authenticated_user):
-        """A freshly seeded user's run marker is stamped with the current UTC time."""
+    def test_new_run_starts_at_sign_up(self, db_session, authenticated_user):
+        """A freshly seeded user's first night starts when they signed up, not when they were seeded."""
         username = authenticated_user["username"]
-        before = datetime.now(timezone.utc)
+        user = UserRepository().get_by_username(db_session, username)
+        user.created_at = T0
+        db_session.flush()
 
         OnboardingService().initialize_user_state(db_session, username)
 
-        after = datetime.now(timezone.utc)
-        stored = stored_last_update(db_session, username)
-        assert stored is not None
-        assert before - timedelta(seconds=1) <= stored <= after + timedelta(seconds=1)
+        assert stored_last_update(db_session, username) == user.created_at == T0
 
     def test_existing_confidences_still_get_a_run_marker(self, db_session, authenticated_user):
         """A user whose confidences were created elsewhere (FamilyConfidenceService) gets only the run marker."""
@@ -175,7 +174,8 @@ class TestInitializeUserState:
         FamilyConfidenceRepository().initialize_for_user(db_session, username)
 
         assert OnboardingService().initialize_user_state(db_session, username) == 0
-        assert stored_last_update(db_session, username) is not None
+        created_at = UserRepository().get_by_username(db_session, username).created_at
+        assert stored_last_update(db_session, username) == created_at
 
 
 class TestWithoutSignedInUser:

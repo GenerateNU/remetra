@@ -6,12 +6,8 @@ The model's numbers are checked in test_nightly_update_cases.py. These tests use
 from datetime import datetime, timedelta, timezone
 
 import pytest
-import yaml
 
 from auth_context import current_username, system_access
-from models.component import Component
-from models.ingredient import Ingredient
-from models.ingredient_component import IngredientComponent
 from models.symptom import Symptom
 from models.symptom_family import SymptomFamily
 from models.symptom_log import SymptomLog
@@ -20,10 +16,9 @@ from repositories.food_log_repository import FoodLogRepository
 from repositories.user_model_run_repository import UserModelRunRepository
 from schemas.food_log import FoodLogCreate
 from services.nightly_update_service import NightlyUpdateService
-from services.onboarding_service import CONDITION_FILE, OnboardingService
+from services.onboarding_service import OnboardingService
 from tests.model_state import assert_same_states, restore, snapshot, stored_last_update
-
-COMPONENTS_FILE = CONDITION_FILE.parent / "components.yaml"
+from tests.taxonomy import add_flour, load_components
 
 T0 = datetime(2025, 3, 1, 3, 0, tzinfo=timezone.utc)  # pinned "last update" after seeding
 NIGHT_1 = T0 + timedelta(days=1)
@@ -46,35 +41,13 @@ def _ids(logs):
 @pytest.fixture(autouse=True)
 def components(db_session):
     """Load the 40 taxonomy components; the test database starts with none."""
-    repo = FamilyConfidenceRepository()
-    existing = repo.get_all_components(db_session)
-    if existing:
-        return existing
-
-    columns = set(Component.__table__.columns.keys())
-    with open(COMPONENTS_FILE) as f:
-        entries = yaml.safe_load(f)["components"]
-    for entry in entries:
-        values = {k: v for k, v in entry.items() if k != "id" and k in columns}
-        db_session.add(Component(slug=entry["id"], **values))
-    db_session.flush()
-    return repo.get_all_components(db_session)
+    return load_components(db_session)
 
 
 @pytest.fixture
 def flour(db_session, components):
     """A taxonomy entry for created_food's "flour" (gluten, level 3), so its meals move confidences."""
-    gluten = next(c for c in components if c.slug == "gluten")
-    ingredient = Ingredient(slug="test_flour", canonical_name="flour")
-    db_session.add(ingredient)
-    db_session.flush()
-    db_session.add(
-        IngredientComponent(
-            ingredient_id=ingredient.id, component_id=gluten.id, concentration_level=3, confidence="high"
-        )
-    )
-    db_session.flush()
-    return ingredient
+    return add_flour(db_session, components)
 
 
 @pytest.fixture
