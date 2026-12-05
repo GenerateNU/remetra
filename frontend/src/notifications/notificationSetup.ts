@@ -1,6 +1,8 @@
 /** App-wide notification setup: how notifications show while the app is open, and permission. */
 import * as Notifications from 'expo-notifications';
+import { registerCheckInBackgroundTask } from './backgroundTask';
 import { registerCheckInCategory } from './checkInNotification';
+import { startMealFollowUps } from './mealFollowUp';
 
 let configured = false;
 
@@ -16,7 +18,9 @@ export async function configureNotifications(): Promise<void> {
       shouldSetBadge: false,
     }),
   });
+  startMealFollowUps();
   await registerCheckInCategory();
+  await registerCheckInBackgroundTask();
 }
 
 export type PermissionState = 'granted' | 'denied' | 'undetermined';
