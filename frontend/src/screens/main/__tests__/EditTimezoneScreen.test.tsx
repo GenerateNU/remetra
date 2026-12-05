@@ -34,58 +34,58 @@ describe('EditTimezoneScreen', () => {
     setSaved(null);
   });
 
-  it('lists the US zones and preselects the saved one', () => {
+  it('lists every offset and preselects the saved one', () => {
     setSaved('America/Chicago');
     render(<EditTimezoneScreen />);
 
     expect(screen.getAllByRole('radio')).toHaveLength(TIMEZONE_CHOICES.length);
     expect(screen.queryByText(/This device/)).toBeNull();
-    expect(screen.getByRole('radio', { name: /^Central/, selected: true })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /^Central \(Chicago\)/, selected: true })).toBeTruthy();
   });
 
   it("shows this device's zone when it is not in the list", () => {
-    (deviceTimeZone as jest.Mock).mockReturnValue('Europe/London');
+    (deviceTimeZone as jest.Mock).mockReturnValue('Europe/Berlin');
     render(<EditTimezoneScreen />);
 
     expect(
-      screen.getByRole('radio', { name: 'This device: Europe/London', selected: true })
+      screen.getByRole('radio', { name: 'This device: Europe/Berlin', selected: true })
     ).toBeTruthy();
   });
 
   it('shows a saved zone outside the list as its own selected row', () => {
-    setSaved('Europe/Paris');
+    setSaved('Europe/Madrid');
     render(<EditTimezoneScreen />);
 
-    expect(screen.getByRole('radio', { name: 'Europe/Paris', selected: true })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Europe/Madrid', selected: true })).toBeTruthy();
   });
 
   it('offers the device zone alongside a saved zone from the list', () => {
     setSaved('America/New_York');
-    (deviceTimeZone as jest.Mock).mockReturnValue('Europe/London');
+    (deviceTimeZone as jest.Mock).mockReturnValue('Europe/Berlin');
     render(<EditTimezoneScreen />);
 
     expect(
-      screen.getByRole('radio', { name: 'This device: Europe/London', selected: false })
+      screen.getByRole('radio', { name: 'This device: Europe/Berlin', selected: false })
     ).toBeTruthy();
-    expect(screen.getByRole('radio', { name: /^Eastern/, selected: true })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /^Eastern \(New York\)/, selected: true })).toBeTruthy();
   });
 
   it('shows a saved zone outside the list and the device zone together, saved first', () => {
-    setSaved('Europe/Paris');
-    (deviceTimeZone as jest.Mock).mockReturnValue('Europe/London');
+    setSaved('Europe/Madrid');
+    (deviceTimeZone as jest.Mock).mockReturnValue('Europe/Berlin');
     render(<EditTimezoneScreen />);
 
     const radios = screen.getAllByRole('radio');
     expect(radios).toHaveLength(TIMEZONE_CHOICES.length + 2);
-    expect(screen.getByRole('radio', { name: 'Europe/Paris', selected: true })).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'This device: Europe/London' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Europe/Madrid', selected: true })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'This device: Europe/Berlin' })).toBeTruthy();
   });
 
-  it('shows the IANA name next to each label', () => {
+  it('shows the UTC offset under each label', () => {
     render(<EditTimezoneScreen />);
 
-    expect(screen.getByText('America/Phoenix')).toBeTruthy();
-    expect(screen.getByText('Arizona')).toBeTruthy();
+    expect(screen.getByText('UTC-05:00')).toBeTruthy();
+    expect(screen.getByText('Eastern (New York)')).toBeTruthy();
   });
 
   it('saves the chosen zone and goes back', async () => {
@@ -95,7 +95,7 @@ describe('EditTimezoneScreen', () => {
     useAuthStore.setState({ setUserFromMe });
     render(<EditTimezoneScreen />);
 
-    fireEvent.press(screen.getByRole('radio', { name: /^Pacific\b(?!\/)/ }));
+    fireEvent.press(screen.getByRole('radio', { name: /^Pacific \(Los Angeles\)/ }));
     fireEvent.press(screen.getByText('Save'));
 
     await waitFor(() => expect(mockGoBack).toHaveBeenCalled());
@@ -107,7 +107,7 @@ describe('EditTimezoneScreen', () => {
     (authService.updateProfile as jest.Mock).mockRejectedValue(new Error('boom'));
     render(<EditTimezoneScreen />);
 
-    fireEvent.press(screen.getByRole('radio', { name: /^Pacific\b(?!\/)/ }));
+    fireEvent.press(screen.getByRole('radio', { name: /^Pacific \(Los Angeles\)/ }));
     fireEvent.press(screen.getByText('Save'));
 
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Error', expect.any(String)));
