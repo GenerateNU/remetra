@@ -64,7 +64,7 @@ class NightlyUpdateService:
     def run_user_night(self, db: Session, username: str, as_of: datetime) -> None:
         """Apply everything logged since the user's last nightly run, then move last_update to as_of.
 
-        A user with no state is seeded first, and their first night starts at seeding. The whole night (every
+        A user with no state is seeded first, and their first night starts at sign-up. The whole night (every
         decrease, every symptom's evidence, the exposure counts, the background totals and the new last_update) is
         one transaction: it is all stored, or none of it is. Runs outside a request, so callers must wrap it in
         auth_context.system_access().

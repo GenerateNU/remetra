@@ -8,6 +8,7 @@ export interface MeResponse {
   weight?: number | null;
   gender?: string | null;
   medication?: string[] | null;
+  timezone?: string | null;
   created_at: string;
   updated_at?: string | null;
 }
@@ -18,6 +19,7 @@ export interface UserUpdatePayload {
   weight?: number;
   disease?: string[];
   medication?: string[];
+  timezone?: string | null;
 }
 
 export const authService = {

@@ -11,6 +11,7 @@ import { EditConditionsScreen } from '../../screens/main/EditConditionsScreen';
 import { EditMedicationsScreen } from '../../screens/main/EditMedicationsScreen';
 import { AskRemetraScreen } from '../../screens/main/AskRemetraScreen';
 import type { AskEntry } from '../../types/chat';
+import { EditTimezoneScreen } from '../../screens/main/EditTimezoneScreen';
 
 export type MainStackParamList = {
   Tabs: undefined;
@@ -23,6 +24,7 @@ export type MainStackParamList = {
   EditWeight: undefined;
   EditConditions: undefined;
   EditMedications: undefined;
+  EditTimezone: undefined;
 };
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
@@ -54,6 +56,11 @@ export const MainStack = () => (
       name="EditMedications"
       component={EditMedicationsScreen}
       options={{ headerShown: true, headerBackTitle: 'Back', title: 'Edit Medications', gestureEnabled: true }}
+    />
+    <Stack.Screen
+      name="EditTimezone"
+      component={EditTimezoneScreen}
+      options={{ headerShown: true, headerBackTitle: 'Back', title: 'Edit Timezone', gestureEnabled: true }}
     />
   </Stack.Navigator>
 );
