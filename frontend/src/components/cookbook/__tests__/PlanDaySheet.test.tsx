@@ -3,6 +3,10 @@ import { DayMeals, mealPlanService } from '../../../api/meal_plan_service';
 import { RecipeSummary, recipeService } from '../../../api/recipe_service';
 import { PlanDaySheet, firstOpenMeal, sortForMeal } from '../PlanDaySheet';
 
+// The first render loads and transforms the icon and SVG libraries. On CI there's no transform cache
+// and the runner is slower, so that first test can pass Jest's default 5s; give it room.
+jest.setTimeout(20000);
+
 jest.mock('../../../api/meal_plan_service', () => ({
   ...jest.requireActual('../../../api/meal_plan_service'),
   mealPlanService: { planMeal: jest.fn(), clearMeal: jest.fn() },
