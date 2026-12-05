@@ -1,8 +1,10 @@
 """Chatbot Pydantic schemas for request/response validation."""
 
-from typing import Literal
+from datetime import datetime
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
 
 
 class ChatRequest(BaseModel):
@@ -18,18 +20,121 @@ class ChatRequest(BaseModel):
     )
 
 
+# --------------------------------------------------------------------------- #
+# Cards. Shapes match the ChatCard union in frontend/src/types/chat.ts; only the cards the backend builds are here
+# (recipe and ideas come with the meal ideas work). Fields are snake_case in Python and camelCase on the wire,
+# so the frontend needs no mapping. Cards are always built by the server from the database, never by the model.
+# --------------------------------------------------------------------------- #
+
+
+class _Card(BaseModel):
+    """Base for every card: serializes camelCase (logged_at -> loggedAt) and rejects unknown fields."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+
+class InsightCard(_Card):
+    """A revealed likely trigger and the logs behind it."""
+
+    type: Literal["insight"] = "insight"
+    title: str
+    evidence: list[str]
+
+
+class SummarySection(_Card):
+    title: str
+    body: str
+
+
+class SummaryCard(_Card):
+    """A shareable summary, e.g. for "Summarize my week"."""
+
+    type: Literal["summary"] = "summary"
+    eyebrow: str
+    title: str
+    sections: list[SummarySection]
+    disclaimer: str
+
+
+class WeeklyUpdateCounts(_Card):
+    likely_trigger: int = Field(..., ge=0)
+    looks_fine: int = Field(..., ge=0)
+    still_learning: int = Field(..., ge=0)
+
+
+class WeeklyUpdateCard(_Card):
+    """The latest weekly results at a glance."""
+
+    type: Literal["weekly_update"] = "weekly_update"
+    eyebrow: str
+    title: str
+    counts: WeeklyUpdateCounts
+
+
+class NextUpdateCard(_Card):
+    """When results next change, for "too early to say" replies."""
+
+    type: Literal["next_update"] = "next_update"
+    label: str
+    when: str
+
+
+class LikelyTriggerTagCard(_Card):
+    """The "Likely trigger" label shown on its own, instead of a percentage or score."""
+
+    type: Literal["likely_trigger_tag"] = "likely_trigger_tag"
+
+
+class DraftFoodCard(_Card):
+    """A food log drafted from a message. Not saved until the user confirms it."""
+
+    type: Literal["draft_food"] = "draft_food"
+    food: str
+    meal: str
+    logged_at: datetime
+    ingredients: list[str] = []
+    status: Literal["draft"] = "draft"
+
+
+class SymptomEntryCard(_Card):
+    """A symptom log drafted from a message. Not saved until the user confirms it."""
+
+    type: Literal["symptom_entry"] = "symptom_entry"
+    feeling: str
+    where: str
+    intensity: int = Field(..., ge=1, le=10)
+    started_at: datetime
+    status: Literal["draft"] = "draft"
+
+
+ChatCard = Annotated[
+    InsightCard
+    | SummaryCard
+    | WeeklyUpdateCard
+    | NextUpdateCard
+    | LikelyTriggerTagCard
+    | DraftFoodCard
+    | SymptomEntryCard,
+    Field(discriminator="type"),
+]
+
+
 class ChatResponse(BaseModel):
     """
     The chatbot's reply.
 
     kind is "emergency" for the fixed safety reply (the model is never called),
     and "refused" when the model's answer broke a rule and was replaced.
+    cards and suggestions are extras around the answer text; the frontend decides where each card sits
+    relative to the text, by card type, and shows suggestions last.
     """
 
     model_config = ConfigDict(from_attributes=True)
 
     answer: str = Field(..., description="Reply text to show the user")
     kind: Literal["answer", "emergency", "refused"] = Field(default="answer", description="Type of reply")
+    cards: list[ChatCard] = Field(default=[], description="Cards built by the server from the user's data")
+    suggestions: list[str] = Field(default=[], description="Follow-up questions to offer as chips")
 
 
 class ChatModelOutput(BaseModel):
