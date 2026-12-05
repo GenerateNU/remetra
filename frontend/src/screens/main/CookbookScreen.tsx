@@ -5,6 +5,8 @@ import { RecipeSummary, recipeService } from '../../api/recipe_service';
 import { useAskFonts } from '../../components/ask/useAskFonts';
 import { colors, shadow, type, ui } from '../../components/cookbookTheme';
 import { CookbookSky } from '../../components/MealArt';
+import { WeekMealsCard } from '../../components/cookbook/WeekMealsCard';
+import { useWeekPlan } from '../../components/cookbook/useWeekPlan';
 import { RecipeCard } from '../../components/RecipeCard';
 import { useAppNavigation } from '../../navigation/hooks';
 
@@ -34,6 +36,7 @@ export function CookbookScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const weekPlan = useWeekPlan();
 
   const query = search.trim();
   const searching = query.length > 0;
@@ -220,6 +223,18 @@ export function CookbookScreen() {
               );
             })}
           </View>
+        ) : null}
+
+        {!searching && tab === 'library' ? (
+          <WeekMealsCard
+            week={weekPlan.week}
+            error={weekPlan.error}
+            onRetry={weekPlan.reload}
+            onPressDay={(day) => {
+              if (day.recipe) navigation.navigate('RecipeDetail', { recipeId: day.recipe.id });
+              // Open days get the Plan a day sheet (next step of #208)
+            }}
+          />
         ) : null}
 
         {renderBody()}
