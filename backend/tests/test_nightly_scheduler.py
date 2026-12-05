@@ -1,4 +1,4 @@
-"""Tests for the 3 am nightly scheduler."""
+"""Tests for the hourly nightly scheduler."""
 
 import asyncio
 import logging
@@ -24,10 +24,11 @@ def utc(text: str) -> datetime:
     "now, expected",
     [
         ("2026-11-30T07:59:00Z", "2026-11-30T08:00:00Z"),
-        ("2026-11-30T08:00:00Z", "2026-12-01T08:00:00Z"),
-        ("2026-11-30T12:00:00Z", "2026-12-01T08:00:00Z"),
-        ("2026-03-08T06:00:00Z", "2026-03-08T07:00:00Z"),
-        ("2026-11-01T05:30:00Z", "2026-11-01T08:00:00Z"),
+        ("2026-11-30T08:00:00Z", "2026-11-30T09:00:00Z"),  # strictly after
+        ("2026-11-30T12:30:15Z", "2026-11-30T13:00:00Z"),
+        ("2026-11-30T23:30:00Z", "2026-12-01T00:00:00Z"),
+        ("2026-03-08T06:30:00Z", "2026-03-08T07:00:00Z"),  # US clocks change: UTC slots do not
+        ("2026-11-01T05:30:00Z", "2026-11-01T06:00:00Z"),
     ],
 )
 def test_next_run_after(now, expected):
@@ -136,11 +137,11 @@ class TestNightlyLoop:
             with pytest.raises(asyncio.CancelledError):
                 await nightly_loop()
         assert passes.call_args_list[0].args == (None,)
-        assert passes.call_args_list[1].args == (utc("2026-12-01T08:00:00Z"),)
+        assert passes.call_args_list[1].args == (utc("2026-11-30T13:00:00Z"),)
 
     async def test_pass_is_stamped_with_the_target_when_the_sleep_wakes_early(self):
-        """A timer can fire a millisecond before its target; the pass must still count as 3:00 am."""
-        target = utc("2026-12-01T08:00:00Z")
+        """A timer can fire a millisecond before its target; the pass must still count as that hour's."""
+        target = utc("2026-11-30T13:00:00Z")
         clock = iter(
             [
                 utc("2026-11-30T12:00:00Z"),  # before the startup pass: sets the target
@@ -161,8 +162,8 @@ class TestNightlyLoop:
         assert passes.call_args_list[1].args == (target,)
 
     async def test_late_startup_pass_does_not_skip_that_days_slot(self):
-        """A start at 2:59 whose pass ends after 3:00 still runs today's 3 am pass, at once."""
-        target = utc("2026-12-01T08:00:00Z")
+        """A start at 9:59 whose pass ends after 10:00 still runs that hour's pass, at once."""
+        target = utc("2026-12-01T10:00:00Z")
         finished = target + timedelta(seconds=30)
         clock = iter([target - timedelta(minutes=1), finished, finished, finished])
         passes = MagicMock()
@@ -176,12 +177,12 @@ class TestNightlyLoop:
                 await nightly_loop()
         assert sleep.await_args_list[0].args[0] == 0
         assert passes.call_count == 2
-        assert passes.call_args_list[1].args == (finished,)  # max(target, now): still the 3:00 slot's pass
+        assert passes.call_args_list[1].args == (finished,)  # max(target, now): still the 10:00 slot's pass
 
     async def test_next_target_follows_the_one_just_run(self):
-        """After each scheduled pass the loop aims at the following 3 am, not at 'now + a day'."""
-        first = utc("2026-12-01T08:00:00Z")
-        second = utc("2026-12-02T08:00:00Z")
+        """After each scheduled pass the loop aims at the following hour, not at 'now + an hour'."""
+        first = utc("2026-11-30T13:00:00Z")
+        second = utc("2026-11-30T14:00:00Z")
         pass_ended = first + timedelta(seconds=3)
         clock = iter([utc("2026-11-30T12:00:00Z"), utc("2026-11-30T12:00:05Z"), first, pass_ended])
         passes = MagicMock()
@@ -196,8 +197,8 @@ class TestNightlyLoop:
         assert sleep.await_args_list[1].args[0] == (second - pass_ended).total_seconds()
 
     async def test_waking_days_late_aims_at_the_next_future_slot(self):
-        """After a long suspend one pass covers every missed night; the loop doesn't replay each missed slot."""
-        woke = utc("2026-12-05T15:00:00Z")
+        """After a long suspend one pass covers every missed night; the loop doesn't replay each missed hour."""
+        woke = utc("2026-12-05T15:20:00Z")
         clock = iter([utc("2026-12-01T12:00:00Z"), utc("2026-12-01T12:00:05Z"), woke, woke])
         passes = MagicMock()
         sleep = AsyncMock(side_effect=[None, asyncio.CancelledError()])
@@ -209,30 +210,19 @@ class TestNightlyLoop:
             with pytest.raises(asyncio.CancelledError):
                 await nightly_loop()
         assert passes.call_args_list[1].args == (woke,)
-        assert sleep.await_args_list[1].args[0] == (utc("2026-12-06T08:00:00Z") - woke).total_seconds()
+        assert sleep.await_args_list[1].args[0] == (utc("2026-12-05T16:00:00Z") - woke).total_seconds()
 
     async def test_logs_one_line_naming_the_next_pass(self, caplog):
         passes = MagicMock()
         sleep = AsyncMock(side_effect=asyncio.CancelledError())
         with (
             caplog.at_level(logging.INFO, logger="nightly"),
-            patch.object(nightly_scheduler, "_now", return_value=utc("2026-12-01T12:00:00Z")),
+            patch.object(nightly_scheduler, "_now", return_value=utc("2026-12-01T12:20:00Z")),
             patch.object(nightly_scheduler, "run_nightly_pass", passes),
             patch.object(nightly_scheduler.asyncio, "sleep", sleep),
         ):
             with pytest.raises(asyncio.CancelledError):
                 await nightly_loop()
         assert [r.getMessage() for r in caplog.records if r.name == "nightly"] == [
-            "nightly scheduler started: next pass at 2026-12-02T08:00Z (3:00 am Eastern)"
+            "nightly scheduler started: next pass at 2026-12-01T13:00Z"
         ]
-
-    async def test_logged_time_follows_daylight_saving(self, caplog):
-        with (
-            caplog.at_level(logging.INFO, logger="nightly"),
-            patch.object(nightly_scheduler, "_now", return_value=utc("2026-07-01T12:00:00Z")),
-            patch.object(nightly_scheduler, "run_nightly_pass", MagicMock()),
-            patch.object(nightly_scheduler.asyncio, "sleep", AsyncMock(side_effect=asyncio.CancelledError())),
-        ):
-            with pytest.raises(asyncio.CancelledError):
-                await nightly_loop()
-        assert "next pass at 2026-07-02T07:00Z (3:00 am Eastern)" in caplog.text

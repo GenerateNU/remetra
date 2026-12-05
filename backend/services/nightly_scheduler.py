@@ -1,16 +1,12 @@
-"""Runs the nightly model update every day at 3:00 am Eastern, inside the API process."""
+"""Runs the nightly model update at the top of every hour, inside the API process."""
 
 import asyncio
 import os
 import threading
-from datetime import datetime, time, timedelta, timezone
-from zoneinfo import ZoneInfo
+from datetime import datetime, timedelta, timezone
 
 from database import SessionLocal
 from services.nightly_runner_service import NightlyRunnerService, NightlyRunSummary, logger
-
-RUN_AT = time(3, 0)
-RUN_ZONE = ZoneInfo("America/New_York")
 
 # A pass that would overlap one still running in this process is skipped.
 _lock = threading.Lock()
@@ -25,12 +21,8 @@ def scheduler_enabled() -> bool:
 
 
 def next_run_after(now: datetime) -> datetime:
-    """The next 3:00 am Eastern strictly after `now`, in UTC."""
-    local = now.astimezone(RUN_ZONE)
-    candidate = datetime.combine(local.date(), RUN_AT, tzinfo=RUN_ZONE)
-    if candidate.astimezone(timezone.utc) <= now:
-        candidate = datetime.combine(local.date() + timedelta(days=1), RUN_AT, tzinfo=RUN_ZONE)
-    return candidate.astimezone(timezone.utc)
+    """The next top of the hour (UTC) strictly after `now`."""
+    return now.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
 
 
 def run_nightly_pass(now: datetime | None = None) -> NightlyRunSummary | None:
@@ -57,22 +49,20 @@ async def _guarded_pass(now: datetime | None = None) -> None:
         logger.exception("Nightly pass failed")
 
 
-def _describe(target: datetime) -> str:
-    local = target.astimezone(RUN_ZONE)
-    clock = f"{local.hour % 12 or 12}:{local.minute:02d} {'am' if local.hour < 12 else 'pm'}"
-    return f"{target:%Y-%m-%dT%H:%MZ} ({clock} Eastern)"
-
-
 async def nightly_loop() -> None:
-    """One pass at startup, then one every day at 3:00 am Eastern. A failed pass never ends the loop.
+    """One pass at startup, then one at the top of every hour. A failed pass never ends the loop.
 
-    The 3 am target is fixed before the startup pass, so a start at 2:59 whose pass runs past 3:00 still gets
-    that day's 3 am pass. A scheduled pass runs as of the target itself, never earlier: a timer can fire a
-    millisecond before its target, and for users on Pacific time 3:00 Eastern is exactly their midnight, so a
-    pass stamped even slightly early would apply their night a day late.
+    Each pass applies every night that has ended since a user's last run, at that user's own local midnight, so
+    a user is picked up within the hour after their midnight. Most passes find nothing to do and cost one query
+    (see docs/model-v2-draft.md, "Every night", for the index that would make that cheaper).
+
+    The target hour is fixed before the startup pass, so a start at 9:59 whose pass runs past 10:00 still gets
+    that hour's pass. A scheduled pass runs as of the target itself, never earlier: a timer can fire a
+    millisecond before its target, and a user whose midnight is exactly on the hour would otherwise wait
+    another hour.
     """
     target = next_run_after(_now())
-    logger.info("nightly scheduler started: next pass at %s", _describe(target))
+    logger.info("nightly scheduler started: next pass at %s", f"{target:%Y-%m-%dT%H:%MZ}")
     await _guarded_pass()
     while True:
         await asyncio.sleep(max(0.0, (target - _now()).total_seconds()))

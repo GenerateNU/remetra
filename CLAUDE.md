@@ -145,7 +145,7 @@ Coverage is measured only on `services/`, `repositories/`, and `main.py` (router
 - Tables created automatically on startup via `Base.metadata.create_all`
 - Startup also runs a schema drift check — warns in logs if expected columns are missing
 - Environment variables: copy `.env.example` to `.env`. Docker overrides `DATABASE_URL` to point at local `test-db`
-- The nightly model update runs inside the API process (3:00 am Eastern, plus once at startup). `NIGHTLY_SCHEDULER_ENABLED=false` turns it off; `just nightly` runs a pass by hand
+- The nightly model update runs inside the API process (at the top of every hour, plus once at startup). `NIGHTLY_SCHEDULER_ENABLED=false` turns it off; `just nightly` runs a pass by hand
 
 ## Code Conventions
 

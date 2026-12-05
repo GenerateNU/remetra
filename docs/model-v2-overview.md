@@ -79,12 +79,12 @@ starting value, and after months of real data the real counts take over.
 
 ## When the night runs
 
-The backend runs the update every day at 3:00 am Eastern, and once whenever it starts, so a restart around
-3 am doesn't skip a night. Each person's night ends at their own midnight, using the timezone saved on their
-account (Eastern if there isn't one). If nights were missed, they are caught up one at a time, in order,
-so the result is the same as if each had run on time. A person's first night starts when they sign up, so
-nothing they log before the first run is lost. Someone who hasn't finished onboarding waits, and is picked up
-once they do. To run it by hand, use `just nightly`.
+The backend runs the update at the top of every hour, and once whenever it starts, so a restart doesn't skip
+a night. Each person's night ends at their own midnight, using the timezone saved on their account (Eastern
+if there isn't one), and the first hourly run after that midnight applies it. If nights were missed, they are
+caught up one at a time, in order, so the result is the same as if each had run on time. A person's first
+night starts when they sign up, so nothing they log before the first run is lost. Someone who hasn't
+finished onboarding waits, and is picked up once they do. To run it by hand, use `just nightly`.
 
 ## Order of updates in a night
 
