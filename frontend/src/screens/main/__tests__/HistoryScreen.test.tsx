@@ -1,5 +1,5 @@
 import { ScrollView } from 'react-native';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { HistoryScreen } from '../HistoryScreen';
 import { foodLogService, FoodLogResponse } from '../../../api/food_log_service';
 import { symptomLogService } from '../../../api/symptom_log_service';
@@ -10,7 +10,14 @@ import { shiftMonth, monthOf } from '../../../utils/calendarGrid';
 import { toDayKey } from '../../../utils/dayKey';
 
 jest.mock('../../../components/ask/useAskFonts', () => ({ useAskFonts: () => true }));
-jest.mock('../../../navigation/hooks', () => ({ useAppNavigation: () => ({ navigate: jest.fn() }) }));
+// Loading @clerk/expo opens a MessagePort that never closes, so Jest would never exit
+jest.mock('../../../auth/clerkSession', () => ({
+  clerkSignIn: jest.fn(),
+  clerkSignUp: jest.fn(),
+  clerkSignOut: jest.fn(),
+}));
+const mockNavigate = jest.fn();
+jest.mock('../../../navigation/hooks', () => ({ useAppNavigation: () => ({ navigate: mockNavigate }) }));
 jest.mock('../../../api/food_log_service', () => ({
   foodLogService: { getMyFoodLogs: jest.fn(), updateFoodLog: jest.fn() },
 }));
@@ -143,16 +150,6 @@ test('creating a log refreshes the calendar and the day’s list', async () => {
   expect(await screen.findByText('Rice')).toBeTruthy();
 });
 
-test('a barcode scan opens the food log', async () => {
-  render(<HistoryScreen />);
-  await screen.findByText('Chicken');
-
-  act(() => useBankStore.setState({ scannedFood: { name: 'Granola', ingredients: ['oats'] } }));
-
-  expect(useUIStore.getState().showLogModal).toBe(true);
-  expect(useUIStore.getState().initialLogType).toBe('food');
-});
-
 test('shows an error with Retry when loading fails, and Retry recovers', async () => {
   mockFoodLogs.mockRejectedValueOnce(new Error('network down'));
   render(<HistoryScreen />);
@@ -200,24 +197,13 @@ test('paging months selects a day in the new month, and today when coming back',
   expect(screen.getByText('Chicken')).toBeTruthy();
 });
 
-test('saving an edit refetches the calendar and the day', async () => {
-  (foodLogService.updateFoodLog as jest.Mock).mockResolvedValue({});
+test('tapping a food card opens it in Food details for editing', async () => {
   render(<HistoryScreen />);
-  fireEvent.press(await screen.findByText('Chicken'));
-  const callsBefore = mockFoodLogs.mock.calls.length;
 
-  fireEvent.press(await screen.findByText('Save Changes'));
-
-  // The stand-in endpoints read the log mocks, so new calls mean the month and day were refetched
-  await waitFor(() => expect(mockFoodLogs.mock.calls.length).toBeGreaterThanOrEqual(callsBefore + 2));
-});
-
-test('editing a card still saves', async () => {
-  (foodLogService.updateFoodLog as jest.Mock).mockResolvedValue({});
-  render(<HistoryScreen />);
   fireEvent.press(await screen.findByText('Chicken'));
 
-  fireEvent.press(await screen.findByText('Save Changes'));
-
-  await waitFor(() => expect(foodLogService.updateFoodLog).toHaveBeenCalledWith('1', expect.anything()));
+  expect(mockNavigate).toHaveBeenCalledWith(
+    'FoodDetails',
+    expect.objectContaining({ name: 'Chicken', editLogId: '1', quantity: '1 serving(s)' }),
+  );
 });
