@@ -90,14 +90,20 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--seed", type=int, default=42, help="same seed, same data")
     parser.add_argument("--days", type=int, default=DEFAULT_DAYS, help="days of history, ending today")
     parser.add_argument("--truth", type=Path, default=DEFAULT_TRUTH_PATH, help="where to write the truth file")
+    parser.add_argument(
+        "--clerk-user-id",
+        help="link mock_001 to this Clerk user id (user_...) so you can sign in and see its data; needs --count 1",
+    )
     args = parser.parse_args(argv)
+    if args.clerk_user_id and args.count != 1:
+        parser.error("--clerk-user-id needs --count 1")
 
     init_db()
     end_date = date.today()
     users = generate_users(args.seed, args.count, end_date, args.days)
     db = SessionLocal()
     try:
-        save_users(db, users)
+        save_users(db, users, args.clerk_user_id)
     finally:
         db.close()
     write_truth_file(users, args.truth, args.seed, end_date, args.days)

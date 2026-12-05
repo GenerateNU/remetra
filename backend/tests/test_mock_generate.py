@@ -105,3 +105,17 @@ def test_main_does_not_write_truth_when_save_fails(tmp_path, monkeypatch, no_db)
         main(["--count", "1", "--seed", "1", "--days", "5", "--truth", str(path)])
 
     assert not path.exists()
+
+
+def test_main_passes_clerk_user_id_to_save(tmp_path, monkeypatch, no_db):
+    save = MagicMock()
+    monkeypatch.setattr("scripts.mock_users.generate.save_users", save)
+
+    main(["--count", "1", "--days", "5", "--truth", str(tmp_path / "t.json"), "--clerk-user-id", "user_abc"])
+
+    assert save.call_args.args[2] == "user_abc"
+
+
+def test_main_rejects_clerk_user_id_with_many_users(tmp_path, no_db):
+    with pytest.raises(SystemExit):
+        main(["--count", "2", "--clerk-user-id", "user_abc", "--truth", str(tmp_path / "t.json")])
