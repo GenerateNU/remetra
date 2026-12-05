@@ -1,5 +1,7 @@
 /**
- * Handles answers to the Quick check-in notification while the app is running.
+ * Handles taps on Remetra's notifications while the app is running.
+ *
+ * The evening log reminder opens the log sheet.
  *
  * Every answer is queued and then sent to the backend once the user is signed in. "Not great"
  * also opens the "Not great" sheet so they can say what's wrong. Queued answers are retried when
@@ -11,11 +13,14 @@ import { useAuth } from '@clerk/expo';
 import * as Notifications from 'expo-notifications';
 import { create } from 'zustand';
 import { useNotGreatSheetStore } from '../store/notGreatSheetStore';
-import { CheckInChoice, recordCheckInResponse } from './checkInNotification';
+import { backToTabsThen } from '../navigation/navigationRef';
+import { useUIStore } from '../store/uiStore';
+import { CheckInChoice, checkInResponseKey, recordCheckInResponse } from './checkInNotification';
+import { isEveningReminderResponse } from './eveningReminder';
 import { flushPendingCheckIns } from './pendingCheckIns';
 
 export interface ReceivedCheckIn {
-  answer: CheckInChoice | 'opened';
+  answer: CheckInChoice | 'opened' | 'evening reminder';
   receivedAt: Date;
   appState: string; // what the app was doing when the answer reached it
 }
@@ -31,11 +36,39 @@ export const useCheckInResponseLog = create<CheckInResponseLog>()((set) => ({
   add: (entry) => set((state) => ({ received: [entry, ...state.received].slice(0, 10) })),
 }));
 
+const openedReminders = new Set<string>();
+
+/**
+ * Run once the app is fully in the foreground. iOS drops a sheet that's shown while the app is
+ * still coming back from the background, which is when a notification tap is reported.
+ */
+export function whenActive(run: () => void): void {
+  if (AppState.currentState === 'active') {
+    run();
+    return;
+  }
+  const subscription = AppState.addEventListener('change', (state) => {
+    if (state !== 'active') return;
+    subscription.remove();
+    run();
+  });
+}
+
 export async function handleCheckInResponse(
   response: Notifications.NotificationResponse,
   appState: string,
   signedIn: boolean
 ): Promise<void> {
+  if (isEveningReminderResponse(response)) {
+    // The tap that launched the app is reported again after sign-in; open the sheet only once
+    const key = checkInResponseKey(response);
+    if (!openedReminders.has(key)) {
+      openedReminders.add(key);
+      useCheckInResponseLog.getState().add({ answer: 'evening reminder', receivedAt: new Date(), appState });
+      whenActive(() => backToTabsThen(() => useUIStore.getState().openLogModal('select_type')));
+    }
+    return;
+  }
   const recorded = await recordCheckInResponse(response);
   if (!recorded) return;
   useCheckInResponseLog.getState().add({ answer: recorded.answer, receivedAt: new Date(), appState });
