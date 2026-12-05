@@ -10,7 +10,7 @@ from routers.auth import get_current_user
 from schemas.meal_follow_up import MealFollowUpResponse
 from schemas.user import UserResponse
 from services.food_log_service import FoodLogService
-from services.meal_follow_up_service import MealFollowUpsService
+from services.meal_follow_up_service import FOLLOW_UP_TITLE, MealFollowUpsService
 
 router = APIRouter(
     prefix="/meal-follow-ups",
@@ -39,7 +39,7 @@ async def get_meal_follow_up(
     return MealFollowUpResponse(
         should_schedule=meal_follow_up_service.should_schedule(db, food_log_id),
         fire_at=meal_follow_up_service.when_to_fire(db, food_log_id),
-        title="How are you feeling?",
+        title=FOLLOW_UP_TITLE,
         body=meal_follow_up_service.build_message(db, food_log_id),
         data=MealFollowUpResponse.Data(log_type="symptom", food_log_id=food_log_id),
     )

@@ -124,7 +124,7 @@ class TestBuildMessage:
 
         result = service.build_message(MagicMock(), food_log.id)
 
-        assert result == "It's been a couple hours since your ramen. Any symptoms to log?"
+        assert result == "It's been an hour since your ramen."
 
     def test_returns_none_when_log_missing(self, service):
         """A non-existent food log returns None."""
@@ -133,3 +133,8 @@ class TestBuildMessage:
         result = service.build_message(MagicMock(), uuid4())
 
         assert result is None
+
+
+def test_follow_up_comes_one_hour_after_the_meal():
+    """The lock-screen check-in asks how someone feels an hour after eating."""
+    assert FOLLOW_UP_DELAY == timedelta(hours=1)

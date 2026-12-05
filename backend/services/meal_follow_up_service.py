@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from repositories.food_log_repository import FoodLogRepository
 
-FOLLOW_UP_DELAY = timedelta(hours=2)
+FOLLOW_UP_DELAY = timedelta(hours=1)
+FOLLOW_UP_TITLE = "How are you feeling right now?"
 
 
 class MealFollowUpsService:
@@ -18,7 +19,7 @@ class MealFollowUpsService:
         self.food_log_repo = FoodLogRepository()
 
     def should_schedule(self, db: Session, food_log_id: UUID, now: Optional[datetime] = None) -> Optional[bool]:
-        """Return True if the food log is within the 2 hour follow up window, None if the log doesn't exist."""
+        """Return True if the food log is within the 1 hour follow up window, None if the log doesn't exist."""
         food_log = self.food_log_repo.get_food_log_by_id(db, food_log_id)
         if not food_log:
             return None
@@ -37,4 +38,4 @@ class MealFollowUpsService:
         food_log = self.food_log_repo.get_food_log_by_id(db, food_log_id)
         if not food_log:
             return None
-        return f"It's been a couple hours since your {food_log.food.name}. Any symptoms to log?"
+        return f"It's been an hour since your {food_log.food.name}."

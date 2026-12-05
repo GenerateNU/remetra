@@ -6,6 +6,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { AuthStack } from './stacks/AuthStack';
 import { OnboardingStack } from './stacks/OnboardingStack';
 import { MainStack } from './stacks/MainStack';
+import { navigationRef } from './navigationRef';
 
 export const RootNavigator = () => {
   const { isLoaded, isSignedIn } = useAuth();
@@ -32,7 +33,7 @@ export const RootNavigator = () => {
   };
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       {renderStack()}
     </NavigationContainer>
   );
