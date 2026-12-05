@@ -7,39 +7,38 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from models.meal_plan import DINNER, MealPlan
+from models.meal_plan import MealPlan
 
 
 class MealPlanRepository:
     def get_range(self, db: Session, username: str, start: dt.date, end: dt.date) -> list[MealPlan]:
-        """Plans from `start` to `end`, both included."""
+        """Plans for every meal from `start` to `end`, both included."""
         return (
             db.query(MealPlan)
-            .filter(
-                MealPlan.username == username,
-                MealPlan.meal_type == DINNER,
-                MealPlan.plan_date >= start,
-                MealPlan.plan_date <= end,
-            )
+            .filter(MealPlan.username == username, MealPlan.plan_date >= start, MealPlan.plan_date <= end)
             .order_by(MealPlan.plan_date)
             .all()
         )
 
-    def get_day(self, db: Session, username: str, plan_date: dt.date) -> Optional[MealPlan]:
+    def get_meal(self, db: Session, username: str, plan_date: dt.date, meal_type: str) -> Optional[MealPlan]:
         return (
             db.query(MealPlan)
-            .filter(MealPlan.username == username, MealPlan.plan_date == plan_date, MealPlan.meal_type == DINNER)
+            .filter(
+                MealPlan.username == username,
+                MealPlan.plan_date == plan_date,
+                MealPlan.meal_type == meal_type,
+            )
             .first()
         )
 
-    def upsert_day(self, db: Session, username: str, plan_date: dt.date, recipe_id: UUID) -> MealPlan:
-        """Plans the day's dinner, replacing whatever was planned before."""
+    def upsert_meal(self, db: Session, username: str, plan_date: dt.date, meal_type: str, recipe_id: UUID) -> MealPlan:
+        """Plans one meal on a day, replacing whatever was planned for it before."""
         try:
-            plan = self.get_day(db, username, plan_date)
+            plan = self.get_meal(db, username, plan_date, meal_type)
             if plan:
                 plan.recipe_id = recipe_id
             else:
-                plan = MealPlan(username=username, plan_date=plan_date, recipe_id=recipe_id, meal_type=DINNER)
+                plan = MealPlan(username=username, plan_date=plan_date, meal_type=meal_type, recipe_id=recipe_id)
                 db.add(plan)
             db.commit()
             db.refresh(plan)
@@ -49,10 +48,10 @@ class MealPlanRepository:
             db.rollback()
             raise e
 
-    def delete_day(self, db: Session, username: str, plan_date: dt.date) -> bool:
-        """Clears the day. False if nothing was planned."""
+    def delete_meal(self, db: Session, username: str, plan_date: dt.date, meal_type: str) -> bool:
+        """Clears one meal on a day. False if nothing was planned for it."""
         try:
-            plan = self.get_day(db, username, plan_date)
+            plan = self.get_meal(db, username, plan_date, meal_type)
             if not plan:
                 return False
             db.delete(plan)

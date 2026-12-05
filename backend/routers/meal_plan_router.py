@@ -1,4 +1,4 @@
-"""Routes for "This week's meals": read the week, plan a day, leave a day open."""
+"""Routes for "This week's meals": read the week, plan a meal, leave a meal open."""
 
 import datetime as dt
 
@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from routers.auth import get_current_user
-from schemas.meal_plan import PlanDayRequest, PlannedDay, WeekPlanResponse
+from schemas.meal_plan import MealType, PlanMealRequest, PlannedMeal, WeekPlanResponse
 from schemas.user import UserResponse
 from services.meal_plan_service import (
     DayNotPlannableError,
@@ -34,17 +34,18 @@ async def get_week(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e))
 
 
-@router.put("/{plan_date}", response_model=PlannedDay)
-async def plan_day(
+@router.put("/{plan_date}/{meal}", response_model=PlannedMeal)
+async def plan_meal(
     plan_date: dt.date,
-    body: PlanDayRequest,
+    meal: MealType,
+    body: PlanMealRequest,
     tz: str = TZ_QUERY,
     db: Session = Depends(get_db),
     current_user: UserResponse = Depends(get_current_user),
-) -> PlannedDay:
+) -> PlannedMeal:
     service = MealPlanService()
     try:
-        return service.plan_day(db, current_user.username, plan_date, body.recipe_id, tz)
+        return service.plan_meal(db, current_user.username, plan_date, meal, body.recipe_id, tz)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e))
     except DayNotPlannableError:
@@ -61,12 +62,13 @@ async def plan_day(
         )
 
 
-@router.delete("/{plan_date}", status_code=status.HTTP_204_NO_CONTENT)
-async def clear_day(
+@router.delete("/{plan_date}/{meal}", status_code=status.HTTP_204_NO_CONTENT)
+async def clear_meal(
     plan_date: dt.date,
+    meal: MealType,
     db: Session = Depends(get_db),
     current_user: UserResponse = Depends(get_current_user),
 ) -> Response:
-    # Leaving a day open is the same whether or not something was planned, so this always succeeds
-    MealPlanService().clear_day(db, current_user.username, plan_date)
+    # Leaving a meal open is the same whether or not something was planned, so this always succeeds
+    MealPlanService().clear_meal(db, current_user.username, plan_date, meal)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

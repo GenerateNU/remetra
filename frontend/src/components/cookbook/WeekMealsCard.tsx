@@ -1,6 +1,6 @@
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import type { PlannedDay, WeekPlan } from '../../api/meal_plan_service';
+import { PlannedDay, WeekPlan, plannedMealCount } from '../../api/meal_plan_service';
 import { colors, type } from '../cookbookTheme';
 import { WeekDaysRow } from './WeekDays';
 
@@ -12,12 +12,12 @@ interface WeekMealsCardProps {
 }
 
 export function plannedSummary(week: WeekPlan): string {
-  const count = week.days.filter((day) => day.recipe !== null).length;
-  if (count === 0) return 'Nothing planned yet. Tap a day to plan dinner.';
-  return `${count} planned. Tap a day to open it or plan one.`;
+  const count = week.days.reduce((sum, day) => sum + plannedMealCount(day.meals), 0);
+  if (count === 0) return 'Nothing planned yet. Tap a day to plan a meal.';
+  return `${count} ${count === 1 ? 'meal' : 'meals'} planned. Tap a day to plan or change it.`;
 }
 
-/** "This week's meals": dinner for each day of the current week, on the Cookbook Library. */
+/** "This week's meals": breakfast, lunch, and dinner for each day of the current week. */
 export function WeekMealsCard({ week, error, onRetry, onPressDay }: WeekMealsCardProps) {
   const renderBody = () => {
     if (error) {
