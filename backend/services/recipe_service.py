@@ -96,6 +96,35 @@ class RecipeService:
             source_url=recipe.source_url,
         )
 
+    def summaries_for(self, db: Session, username: str, recipe_ids: set[UUID]) -> dict[UUID, RecipeListItem]:
+        """List-style summaries for specific recipes, keyed by id.
+
+        Same rules as list_recipes: recipes with an ingredient the user avoids are left out, and
+        likely triggers are flagged. Unknown ids are left out too.
+        """
+        if not recipe_ids:
+            return {}
+        recipes = self.repo.get_many(db, recipe_ids)
+        favorite_ids = set(self.repo.get_favorites(db, username))
+        avoid_ids = self._get_avoid_ingredient_ids(db, username)
+        trigger_map = self._get_trigger_ingredient_names(db, username)
+
+        summaries = {}
+        for recipe in recipes:
+            recipe_ingredient_ids = self._get_recipe_ingredient_ids(db, recipe.id)
+            if avoid_ids & recipe_ingredient_ids:
+                continue
+            summaries[recipe.id] = RecipeListItem(
+                id=recipe.id,
+                title=recipe.title,
+                total_minutes=recipe.total_minutes,
+                servings=recipe.servings,
+                meal_type=recipe.meal_type,
+                is_favorite=recipe.id in favorite_ids,
+                flagged_ingredients=[name for ing_id, name in trigger_map.items() if ing_id in recipe_ingredient_ids],
+            )
+        return summaries
+
     def add_favorite(self, db: Session, username: str, recipe_id: UUID) -> bool:
         recipe = self.repo.get_by_id(db, recipe_id)
         if not recipe:

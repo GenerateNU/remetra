@@ -24,6 +24,7 @@ from routers.food_router import router as food_router
 from routers.health_router import router as health_router
 from routers.ingest_router import router as ingest_router
 from routers.meal_follow_up_router import router as meal_follow_up_router
+from routers.meal_plan_router import router as meal_plan_router
 from routers.recipe_router import router as recipe_router
 from routers.symptom_log_router import router as symptom_log_router
 from routers.symptom_router import router as symptom_router
@@ -135,6 +136,7 @@ app.include_router(health_router)
 app.include_router(user_ingredient_router)
 app.include_router(meal_follow_up_router)
 app.include_router(recipe_router)
+app.include_router(meal_plan_router)
 app.include_router(voice_router)
 app.include_router(chat_router)
 

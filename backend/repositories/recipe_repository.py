@@ -39,6 +39,11 @@ class RecipeRepository:
             .first()
         )
 
+    def get_many(self, db: Session, recipe_ids: set[UUID]) -> list[Recipe]:
+        if not recipe_ids:
+            return []
+        return db.query(Recipe).filter(Recipe.id.in_(recipe_ids)).all()
+
     def get_favorites(self, db: Session, username: str) -> list[UUID]:
         rows = db.query(Favorite.recipe_id).filter(Favorite.username == username).all()
         return [r[0] for r in rows]

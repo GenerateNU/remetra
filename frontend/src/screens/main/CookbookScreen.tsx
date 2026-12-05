@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Check, ChevronLeft, Heart, Search, X } from 'lucide-react-native';
+import type { PlannedDay } from '../../api/meal_plan_service';
 import { RecipeSummary, recipeService } from '../../api/recipe_service';
 import { useAskFonts } from '../../components/ask/useAskFonts';
 import { colors, shadow, type, ui } from '../../components/cookbookTheme';
 import { CookbookSky } from '../../components/MealArt';
+import { PlanDaySheet } from '../../components/cookbook/PlanDaySheet';
+import { WeekMealsCard } from '../../components/cookbook/WeekMealsCard';
+import { useWeekPlan } from '../../components/cookbook/useWeekPlan';
 import { RecipeCard } from '../../components/RecipeCard';
 import { useAppNavigation } from '../../navigation/hooks';
 
@@ -34,6 +38,8 @@ export function CookbookScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const weekPlan = useWeekPlan();
+  const [planningDay, setPlanningDay] = useState<PlannedDay | null>(null);
 
   const query = search.trim();
   const searching = query.length > 0;
@@ -222,8 +228,33 @@ export function CookbookScreen() {
           </View>
         ) : null}
 
+        {!searching && tab === 'library' ? (
+          <WeekMealsCard
+            week={weekPlan.week}
+            error={weekPlan.error}
+            onRetry={weekPlan.reload}
+            onPressDay={setPlanningDay}
+          />
+        ) : null}
+
         {renderBody()}
       </ScrollView>
+
+      {planningDay && weekPlan.week ? (
+        <PlanDaySheet
+          day={planningDay}
+          today={weekPlan.week.today}
+          onClose={() => {
+            setPlanningDay(null);
+            setReloadKey((key) => key + 1); // favorites may have changed in the sheet
+          }}
+          onChanged={weekPlan.reload}
+          onOpenRecipe={(recipeId) => {
+            setPlanningDay(null);
+            navigation.navigate('RecipeDetail', { recipeId });
+          }}
+        />
+      ) : null}
     </View>
   );
 }
