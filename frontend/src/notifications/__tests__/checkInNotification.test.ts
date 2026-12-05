@@ -7,11 +7,12 @@ import {
   registerCheckInCategory,
   scheduleCheckIn,
 } from '../checkInNotification';
-import { configureNotifications, ensureNotificationPermission } from '../notificationSetup';
+import { EVENING_REMINDER_ID } from '../eveningReminder';
+import { askForNotificationPermission, configureNotifications, getNotificationPermission } from '../notificationSetup';
 
 jest.mock('expo-notifications', () => ({
   DEFAULT_ACTION_IDENTIFIER: 'expo.modules.notifications.actions.DEFAULT',
-  SchedulableTriggerInputTypes: { TIME_INTERVAL: 'timeInterval', DATE: 'date' },
+  SchedulableTriggerInputTypes: { TIME_INTERVAL: 'timeInterval', DATE: 'date', DAILY: 'daily' },
   setNotificationCategoryAsync: jest.fn(),
   scheduleNotificationAsync: jest.fn(),
   cancelScheduledNotificationAsync: jest.fn(),
@@ -93,6 +94,7 @@ describe('readCheckInResponse', () => {
 
 describe('notification setup', () => {
   it('shows banners while the app is open and registers the category once', async () => {
+    mocked.getPermissionsAsync.mockResolvedValue({ granted: false, status: 'undetermined' } as never);
     await configureNotifications();
     await configureNotifications();
 
@@ -105,16 +107,40 @@ describe('notification setup', () => {
   });
 
   it.each([
-    [{ granted: true }, undefined, 'granted'],
-    [{ granted: false, canAskAgain: false }, undefined, 'denied'],
-    [{ granted: false, canAskAgain: true }, { granted: true }, 'granted'],
-    [{ granted: false, canAskAgain: true }, { granted: false, canAskAgain: false }, 'denied'],
-    [{ granted: false, canAskAgain: true }, { granted: false, canAskAgain: true }, 'undetermined'],
-  ])('permission %o then %o is %s', async (current, asked, expected) => {
+    [{ granted: true, status: 'granted' }, 'granted'],
+    [{ granted: false, status: 'denied' }, 'denied'],
+    [{ granted: false, status: 'undetermined' }, 'undetermined'],
+  ])('reads permission %o as %s', async (current, expected) => {
     mocked.getPermissionsAsync.mockResolvedValue(current as never);
-    if (asked) mocked.requestPermissionsAsync.mockResolvedValue(asked as never);
+    await expect(getNotificationPermission()).resolves.toBe(expected);
+  });
 
-    await expect(ensureNotificationPermission()).resolves.toBe(expected);
-    expect(mocked.requestPermissionsAsync).toHaveBeenCalledTimes(asked ? 1 : 0);
+  it('asks only if the user has never answered', async () => {
+    mocked.getPermissionsAsync.mockResolvedValue({ granted: false, status: 'denied' } as never);
+    await expect(askForNotificationPermission()).resolves.toBe('denied');
+
+    mocked.getPermissionsAsync.mockResolvedValue({ granted: true, status: 'granted' } as never);
+    await expect(askForNotificationPermission()).resolves.toBe('granted');
+
+    expect(mocked.requestPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it('schedules the evening reminder as soon as permission is granted', async () => {
+    mocked.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'undetermined' } as never);
+    mocked.requestPermissionsAsync.mockResolvedValue({ granted: true, status: 'granted' } as never);
+    mocked.getPermissionsAsync.mockResolvedValue({ granted: true, status: 'granted' } as never);
+
+    await expect(askForNotificationPermission()).resolves.toBe('granted');
+
+    expect(mocked.scheduleNotificationAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ identifier: EVENING_REMINDER_ID })
+    );
+  });
+
+  it('reports a "no" to the prompt as denied', async () => {
+    mocked.getPermissionsAsync.mockResolvedValue({ granted: false, status: 'undetermined' } as never);
+    mocked.requestPermissionsAsync.mockResolvedValue({ granted: false, status: 'denied' } as never);
+
+    await expect(askForNotificationPermission()).resolves.toBe('denied');
   });
 });

@@ -1,8 +1,11 @@
-/** App-wide notification setup: how notifications show while the app is open, and permission. */
+/** App-wide notification setup: how notifications show while the app is open, and what's scheduled. */
 import * as Notifications from 'expo-notifications';
 import { registerCheckInBackgroundTask } from './backgroundTask';
 import { registerCheckInCategory } from './checkInNotification';
 import { startMealFollowUps } from './mealFollowUp';
+import { startNotificationSync } from './notificationSchedule';
+
+export { askForNotificationPermission, getNotificationPermission, type PermissionState } from './permission';
 
 let configured = false;
 
@@ -19,17 +22,7 @@ export async function configureNotifications(): Promise<void> {
     }),
   });
   startMealFollowUps();
+  startNotificationSync();
   await registerCheckInCategory();
   await registerCheckInBackgroundTask();
-}
-
-export type PermissionState = 'granted' | 'denied' | 'undetermined';
-
-/** Ask for permission if we haven't yet. iOS only lets us ask once, so call this at a deliberate moment. */
-export async function ensureNotificationPermission(): Promise<PermissionState> {
-  const current = await Notifications.getPermissionsAsync();
-  if (current.granted) return 'granted';
-  if (!current.canAskAgain) return 'denied';
-  const asked = await Notifications.requestPermissionsAsync();
-  return asked.granted ? 'granted' : asked.canAskAgain ? 'undetermined' : 'denied';
 }
