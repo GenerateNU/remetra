@@ -1,5 +1,5 @@
 import { apiClient } from '../client';
-import { mealPlanService } from '../meal_plan_service';
+import { mealPlanService, plannedMealCount } from '../meal_plan_service';
 import { recipeService } from '../recipe_service';
 import { toDayKey } from '../../utils/dayKey';
 
@@ -25,19 +25,19 @@ describe('mealPlanService against the API', () => {
     expect(client.get).toHaveBeenCalledWith('/meal-plans/week', { params: { tz: 'America/New_York' } });
   });
 
-  it('plans and clears a day', async () => {
-    client.put.mockResolvedValue({ data: { date: '2026-12-01', recipe: null } });
+  it('plans and clears one meal', async () => {
+    client.put.mockResolvedValue({ data: { date: '2026-12-01', meal: 'lunch', recipe: {} } });
     client.delete.mockResolvedValue({});
 
-    await mealPlanService.planDay('2026-12-01', 'curry');
-    await mealPlanService.clearDay('2026-12-01');
+    await mealPlanService.planMeal('2026-12-01', 'lunch', 'curry');
+    await mealPlanService.clearMeal('2026-12-01', 'lunch');
 
     expect(client.put).toHaveBeenCalledWith(
-      '/meal-plans/2026-12-01',
+      '/meal-plans/2026-12-01/lunch',
       { recipe_id: 'curry' },
       { params: { tz: 'America/New_York' } }
     );
-    expect(client.delete).toHaveBeenCalledWith('/meal-plans/2026-12-01');
+    expect(client.delete).toHaveBeenCalledWith('/meal-plans/2026-12-01/lunch');
   });
 
   it("passes the backend's reason through", async () => {
@@ -46,14 +46,14 @@ describe('mealPlanService against the API', () => {
     client.get.mockRejectedValue(new Error('network'));
     client.delete.mockRejectedValue(new Error('network'));
 
-    await expect(mealPlanService.planDay('2026-12-01', 'curry')).rejects.toThrow(detail);
+    await expect(mealPlanService.planMeal('2026-12-01', 'dinner', 'curry')).rejects.toThrow(detail);
     await expect(mealPlanService.getWeek()).rejects.toThrow("Couldn't load this week's meals.");
-    await expect(mealPlanService.clearDay('2026-12-01')).rejects.toThrow("Couldn't clear that day.");
+    await expect(mealPlanService.clearMeal('2026-12-01', 'dinner')).rejects.toThrow("Couldn't clear that meal.");
   });
 });
 
 describe('mealPlanService with sample data', () => {
-  it('keeps a plan for the current week without calling the API', async () => {
+  it('keeps each meal of the current week without calling the API', async () => {
     recipeService.useSampleData = true;
     const today = toDayKey(new Date());
 
@@ -62,12 +62,24 @@ describe('mealPlanService with sample data', () => {
     expect(empty.days.map((d) => d.date)).toContain(today);
     expect(new Date(empty.start + 'T00:00').getDay()).toBe(0);
 
-    const planned = await mealPlanService.planDay(today, 'sample-lemon-salmon');
-    expect(planned.recipe?.title).toBe('Lemon herb salmon with jasmine rice');
+    const planned = await mealPlanService.planMeal(today, 'lunch', 'sample-lemon-salmon');
+    expect(planned.recipe.title).toBe('Lemon herb salmon with jasmine rice');
+    await mealPlanService.planMeal(today, 'breakfast', 'sample-overnight-oats');
 
-    await mealPlanService.clearDay(today);
+    const todayMeals = (await mealPlanService.getWeek()).days.find((d) => d.date === today)!.meals;
+    expect(todayMeals.lunch?.id).toBe('sample-lemon-salmon');
+    expect(todayMeals.dinner).toBeNull();
+    expect(plannedMealCount(todayMeals)).toBe(2);
+
+    await mealPlanService.clearMeal(today, 'lunch');
+    await mealPlanService.clearMeal(today, 'breakfast');
     const after = await mealPlanService.getWeek();
-    expect(after.days.every((d) => d.recipe === null)).toBe(true);
+    expect(after.days.every((d) => plannedMealCount(d.meals) === 0)).toBe(true);
     expect(client.get).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unknown sample recipe', async () => {
+    recipeService.useSampleData = true;
+    await expect(mealPlanService.planMeal('2026-12-01', 'lunch', 'nope')).rejects.toThrow('Recipe not found');
   });
 });

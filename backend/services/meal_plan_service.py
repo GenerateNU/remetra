@@ -1,8 +1,9 @@
 """Business rules for "This week's meals".
 
-Weeks run Sunday to Saturday on the user's own clock (the timezone the device sends), so a plan
-made late on Saturday night belongs to that Saturday. Users can plan today and the rest of the
-current week; earlier days are read-only.
+Each day has three meals (breakfast, lunch, dinner), each with at most one recipe. Weeks run
+Sunday to Saturday on the user's own clock (the timezone the device sends), so a plan made late on
+Saturday night belongs to that Saturday. Users can plan today and the rest of the current week;
+earlier days are read-only.
 """
 
 import datetime as dt
@@ -14,7 +15,8 @@ from sqlalchemy.orm import Session
 
 from local_day import parse_timezone, to_local_date
 from repositories.meal_plan_repository import MealPlanRepository
-from schemas.meal_plan import PlannedDay, WeekPlanResponse
+from schemas.meal_plan import DayMeals, MealType, PlannedDay, PlannedMeal, WeekPlanResponse
+from schemas.recipe import RecipeListItem
 from services.recipe_service import RecipeService
 
 DAYS_IN_WEEK = 7
@@ -51,26 +53,30 @@ class MealPlanService:
         start = week_start(today)
         end = start + dt.timedelta(days=DAYS_IN_WEEK - 1)
 
-        plans = {plan.plan_date: plan.recipe_id for plan in self.repo.get_range(db, username, start, end)}
+        plans = self.repo.get_range(db, username, start, end)
         # Recipes the user now avoids drop out of the week, the same way they drop out of the Cookbook
-        summaries = self.recipes.summaries_for(db, username, set(plans.values()))
+        summaries = self.recipes.summaries_for(db, username, {plan.recipe_id for plan in plans})
+        by_day: dict[dt.date, dict[str, RecipeListItem]] = {}
+        for plan in plans:
+            if plan.recipe_id in summaries:
+                by_day.setdefault(plan.plan_date, {})[plan.meal_type] = summaries[plan.recipe_id]
 
         days = []
         for offset in range(DAYS_IN_WEEK):
             day = start + dt.timedelta(days=offset)
-            recipe_id = plans.get(day)
-            days.append(PlannedDay(date=day, recipe=summaries.get(recipe_id) if recipe_id else None))
+            days.append(PlannedDay(date=day, meals=DayMeals(**by_day.get(day, {}))))
         return WeekPlanResponse(start=start, today=today, days=days)
 
-    def plan_day(
+    def plan_meal(
         self,
         db: Session,
         username: str,
         plan_date: dt.date,
+        meal: MealType,
         recipe_id: UUID,
         tz: str,
         now: Optional[datetime] = None,
-    ) -> PlannedDay:
+    ) -> PlannedMeal:
         self._check_plannable(plan_date, tz, now)
         if not self.recipes.repo.get_by_id(db, recipe_id):
             raise RecipeNotFoundError()
@@ -78,11 +84,11 @@ class MealPlanService:
         if not summary:
             raise RecipeNotAllowedError()
 
-        self.repo.upsert_day(db, username, plan_date, recipe_id)
-        return PlannedDay(date=plan_date, recipe=summary)
+        self.repo.upsert_meal(db, username, plan_date, meal.value, recipe_id)
+        return PlannedMeal(date=plan_date, meal=meal, recipe=summary)
 
-    def clear_day(self, db: Session, username: str, plan_date: dt.date) -> bool:
-        return self.repo.delete_day(db, username, plan_date)
+    def clear_meal(self, db: Session, username: str, plan_date: dt.date, meal: MealType) -> bool:
+        return self.repo.delete_meal(db, username, plan_date, meal.value)
 
     def _check_plannable(self, plan_date: dt.date, tz: str, now: Optional[datetime]) -> None:
         today = self.today(tz, now)

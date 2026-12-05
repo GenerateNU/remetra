@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ForkKnife, Plus } from 'lucide-react-native';
-import type { PlannedDay } from '../../api/meal_plan_service';
+import { MEAL_TYPES, PlannedDay, plannedMealCount } from '../../api/meal_plan_service';
 import { parseDayKey } from '../../utils/dayKey';
 import { colors } from '../cookbookTheme';
 
@@ -20,19 +20,24 @@ interface PlanDayTileProps {
 }
 
 /**
- * One day in the week row. Planned days show a fork and knife on a muted fill, open days a plus on
- * a dashed outline, and today gets a dark outline. Past open days can't be planned, so they fade.
+ * One day in the week row. Days with a meal planned show a fork and knife on a muted fill, open
+ * days a plus on a dashed outline, and today gets a dark outline. Three dots under the icon fill
+ * in for breakfast, lunch, and dinner. Past days with nothing planned can't be planned, so they fade.
  */
 export function PlanDayTile({ day, today, onPress }: PlanDayTileProps) {
-  const planned = day.recipe !== null;
+  const count = plannedMealCount(day.meals);
+  const planned = count > 0;
   const isToday = day.date === today;
   const isPast = day.date < today;
   const disabled = isPast && !planned;
   const Icon = planned ? ForkKnife : Plus;
 
-  const name = weekdayName(day.date);
-  const status = planned ? day.recipe!.title : isPast ? 'not planned' : 'nothing planned, tap to plan';
-  const label = `${name}${isToday ? ', today' : ''}, ${status}`;
+  const status = planned
+    ? `${count} of 3 meals planned`
+    : isPast
+      ? 'nothing planned'
+      : 'nothing planned, tap to plan';
+  const label = `${weekdayName(day.date)}${isToday ? ', today' : ''}, ${status}`;
 
   return (
     <TouchableOpacity
@@ -41,15 +46,15 @@ export function PlanDayTile({ day, today, onPress }: PlanDayTileProps) {
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
-      style={[
-        styles.tile,
-        planned ? styles.planned : styles.open,
-        isToday && styles.today,
-        disabled && styles.past,
-      ]}
+      style={[styles.tile, planned ? styles.planned : styles.open, isToday && styles.today, disabled && styles.past]}
     >
       <Text style={styles.label}>{SHORT_DAYS[parseDayKey(day.date).getDay()]}</Text>
       <Icon size={16} color={colors.textTertiary} />
+      <View style={styles.dots}>
+        {MEAL_TYPES.map((meal) => (
+          <View key={meal} style={[styles.dot, day.meals[meal] && styles.dotFilled]} />
+        ))}
+      </View>
     </TouchableOpacity>
   );
 }
@@ -91,4 +96,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.12,
     color: colors.textTertiary,
   },
+  dots: { flexDirection: 'row', gap: 3 },
+  dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.borderDefault },
+  dotFilled: { backgroundColor: colors.textSecondary },
 });

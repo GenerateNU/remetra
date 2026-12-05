@@ -15,6 +15,7 @@ from models.recipe_ingredient import RecipeIngredient
 from models.user import User
 from models.user_ingredient import IngredientPreference, UserIngredient
 from repositories.meal_plan_repository import MealPlanRepository
+from schemas.meal_plan import DayMeals, MealType
 from services.meal_plan_service import (
     DayNotPlannableError,
     MealPlanService,
@@ -70,43 +71,57 @@ class TestMealPlanRepository:
         repo = MealPlanRepository()
         first, second = _make_recipe(db_session), _make_recipe(db_session)
 
-        repo.upsert_day(db_session, username, TUESDAY, first.id)
-        repo.upsert_day(db_session, username, TUESDAY, second.id)
+        repo.upsert_meal(db_session, username, TUESDAY, "dinner", first.id)
+        repo.upsert_meal(db_session, username, TUESDAY, "dinner", second.id)
 
         plans = repo.get_range(db_session, username, TUESDAY, TUESDAY)
         assert [p.recipe_id for p in plans] == [second.id]
+
+    def test_each_meal_of_a_day_is_kept_separately(self, db_session, username):
+        repo = MealPlanRepository()
+        recipe = _make_recipe(db_session)
+        for meal in ("breakfast", "lunch", "dinner"):
+            repo.upsert_meal(db_session, username, TUESDAY, meal, recipe.id)
+
+        plans = repo.get_range(db_session, username, TUESDAY, TUESDAY)
+        assert sorted(p.meal_type for p in plans) == ["breakfast", "dinner", "lunch"]
 
     def test_get_range_includes_both_ends_only(self, db_session, username):
         repo = MealPlanRepository()
         recipe = _make_recipe(db_session)
         days = [SUNDAY + dt.timedelta(days=offset) for offset in (-1, 0, 6, 7)]
         for day in days:
-            repo.upsert_day(db_session, username, day, recipe.id)
+            repo.upsert_meal(db_session, username, day, "dinner", recipe.id)
 
         plans = repo.get_range(db_session, username, SUNDAY, SUNDAY + dt.timedelta(days=6))
         assert [p.plan_date for p in plans] == [SUNDAY, SUNDAY + dt.timedelta(days=6)]
 
-    def test_delete_day(self, db_session, username):
+    def test_delete_meal_leaves_the_other_meals(self, db_session, username):
         repo = MealPlanRepository()
-        repo.upsert_day(db_session, username, TUESDAY, _make_recipe(db_session).id)
+        recipe = _make_recipe(db_session)
+        repo.upsert_meal(db_session, username, TUESDAY, "lunch", recipe.id)
+        repo.upsert_meal(db_session, username, TUESDAY, "dinner", recipe.id)
 
-        assert repo.delete_day(db_session, username, TUESDAY) is True
-        assert repo.delete_day(db_session, username, TUESDAY) is False
-        assert repo.get_day(db_session, username, TUESDAY) is None
+        assert repo.delete_meal(db_session, username, TUESDAY, "dinner") is True
+        assert repo.delete_meal(db_session, username, TUESDAY, "dinner") is False
+        assert repo.get_meal(db_session, username, TUESDAY, "dinner") is None
+        assert repo.get_meal(db_session, username, TUESDAY, "lunch") is not None
 
-    @pytest.mark.parametrize("method", ["upsert_day", "delete_day"])
+    @pytest.mark.parametrize("method", ["upsert_meal", "delete_meal"])
     def test_write_errors_roll_back(self, method):
         repo = MealPlanRepository()
         db = MagicMock()
         db.commit.side_effect = RuntimeError("db down")
-        with patch.object(repo, "get_day", return_value=MagicMock()):
-            args = (db, "someone", TUESDAY, uuid4()) if method == "upsert_day" else (db, "someone", TUESDAY)
+        with patch.object(repo, "get_meal", return_value=MagicMock()):
+            args = (db, "someone", TUESDAY, "dinner")
+            if method == "upsert_meal":
+                args += (uuid4(),)
             with pytest.raises(RuntimeError):
                 getattr(repo, method)(*args)
         db.rollback.assert_called_once()
 
     def test_deleting_a_user_removes_their_plans(self, db_session, username):
-        MealPlanRepository().upsert_day(db_session, username, TUESDAY, _make_recipe(db_session).id)
+        MealPlanRepository().upsert_meal(db_session, username, TUESDAY, "dinner", _make_recipe(db_session).id)
 
         db_session.delete(db_session.get(User, username))
         db_session.commit()
@@ -123,59 +138,64 @@ class TestMealPlanService:
         with pytest.raises(ValueError):
             MealPlanService().today("Not/AZone", NOW)
 
-    def test_week_has_seven_days_with_planned_recipes(self, db_session, username):
+    def test_week_has_seven_days_with_each_meal(self, db_session, username):
         service = MealPlanService()
-        recipe = _make_recipe(db_session, "Coconut lentil curry")
-        service.plan_day(db_session, username, TUESDAY, recipe.id, NY, NOW)
+        oats, curry = _make_recipe(db_session, "Overnight oats"), _make_recipe(db_session, "Coconut lentil curry")
+        service.plan_meal(db_session, username, TUESDAY, MealType.BREAKFAST, oats.id, NY, NOW)
+        service.plan_meal(db_session, username, TUESDAY, MealType.DINNER, curry.id, NY, NOW)
 
         week = service.get_week(db_session, username, NY, NOW)
 
         assert week.start == SUNDAY
         assert week.today == TUESDAY
         assert [d.date for d in week.days] == [SUNDAY + dt.timedelta(days=i) for i in range(7)]
-        planned = {d.date: d.recipe.id for d in week.days if d.recipe}
-        assert planned == {TUESDAY: recipe.id}
+        tuesday = next(d for d in week.days if d.date == TUESDAY).meals
+        assert (tuesday.breakfast.id, tuesday.lunch, tuesday.dinner.id) == (oats.id, None, curry.id)
+        assert all(d.meals == DayMeals() for d in week.days if d.date != TUESDAY)
 
     def test_week_skips_a_recipe_the_user_now_avoids(self, db_session, username):
         service = MealPlanService()
         recipe = _make_recipe(db_session)
-        service.plan_day(db_session, username, TUESDAY, recipe.id, NY, NOW)
+        service.plan_meal(db_session, username, TUESDAY, MealType.LUNCH, recipe.id, NY, NOW)
 
         _avoid_ingredient_in(db_session, recipe, username)
 
         week = service.get_week(db_session, username, NY, NOW)
-        assert all(d.recipe is None for d in week.days)
+        assert all(d.meals == DayMeals() for d in week.days)
 
     def test_can_plan_today_and_later_this_week(self, db_session, username):
         service = MealPlanService()
         recipe = _make_recipe(db_session)
 
-        assert service.plan_day(db_session, username, TUESDAY, recipe.id, NY, NOW).recipe.id == recipe.id
+        planned = service.plan_meal(db_session, username, TUESDAY, MealType.DINNER, recipe.id, NY, NOW)
+        assert (planned.meal, planned.recipe.id) == (MealType.DINNER, recipe.id)
         saturday = SUNDAY + dt.timedelta(days=6)
-        assert service.plan_day(db_session, username, saturday, recipe.id, NY, NOW).date == saturday
+        assert service.plan_meal(db_session, username, saturday, MealType.LUNCH, recipe.id, NY, NOW).date == saturday
 
     @pytest.mark.parametrize("day", [TUESDAY - dt.timedelta(days=1), SUNDAY + dt.timedelta(days=7)])
     def test_cannot_plan_earlier_days_or_next_week(self, db_session, username, day):
         with pytest.raises(DayNotPlannableError):
-            MealPlanService().plan_day(db_session, username, day, _make_recipe(db_session).id, NY, NOW)
+            MealPlanService().plan_meal(
+                db_session, username, day, MealType.DINNER, _make_recipe(db_session).id, NY, NOW
+            )
 
     def test_unknown_recipe(self, db_session, username):
         with pytest.raises(RecipeNotFoundError):
-            MealPlanService().plan_day(db_session, username, TUESDAY, uuid4(), NY, NOW)
+            MealPlanService().plan_meal(db_session, username, TUESDAY, MealType.DINNER, uuid4(), NY, NOW)
 
     def test_recipe_with_an_avoided_ingredient_is_rejected(self, db_session, username):
         recipe = _make_recipe(db_session)
         _avoid_ingredient_in(db_session, recipe, username)
 
         with pytest.raises(RecipeNotAllowedError):
-            MealPlanService().plan_day(db_session, username, TUESDAY, recipe.id, NY, NOW)
-        assert MealPlanRepository().get_day(db_session, username, TUESDAY) is None
+            MealPlanService().plan_meal(db_session, username, TUESDAY, MealType.DINNER, recipe.id, NY, NOW)
+        assert MealPlanRepository().get_meal(db_session, username, TUESDAY, "dinner") is None
 
-    def test_clear_day(self, db_session, username):
+    def test_clear_meal(self, db_session, username):
         service = MealPlanService()
-        service.plan_day(db_session, username, TUESDAY, _make_recipe(db_session).id, NY, NOW)
-        assert service.clear_day(db_session, username, TUESDAY) is True
-        assert service.clear_day(db_session, username, TUESDAY) is False
+        service.plan_meal(db_session, username, TUESDAY, MealType.BREAKFAST, _make_recipe(db_session).id, NY, NOW)
+        assert service.clear_meal(db_session, username, TUESDAY, MealType.BREAKFAST) is True
+        assert service.clear_meal(db_session, username, TUESDAY, MealType.BREAKFAST) is False
 
 
 class TestRecipeSummaries:
@@ -196,62 +216,61 @@ class TestMealPlanRouter:
     def _today(self) -> dt.date:
         return MealPlanService().today("UTC")
 
+    def _put(self, test_client, day: dt.date, meal: str, recipe_id, tz: str = "UTC"):
+        return test_client.put(
+            f"/meal-plans/{day.isoformat()}/{meal}", params={"tz": tz}, json={"recipe_id": str(recipe_id)}
+        )
+
     def test_week_starts_empty(self, test_client, authenticated_user):
         response = test_client.get("/meal-plans/week", params={"tz": "UTC"})
 
         assert response.status_code == 200, response.text
         body = response.json()
         assert len(body["days"]) == 7
-        assert all(day["recipe"] is None for day in body["days"])
+        assert all(day["meals"] == {"breakfast": None, "lunch": None, "dinner": None} for day in body["days"])
         assert body["today"] == self._today().isoformat()
 
     def test_plan_then_read_then_clear(self, test_client, db_session, authenticated_user):
         recipe = _make_recipe(db_session)
-        today = self._today().isoformat()
+        today = self._today()
 
-        put = test_client.put(f"/meal-plans/{today}", params={"tz": "UTC"}, json={"recipe_id": str(recipe.id)})
+        put = self._put(test_client, today, "lunch", recipe.id)
         assert put.status_code == 200, put.text
+        assert put.json()["meal"] == "lunch"
         assert put.json()["recipe"]["title"] == recipe.title
 
         week = test_client.get("/meal-plans/week", params={"tz": "UTC"}).json()
-        assert [d["date"] for d in week["days"] if d["recipe"]] == [today]
+        planned = [(d["date"], meal) for d in week["days"] for meal, r in d["meals"].items() if r]
+        assert planned == [(today.isoformat(), "lunch")]
 
-        assert test_client.delete(f"/meal-plans/{today}").status_code == 204
+        assert test_client.delete(f"/meal-plans/{today.isoformat()}/lunch").status_code == 204
         week = test_client.get("/meal-plans/week", params={"tz": "UTC"}).json()
-        assert all(d["recipe"] is None for d in week["days"])
+        assert all(not any(d["meals"].values()) for d in week["days"])
 
-    def test_clearing_an_open_day_still_succeeds(self, test_client, authenticated_user):
-        assert test_client.delete(f"/meal-plans/{self._today().isoformat()}").status_code == 204
+    def test_clearing_an_open_meal_still_succeeds(self, test_client, authenticated_user):
+        assert test_client.delete(f"/meal-plans/{self._today().isoformat()}/breakfast").status_code == 204
+
+    def test_unknown_meal_is_422(self, test_client, db_session, authenticated_user):
+        assert self._put(test_client, self._today(), "brunch", _make_recipe(db_session).id).status_code == 422
+        assert test_client.delete(f"/meal-plans/{self._today().isoformat()}/brunch").status_code == 422
 
     def test_past_day_is_rejected(self, test_client, db_session, authenticated_user):
-        yesterday = (self._today() - dt.timedelta(days=1)).isoformat()
-        response = test_client.put(
-            f"/meal-plans/{yesterday}", params={"tz": "UTC"}, json={"recipe_id": str(_make_recipe(db_session).id)}
-        )
-        assert response.status_code == 422
+        yesterday = self._today() - dt.timedelta(days=1)
+        assert self._put(test_client, yesterday, "dinner", _make_recipe(db_session).id).status_code == 422
 
     def test_unknown_recipe_is_404(self, test_client, authenticated_user):
-        response = test_client.put(
-            f"/meal-plans/{self._today().isoformat()}", params={"tz": "UTC"}, json={"recipe_id": str(uuid4())}
-        )
-        assert response.status_code == 404
+        assert self._put(test_client, self._today(), "dinner", uuid4()).status_code == 404
 
     def test_avoided_recipe_is_422(self, test_client, db_session, authenticated_user):
         recipe = _make_recipe(db_session)
         _avoid_ingredient_in(db_session, recipe, authenticated_user["username"])
-        response = test_client.put(
-            f"/meal-plans/{self._today().isoformat()}", params={"tz": "UTC"}, json={"recipe_id": str(recipe.id)}
-        )
+        response = self._put(test_client, self._today(), "dinner", recipe.id)
         assert response.status_code == 422
         assert "avoid" in response.json()["detail"]
 
     def test_bad_timezone_is_422(self, test_client, db_session, authenticated_user):
         assert test_client.get("/meal-plans/week", params={"tz": "Not/AZone"}).status_code == 422
-        response = test_client.put(
-            f"/meal-plans/{self._today().isoformat()}",
-            params={"tz": "Not/AZone"},
-            json={"recipe_id": str(_make_recipe(db_session).id)},
-        )
+        response = self._put(test_client, self._today(), "dinner", _make_recipe(db_session).id, tz="Not/AZone")
         assert response.status_code == 422
 
     def test_timezone_is_required(self, test_client, authenticated_user):
