@@ -12,7 +12,6 @@ import { EditMedicationsScreen } from '../../screens/main/EditMedicationsScreen'
 import { AskRemetraScreen } from '../../screens/main/AskRemetraScreen';
 import type { AskEntry } from '../../types/chat';
 import { EditTimezoneScreen } from '../../screens/main/EditTimezoneScreen';
-import { WeeklyResultsScreen } from '../../screens/main/WeeklyResultsScreen';
 
 export type MainStackParamList = {
   Tabs: undefined;
@@ -26,7 +25,6 @@ export type MainStackParamList = {
   EditConditions: undefined;
   EditMedications: undefined;
   EditTimezone: undefined;
-  WeeklyResults: undefined;
 };
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
