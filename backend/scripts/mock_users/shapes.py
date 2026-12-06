@@ -57,7 +57,7 @@ class SymptomEvent:
 
 @dataclass
 class MockUserData:
-    username: str  # always starts with USERNAME_PREFIX
+    username: str  # starts with USERNAME_PREFIX unless save_users re-points it at an existing user
     user_type: UserType
     foods: list[MockFood] = field(default_factory=list)
     meals: list[MealLog] = field(default_factory=list)

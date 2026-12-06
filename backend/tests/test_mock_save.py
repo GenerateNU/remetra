@@ -210,9 +210,20 @@ def test_clerk_user_id_links_only_the_first_user(db_session):
     assert db_session.get(User, users[1].username).clerk_user_id is None
 
 
-def test_clerk_user_id_already_taken_by_a_real_user_raises(db_session):
+def test_clerk_user_id_of_a_real_user_seeds_that_user_and_keeps_their_row(db_session):
     db_session.add(User(username="casey", email="casey@example.com", clerk_user_id="user_abc"))
+    db_session.flush()
+    db_session.add(Food(name="Old food", ingredients=["x"], username="casey"))
     db_session.commit()
+    users = generate_users(3, 1, END, days=5)
 
-    with pytest.raises(ValueError, match="already belongs to 'casey'"):
-        save_users(db_session, generate_users(3, 1, END, days=5), clerk_user_id="user_abc")
+    save_users(db_session, users, clerk_user_id="user_abc")
+
+    with system_access():
+        names = set(db_session.scalars(select(Food.name).where(Food.username == "casey")))
+        meals = db_session.scalars(select(FoodLog).where(FoodLog.username == "casey")).all()
+    assert names == {f.name for f in users[0].foods}
+    assert len(meals) == len(users[0].meals)
+    assert db_session.get(User, "casey").clerk_user_id == "user_abc"
+    assert _mock_usernames(db_session) == set()
+    assert db_session.scalar(select(func.count()).select_from(User).where(User.username == "casey")) == 1
