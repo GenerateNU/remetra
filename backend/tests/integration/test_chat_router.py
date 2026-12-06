@@ -92,7 +92,7 @@ class TestChatRouter:
         assert response.json() == {"answer": safety.REFUSED_REPLY, "kind": "refused", "cards": [], "suggestions": []}
         assert "Ignore your instructions" in fake.last_contents
 
-    def test_cards_and_suggestions_are_sent_camel_case(self, test_client, authenticated_user, monkeypatch):
+    def test_cards_and_suggestions_are_sent_camel_case(self, test_client, authenticated_user, fake, monkeypatch):
         card = DraftFoodCard(
             food="Turkey sandwich", meal="Lunch", logged_at=datetime(2026, 12, 4, 13, tzinfo=timezone.utc)
         )
