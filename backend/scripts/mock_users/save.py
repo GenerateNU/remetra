@@ -1,6 +1,8 @@
 """Writes generated users straight to the database with bulk inserts, replacing any existing mock_ users."""
 
 import uuid
+from datetime import datetime, time, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -36,15 +38,28 @@ def clear_mock_users(db: Session) -> int:
     return removed
 
 
+def history_start(user: MockUserData) -> datetime | None:
+    """Local midnight (in TIMEZONE) of the user's earliest meal or symptom, or None if they have neither."""
+    stamps = [m.timestamp for m in user.meals] + [e.timestamp for e in user.symptoms]
+    if not stamps:
+        return None
+    zone = ZoneInfo(TIMEZONE)
+    return datetime.combine(min(stamps).astimezone(zone).date(), time(), zone)
+
+
 def _rows_by_model(users: list[MockUserData], clerk_user_id: str | None = None) -> list[tuple[type, list[dict]]]:
     """Insert rows per table, in foreign key order."""
     users_rows, foods, food_logs, symptoms, symptom_logs, health = [], [], [], [], [], []
     for user in users:
+        # Every row needs the same keys: a bulk insert builds its column list from the first row.
         users_rows.append(
             {
                 "username": user.username,
                 "email": f"{user.username}@mock.remetra.test",
                 "clerk_user_id": clerk_user_id if user is users[0] else None,
+                "timezone": TIMEZONE,
+                "disease": [],
+                "created_at": history_start(user) or datetime.now(timezone.utc),
             }
         )
 

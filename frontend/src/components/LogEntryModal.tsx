@@ -3,7 +3,7 @@ import { useState } from "react";
 import { X, Utensils, Stethoscope } from "lucide-react-native";
 
 import { LogEntry, ModalStep } from "../types/logs";
-import { FoodLogForm } from "./FoodLogForm";
+import { FoodLogForm, FoodPrefill } from "./FoodLogForm";
 import { KeyboardAvoider } from "./KeyboardAvoider";
 import { SymptomLogForm } from "./SymptomLogForm";
 
@@ -13,8 +13,9 @@ interface LogEntryModalProps {
   onLogEntry: (entry: LogEntry) => void;
   initialStep?: ModalStep;
   initialTimestamp?: Date;
+  foodPrefill?: FoodPrefill;
 }
-const LogEntryModal: React.FC<LogEntryModalProps> = ({ visible, onClose, onLogEntry, initialStep, initialTimestamp }) => {
+const LogEntryModal: React.FC<LogEntryModalProps> = ({ visible, onClose, onLogEntry, initialStep, initialTimestamp, foodPrefill }) => {
   const [step, setStep] = useState<ModalStep>(initialStep ?? "select_type");
   const [openSnapshot, setOpenSnapshot] = useState({ visible, initialStep });
 
@@ -87,6 +88,7 @@ const LogEntryModal: React.FC<LogEntryModalProps> = ({ visible, onClose, onLogEn
 
             {step === "food" && (
               <FoodLogForm 
+              prefill={foodPrefill}
               onSubmit={handleSubmit} 
               onBack={() => setStep("select_type")}
               onCloseModal={handleClose}

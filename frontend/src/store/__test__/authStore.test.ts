@@ -1,5 +1,6 @@
 import { useAuthStore } from "../useAuthStore";
 import { authService } from "../../api/auth_service";
+import { deviceTimeZone } from "../../utils/timezone";
 import { clerkSignIn, clerkSignOut, clerkSignUp } from "../../auth/clerkSession";
 
 jest.mock("../../api/auth_service", () => ({
@@ -17,6 +18,7 @@ jest.mock("../../auth/clerkSession", () => ({
 }));
 
 const mockGetMe = authService.getMe as jest.Mock;
+const mockUpdateProfile = authService.updateProfile as jest.Mock;
 const mockClerkSignIn = clerkSignIn as jest.Mock;
 const mockClerkSignUp = clerkSignUp as jest.Mock;
 const mockClerkSignOut = clerkSignOut as jest.Mock;
@@ -43,6 +45,7 @@ describe("AuthStore navigation states", () => {
     mockGetMe.mockResolvedValue({
       username: "testuser",
       email: "testuser@example.com",
+      timezone: "America/New_York",
     });
   });
 
@@ -115,6 +118,124 @@ describe("AuthStore navigation states", () => {
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
   });
 
+  test("an empty disease list means onboarding is already finished", async () => {
+    mockGetMe.mockResolvedValue({
+      username: "testuser",
+      email: "testuser@example.com",
+      timezone: "America/New_York",
+      disease: [],
+    });
+
+    await useAuthStore.getState().login({
+      username: "testuser",
+      password: "password123",
+    });
+
+    expect(useAuthStore.getState().hasCompletedOnboarding).toBe(true);
+    expect(getInitialScreen()).toBe("main");
+  });
+
+  test("saved diagnoses mean onboarding is already finished", async () => {
+    mockGetMe.mockResolvedValue({
+      username: "testuser",
+      email: "testuser@example.com",
+      timezone: "America/New_York",
+      disease: ["Celiac disease"],
+    });
+
+    await useAuthStore.getState().login({
+      username: "testuser",
+      password: "password123",
+    });
+
+    expect(useAuthStore.getState().hasCompletedOnboarding).toBe(true);
+    expect(getInitialScreen()).toBe("main");
+  });
+
+  test("a date of birth alone does not skip onboarding", async () => {
+    mockGetMe.mockResolvedValue({
+      username: "testuser",
+      email: "testuser@example.com",
+      timezone: "America/New_York",
+      dob: "2000-01-01",
+      disease: null,
+    });
+
+    await useAuthStore.getState().login({
+      username: "testuser",
+      password: "password123",
+    });
+
+    expect(useAuthStore.getState().hasCompletedOnboarding).toBe(false);
+    expect(getInitialScreen()).toBe("onboarding");
+  });
+
+  test("logout then login follows the server profile", async () => {
+    mockGetMe.mockResolvedValue({
+      username: "testuser",
+      email: "testuser@example.com",
+      timezone: "America/New_York",
+      disease: ["IBS"],
+    });
+    await useAuthStore.getState().login({
+      username: "testuser",
+      password: "password123",
+    });
+    expect(useAuthStore.getState().hasCompletedOnboarding).toBe(true);
+
+    useAuthStore.getState().logout();
+
+    mockGetMe.mockResolvedValue({
+      username: "testuser",
+      email: "testuser@example.com",
+      timezone: "America/New_York",
+      disease: null,
+    });
+    await useAuthStore.getState().login({
+      username: "testuser",
+      password: "password123",
+    });
+    expect(useAuthStore.getState().hasCompletedOnboarding).toBe(false);
+    expect(getInitialScreen()).toBe("onboarding");
+
+    mockGetMe.mockResolvedValue({
+      username: "testuser",
+      email: "testuser@example.com",
+      timezone: "America/New_York",
+      disease: [],
+    });
+    await useAuthStore.getState().login({
+      username: "testuser",
+      password: "password123",
+    });
+    expect(useAuthStore.getState().hasCompletedOnboarding).toBe(true);
+    expect(getInitialScreen()).toBe("main");
+  });
+
+  test("refreshProfile drops a local completion flag when disease is null", async () => {
+    mockGetMe.mockResolvedValue({
+      username: "testuser",
+      email: "testuser@example.com",
+      timezone: "America/New_York",
+      disease: ["IBS"],
+    });
+    await useAuthStore.getState().login({
+      username: "testuser",
+      password: "password123",
+    });
+
+    mockGetMe.mockResolvedValue({
+      username: "testuser",
+      email: "testuser@example.com",
+      timezone: "America/New_York",
+      dob: "2000-01-01",
+      disease: null,
+    });
+    await useAuthStore.getState().refreshProfile();
+
+    expect(useAuthStore.getState().hasCompletedOnboarding).toBe(false);
+  });
+
   test("logout clears the session and signs out of Clerk", async () => {
     await useAuthStore.getState().login({
       username: "testuser",
@@ -129,5 +250,61 @@ describe("AuthStore navigation states", () => {
     expect(useAuthStore.getState().hasCompletedOnboarding).toBe(false);
     expect(useAuthStore.getState().user.email).toBeNull();
     expect(getInitialScreen()).toBe("auth");
+  });
+});
+
+describe("timezone at sign-in", () => {
+  const me = { username: "testuser", email: "testuser@example.com" };
+
+  beforeEach(() => {
+    resetStore();
+    jest.clearAllMocks();
+    mockClerkSignIn.mockResolvedValue(undefined);
+    mockClerkSignUp.mockResolvedValue(undefined);
+    mockGetMe.mockResolvedValue({ ...me, timezone: null });
+    mockUpdateProfile.mockResolvedValue({ ...me, timezone: deviceTimeZone() });
+  });
+
+  test("login fills an empty timezone with the device timezone", async () => {
+    await useAuthStore.getState().login({ username: "testuser", password: "password123" });
+
+    expect(mockUpdateProfile).toHaveBeenCalledWith({ timezone: deviceTimeZone() });
+    expect(useAuthStore.getState().user.timezone).toBe(deviceTimeZone());
+  });
+
+  test("login keeps a saved timezone", async () => {
+    mockGetMe.mockResolvedValue({ ...me, timezone: "Europe/Paris" });
+
+    await useAuthStore.getState().login({ username: "testuser", password: "password123" });
+
+    expect(mockUpdateProfile).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().user.timezone).toBe("Europe/Paris");
+  });
+
+  test("register fills an empty timezone", async () => {
+    await useAuthStore
+      .getState()
+      .register({ username: "testuser", email: "testuser@example.com", password: "password123" });
+
+    expect(mockUpdateProfile).toHaveBeenCalledWith({ timezone: deviceTimeZone() });
+    expect(useAuthStore.getState().user.timezone).toBe(deviceTimeZone());
+  });
+
+  test("refreshProfile fills an empty timezone", async () => {
+    await useAuthStore.getState().refreshProfile();
+
+    expect(mockUpdateProfile).toHaveBeenCalledWith({ timezone: deviceTimeZone() });
+    expect(useAuthStore.getState().user.timezone).toBe(deviceTimeZone());
+  });
+
+  test("a failed timezone save does not fail login", async () => {
+    mockUpdateProfile.mockRejectedValue(new Error("network"));
+
+    await expect(
+      useAuthStore.getState().login({ username: "testuser", password: "password123" })
+    ).resolves.toBeUndefined();
+
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    expect(useAuthStore.getState().user.timezone).toBeNull();
   });
 });
