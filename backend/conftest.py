@@ -16,6 +16,9 @@ Common use cases (Most likely what we'll do):
 
 import os
 
+# The test client runs the app lifespan; keep it from starting a real nightly pass.
+os.environ["NIGHTLY_SCHEDULER_ENABLED"] = "false"
+
 import pytest
 from sqlalchemy import create_engine, text
 

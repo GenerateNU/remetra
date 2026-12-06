@@ -2,10 +2,11 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authService, MeResponse } from '../api/auth_service';
-import { clerkSignIn, clerkSignOut, clerkSignUp } from '../auth/clerkSession';
+import { clerkFinishSignUp, clerkSignIn, clerkSignOut } from '../auth/clerkSession';
 import { useBankStore } from './bankStore';
 import { useOnboardingStore } from './onboardingStore';
 import { useCalendarStore } from './calendarStore';
+import { deviceTimeZone } from '../utils/timezone';
 
 interface UserProfile {
   id: string | null;
@@ -17,16 +18,11 @@ interface UserProfile {
   weight: number | null;
   disease: string[];
   medication: string[];
+  timezone: string | null;
 }
 
 interface LoginPayload {
   username: string;
-  password: string;
-}
-
-interface RegisterPayload {
-  username: string;
-  email: string;
   password: string;
 }
 
@@ -38,7 +34,8 @@ interface AuthState {
 
 interface AuthActions {
   login: (payload: LoginPayload) => Promise<void>;
-  register: (payload: RegisterPayload) => Promise<void>;
+  /** Starts the session for a sign-up whose email was just verified, then loads the profile. */
+  finishSignUp: () => Promise<void>;
   setSignedIn: () => void;
   clearLocal: () => void;
   logout: () => void;
@@ -60,6 +57,7 @@ const initialUserProfile: UserProfile = {
   weight: null,
   disease: [],
   medication: [],
+  timezone: null,
 };
 
 const mapMeToUser = (me: MeResponse): UserProfile => ({
@@ -72,7 +70,18 @@ const mapMeToUser = (me: MeResponse): UserProfile => ({
   weight: me.weight ?? null,
   disease: me.disease ?? [],
   medication: me.medication ?? [],
+  timezone: me.timezone ?? null,
 });
+
+// A user with no saved timezone gets the device's. A failed save must not block sign-in.
+async function withTimezone(me: MeResponse): Promise<MeResponse> {
+  if (me.timezone) return me;
+  try {
+    return await authService.updateProfile({ timezone: deviceTimeZone() });
+  } catch {
+    return me;
+  }
+}
 
 // disease stays null until onboarding is saved. [] means they finished and skipped conditions.
 const marksOnboarding = (me: MeResponse) => me.disease != null;
@@ -96,7 +105,7 @@ export const useAuthStore = create<AuthStore>()(
 
       login: async (payload) => {
         await clerkSignIn(payload.username, payload.password);
-        const me = await authService.getMe();
+        const me = await withTimezone(await authService.getMe());
         set({
           user: mapMeToUser(me),
           isAuthenticated: true,
@@ -104,9 +113,9 @@ export const useAuthStore = create<AuthStore>()(
         });
       },
 
-      register: async (payload) => {
-        await clerkSignUp(payload.username, payload.email, payload.password);
-        const me = await authService.getMe();
+      finishSignUp: async () => {
+        await clerkFinishSignUp();
+        const me = await withTimezone(await authService.getMe());
         set({
           user: mapMeToUser(me),
           isAuthenticated: true,
@@ -146,7 +155,7 @@ export const useAuthStore = create<AuthStore>()(
         }),
 
       refreshProfile: async () => {
-        const me = await authService.getMe();
+        const me = await withTimezone(await authService.getMe());
         set({
           user: mapMeToUser(me),
           hasCompletedOnboarding: marksOnboarding(me),

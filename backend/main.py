@@ -4,6 +4,8 @@ Remetra API - Main application entry point.
 This module initializes the FastAPI application and registers all route handlers.
 """
 
+import asyncio
+import contextlib
 import logging
 from contextlib import asynccontextmanager
 
@@ -29,6 +31,7 @@ from routers.symptom_router import router as symptom_router
 from routers.tag_router import router as tag_router
 from routers.user_ingredient_router import router as user_ingredient_router
 from routers.voice_router import router as voice_router
+from services.nightly_scheduler import nightly_loop, scheduler_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +70,12 @@ async def lifespan(app: FastAPI):
             conn.commit()
         Base.metadata.create_all(bind=engine)
         _sync_schema()
+    task = asyncio.create_task(nightly_loop()) if engine is not None and scheduler_enabled() else None
     yield
+    if task is not None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 app = FastAPI(

@@ -352,6 +352,25 @@ At onboarding:
 
 Every night:
 
+The backend runs a pass at the top of every hour (UTC) and once at startup. A user's night ends at their
+local midnight (`users.timezone`; America/New_York if unset or unknown), so a pass at time `now` brings each
+user up to the most recent local midnight at or before `now`. Every user is checked on every pass, but only a
+user with a midnight since their last run does any work, so each user's night is applied within the hour after
+their own midnight (45 minutes at most for the :15, :30 and :45 offsets). Missed nights run one at a time,
+oldest first, each in its own transaction, so a restart or a failure leaves the same state as nightly runs
+would have. A user's first night starts at sign-up (`users.created_at`). A user who has not finished
+onboarding (`users.disease` is NULL) is skipped until they do. `just nightly` runs one pass by hand.
+
+*Future: an index on the next due night.* Each pass reads every user (`get_nightly_users`) and then each
+user's run marker, which is cheap at today's size but is 24 full scans a day. If that shows up as load
+(passes that update almost nobody still take noticeable time), add `next_night_end`, a UTC timestamp on `user_model_runs`
+with a b-tree index. It holds the first local midnight after `last_update` in the user's zone, so a pass
+reads `WHERE next_night_end <= now` and touches only the users who are due. `run_user_night` would set it in
+the same transaction that moves `last_update`; `PUT /auth/me` would recompute it when the timezone changes;
+onboarding would set it when it seeds the marker; and a one-time backfill would fill it from each user's
+current `last_update` and timezone. Indexing `users.timezone` instead does not work: whether a user is due
+also depends on `last_update` (users several nights behind) and on zones outside the picker's list.
+
 2. Take the symptoms logged since the last update; merge same-family symptoms within 3 hours.
 3. Subtract the expected reactions for the past 24 hours from every meal eaten in the past 60 hours
    (72 for SKIN).
