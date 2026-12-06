@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import { AuthScreen, FieldMessage, PrimaryButton } from '../../components/auth/AuthKit';
-import { ApiError } from '../../api/client';
+import { authMessage } from '../../auth/clerkSession';
 import { useAuthStore } from '../../store/useAuthStore';
 
 export function VerifiedScreen() {
@@ -18,7 +18,7 @@ export function VerifiedScreen() {
     try {
       await finishSignUp();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+      setError(authMessage(err));
       setLoading(false);
     }
   };

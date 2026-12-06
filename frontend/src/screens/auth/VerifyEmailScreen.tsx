@@ -9,13 +9,11 @@ import {
   FieldMessage,
   PrimaryButton,
   TextButton,
-  useResendTimer,
 } from '../../components/auth/AuthKit';
-import { AuthFlowError, clerkResendSignUpCode, clerkVerifySignUpEmail } from '../../auth/clerkSession';
+import { useResendTimer } from '../../components/auth/useResendTimer';
+import { AuthFlowError, authMessage, clerkResendSignUpCode, clerkVerifySignUpEmail } from '../../auth/clerkSession';
 import { useAppNavigation } from '../../navigation/hooks';
 import type { AuthStackParamList } from '../../navigation/stacks/AuthStack';
-
-const GENERIC = 'Something went wrong. Please try again.';
 
 export function VerifyEmailScreen() {
   const navigation = useAppNavigation();
@@ -40,7 +38,7 @@ export function VerifyEmailScreen() {
     } catch (err) {
       const isCode = err instanceof AuthFlowError && err.field === 'code';
       setWrongCode(isCode);
-      setError(err instanceof AuthFlowError ? err.message : GENERIC);
+      setError(authMessage(err));
     } finally {
       setVerifying(false);
     }
@@ -55,7 +53,7 @@ export function VerifyEmailScreen() {
       setNotice('We sent a new code.');
       restart();
     } catch (err) {
-      setError(err instanceof AuthFlowError ? err.message : GENERIC);
+      setError(authMessage(err));
     }
   };
 

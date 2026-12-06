@@ -15,13 +15,13 @@ import { getClerkInstance } from '@clerk/expo';
 import { ApiError } from '../api/client';
 
 export type AuthField = 'username' | 'email' | 'password' | 'code' | 'identifier' | 'general';
-export type AuthFailure = 'email_taken' | 'username_taken' | 'wrong_password' | 'wrong_code' | 'not_found' | 'other';
 
 export class AuthFlowError extends ApiError {
   constructor(
     message: string,
     readonly field: AuthField = 'general',
-    readonly failure: AuthFailure = 'other'
+    /** True when sign-up failed because the email already has an account. */
+    readonly emailTaken = false
   ) {
     super(message);
     this.name = 'AuthFlowError';
@@ -36,17 +36,20 @@ type ClerkFailure = {
   errors?: ClerkFailure[];
 };
 
-const GENERIC = 'Something went wrong. Please try again.';
+export const GENERIC_ERROR = 'Something went wrong. Please try again.';
+
+/** The message to show for any error thrown by the auth flow. */
+export const authMessage = (err: unknown): string => (err instanceof Error ? err.message : GENERIC_ERROR);
 
 function futureSignIn() {
   const future = getClerkInstance().client?.signIn?.__internal_future;
-  if (!future) throw new AuthFlowError(GENERIC);
+  if (!future) throw new AuthFlowError(GENERIC_ERROR);
   return future;
 }
 
 function futureSignUp() {
   const future = getClerkInstance().client?.signUp?.__internal_future;
-  if (!future) throw new AuthFlowError(GENERIC);
+  if (!future) throw new AuthFlowError(GENERIC_ERROR);
   return future;
 }
 
@@ -64,26 +67,26 @@ export function toAuthError(raw: ClerkFailure, flow: 'sign-in' | 'sign-up' | 've
   }
   if (code === 'form_identifier_exists') {
     return param === 'username'
-      ? new AuthFlowError('That username is taken. Try another.', 'username', 'username_taken')
-      : new AuthFlowError('There’s already an account with this email.', 'email', 'email_taken');
+      ? new AuthFlowError('That username is taken. Try another.', 'username')
+      : new AuthFlowError('There’s already an account with this email.', 'email', true);
   }
   if (code === 'form_code_incorrect' || code === 'verification_failed') {
     const message =
       flow === 'reset'
         ? 'That code didn’t work. Check your email or resend it.'
         : 'That code didn’t work. Check the email again or send a new code.';
-    return new AuthFlowError(message, 'code', 'wrong_code');
+    return new AuthFlowError(message, 'code');
   }
   if (code === 'verification_expired') {
-    return new AuthFlowError('That code has expired. Send a new one.', 'code', 'wrong_code');
+    return new AuthFlowError('That code has expired. Send a new one.', 'code');
   }
   if (code === 'form_password_incorrect') {
-    return new AuthFlowError('That password doesn’t match this username.', 'password', 'wrong_password');
+    return new AuthFlowError('That password doesn’t match this username.', 'password');
   }
   if (code === 'form_identifier_not_found') {
     return flow === 'reset'
-      ? new AuthFlowError('We couldn’t find an account with that username or email.', 'identifier', 'not_found')
-      : new AuthFlowError('We couldn’t find an account with that username.', 'username', 'not_found');
+      ? new AuthFlowError('We couldn’t find an account with that username or email.', 'identifier')
+      : new AuthFlowError('We couldn’t find an account with that username.', 'username');
   }
   if (code.startsWith('form_password') || param === 'password') {
     return new AuthFlowError(error.longMessage || error.message || 'Choose a different password.', 'password');
@@ -95,9 +98,9 @@ export function toAuthError(raw: ClerkFailure, flow: 'sign-in' | 'sign-up' | 've
     return new AuthFlowError(error.longMessage || 'Choose a different username.', 'username');
   }
   if (flow === 'sign-in') {
-    return new AuthFlowError('Incorrect username or password', 'password', 'wrong_password');
+    return new AuthFlowError('Incorrect username or password', 'password');
   }
-  return new AuthFlowError(error.longMessage || error.message || GENERIC);
+  return new AuthFlowError(error.longMessage || error.message || GENERIC_ERROR);
 }
 
 /**
@@ -152,7 +155,7 @@ export async function clerkSignIn(username: string, password: string): Promise<v
   // was cleared. Anything else (e.g. a second factor is needed) is not a finished login.
   const sessionId = createdSessionId();
   if (!sessionId) {
-    throw new AuthFlowError('Incorrect username or password', 'password', 'wrong_password');
+    throw new AuthFlowError('Incorrect username or password', 'password');
   }
   await getClerkInstance().setActive({ session: sessionId });
 }
@@ -199,13 +202,13 @@ export async function clerkResendSignUpCode(): Promise<void> {
 
 export async function clerkVerifySignUpEmail(code: string): Promise<void> {
   await run(futureSignUp().verifications.verifyEmailCode({ code }), 'verify');
-  if (futureSignUp().status !== 'complete' && !createdSessionId()) throw new AuthFlowError(GENERIC);
+  if (futureSignUp().status !== 'complete' && !createdSessionId()) throw new AuthFlowError(GENERIC_ERROR);
 }
 
 /** Starts the new account's session. The app then moves on to onboarding by itself. */
 export async function clerkFinishSignUp(): Promise<void> {
   const sessionId = createdSessionId();
-  if (!sessionId) throw new AuthFlowError(GENERIC);
+  if (!sessionId) throw new AuthFlowError(GENERIC_ERROR);
   // setActive directly: finalize() needs signUp.createdSessionId, which Clerk has already cleared
   await getClerkInstance().setActive({ session: sessionId });
 }

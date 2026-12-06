@@ -9,7 +9,7 @@ import {
   TextButton,
   TextField,
 } from '../../components/auth/AuthKit';
-import { AuthFlowError } from '../../auth/clerkSession';
+import { AuthFlowError, authMessage } from '../../auth/clerkSession';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useAppNavigation } from '../../navigation/hooks';
 
@@ -39,7 +39,7 @@ export function LoginScreen() {
       if (err instanceof AuthFlowError && (err.field === 'username' || err.field === 'password')) {
         setErrors({ [err.field]: err.message });
       } else {
-        setErrors({ general: err instanceof Error ? err.message : 'Something went wrong. Please try again.' });
+        setErrors({ general: authMessage(err) });
       }
       setLoading(false);
     }

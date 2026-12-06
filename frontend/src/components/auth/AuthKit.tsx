@@ -30,7 +30,7 @@ const SKIES = {
   peach: { top: 'rgb(246,221,234)', mid: 'rgb(252,231,225)', glow: 'rgb(255,184,148)', glowX: 78.6 },
 } as const;
 
-export type SkyTone = keyof typeof SKIES;
+type SkyTone = keyof typeof SKIES;
 
 export function AuthSky({ tone }: { tone: SkyTone }) {
   const sky = SKIES[tone];
@@ -253,13 +253,7 @@ export function TextField({ label, error, hint, secure = false, ...input }: Fiel
           </Pressable>
         ) : null}
       </View>
-      {message ? (
-        <Text
-          className={`font-figtree text-[12px] leading-4 ${error ? 'text-remetra-error-text' : 'text-remetra-text-tertiary'}`}
-        >
-          {message}
-        </Text>
-      ) : null}
+      {message ? <FieldMessage error={Boolean(error)}>{message}</FieldMessage> : null}
     </View>
   );
 }
@@ -337,24 +331,3 @@ export function InfoNote({ children }: { children: ReactNode }) {
     </View>
   );
 }
-
-// ---- Validation shared by the forms ----
-
-export const MIN_PASSWORD_LENGTH = 8;
-export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-export const USERNAME_PATTERN = /^[a-zA-Z0-9_]+$/;
-
-export function usernameError(username: string): string | undefined {
-  const value = username.trim();
-  if (!value) return 'Enter a username.';
-  if (value.length < 3) return 'Use at least 3 characters.';
-  if (!USERNAME_PATTERN.test(value)) return 'Use only letters, numbers and underscores.';
-  return undefined;
-}
-
-export function passwordError(password: string): string | undefined {
-  if (password.length < MIN_PASSWORD_LENGTH) return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
-  return undefined;
-}
-
-export { useResendTimer, RESEND_SECONDS } from './useResendTimer';

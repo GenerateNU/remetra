@@ -10,14 +10,12 @@ import {
   PrimaryButton,
   TextButton,
   TextField,
-  passwordError,
-  useResendTimer,
 } from '../../components/auth/AuthKit';
-import { AuthFlowError, clerkResendResetCode, clerkResetPassword } from '../../auth/clerkSession';
+import { passwordError } from '../../components/auth/authValidation';
+import { useResendTimer } from '../../components/auth/useResendTimer';
+import { AuthFlowError, authMessage, clerkResendResetCode, clerkResetPassword } from '../../auth/clerkSession';
 import { useAppNavigation } from '../../navigation/hooks';
 import type { AuthStackParamList } from '../../navigation/stacks/AuthStack';
-
-const GENERIC = 'Something went wrong. Please try again.';
 
 export function ResetPasswordScreen() {
   const navigation = useAppNavigation();
@@ -45,7 +43,7 @@ export function ResetPasswordScreen() {
       navigation.reset({ index: 1, routes: [{ name: 'Landing' }, { name: 'PasswordUpdated' }] });
     } catch (err) {
       if (err instanceof AuthFlowError && err.field === 'password') setPasswordMessage(err.message);
-      else setCodeError(err instanceof AuthFlowError ? err.message : GENERIC);
+      else setCodeError(authMessage(err));
       setLoading(false);
     }
   };
@@ -57,7 +55,7 @@ export function ResetPasswordScreen() {
       await clerkResendResetCode();
       restart();
     } catch (err) {
-      setCodeError(err instanceof AuthFlowError ? err.message : GENERIC);
+      setCodeError(authMessage(err));
     }
   };
 

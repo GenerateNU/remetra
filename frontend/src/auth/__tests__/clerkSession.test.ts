@@ -82,7 +82,7 @@ describe('leftover sessions', () => {
 
   test('session_exists is not reported as a wrong password', () => {
     const error = toAuthError({ errors: [{ code: 'session_exists' }] }, 'sign-in');
-    expect(error.failure).toBe('other');
+    expect(error.field).toBe('general');
     expect(error.message).toMatch(/already signed in/);
   });
 });
@@ -90,12 +90,12 @@ describe('leftover sessions', () => {
 describe('toAuthError', () => {
   test('a taken email goes under the email field', () => {
     const error = toAuthError({ errors: [{ code: 'form_identifier_exists', meta: { paramName: 'email_address' } }] }, 'sign-up');
-    expect(error).toMatchObject({ field: 'email', failure: 'email_taken', message: 'There’s already an account with this email.' });
+    expect(error).toMatchObject({ field: 'email', emailTaken: true, message: 'There’s already an account with this email.' });
   });
 
   test('a taken username goes under the username field', () => {
     const error = toAuthError({ code: 'form_identifier_exists', meta: { paramName: 'username' } }, 'sign-up');
-    expect(error).toMatchObject({ field: 'username', failure: 'username_taken' });
+    expect(error).toMatchObject({ field: 'username' });
   });
 
   test('a wrong code reads differently for sign-up and reset', () => {
@@ -152,7 +152,7 @@ describe('sign up', () => {
 
     await expect(
       clerkStartSignUp({ firstName: 'A', lastName: '', username: 'a_1', email: 'a@x.com', password: 'password1' })
-    ).rejects.toMatchObject({ failure: 'email_taken' });
+    ).rejects.toMatchObject({ emailTaken: true });
     expect(signUp.verifications.sendEmailCode).not.toHaveBeenCalled();
   });
 
@@ -182,7 +182,7 @@ describe('log in', () => {
     const { signIn } = mockClerk();
     signIn.password.mockResolvedValue({ error: { code: 'form_password_incorrect' } });
 
-    await expect(clerkSignIn('lok', 'nope')).rejects.toMatchObject({ field: 'password', failure: 'wrong_password' });
+    await expect(clerkSignIn('lok', 'nope')).rejects.toMatchObject({ field: 'password' });
     expect(signIn.finalize).not.toHaveBeenCalled();
   });
 
@@ -205,7 +205,7 @@ describe('forgot password', () => {
   test('an unknown account is reported on the identifier field', async () => {
     const { signIn } = mockClerk();
     signIn.create.mockResolvedValue({ error: { code: 'form_identifier_not_found' } });
-    await expect(clerkStartPasswordReset('ghost')).rejects.toMatchObject({ field: 'identifier', failure: 'not_found' });
+    await expect(clerkStartPasswordReset('ghost')).rejects.toMatchObject({ field: 'identifier' });
   });
 
   test('resetting checks the code before saving the password', async () => {

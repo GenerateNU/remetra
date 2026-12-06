@@ -7,7 +7,6 @@ import type { CardItem, ThreadItem } from '../../types/chat';
 
 jest.mock('../../auth/clerkSession', () => ({
   clerkSignIn: jest.fn(),
-  clerkSignUp: jest.fn(),
   clerkSignOut: jest.fn(),
 }));
 
