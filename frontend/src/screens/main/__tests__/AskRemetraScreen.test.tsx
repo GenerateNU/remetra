@@ -15,7 +15,29 @@ jest.mock('../../../navigation/hooks', () => ({ useAppNavigation: () => ({ goBac
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 jest.mock('../../../components/ask/useAskFonts', () => ({ useAskFonts: () => true }));
-jest.mock('../../../components/LogEntryModal', () => () => null);
+jest.mock('../../../components/LogEntryModal', () => {
+  const { Text } = require('react-native');
+  return function MockLogEntryModal({
+    visible,
+    foodPrefill,
+    symptomPrefill,
+  }: {
+    visible: boolean;
+    foodPrefill?: { name: string; ingredients: string[] };
+    symptomPrefill?: { feeling: string; location: string; intensity: number };
+  }) {
+    if (!visible) return null;
+    if (symptomPrefill) {
+      return (
+        <Text>{`Symptom form ${symptomPrefill.feeling} ${symptomPrefill.location} ${symptomPrefill.intensity}`}</Text>
+      );
+    }
+    if (foodPrefill) {
+      return <Text>{`Food form ${foodPrefill.name} [${foodPrefill.ingredients.join('|')}]`}</Text>;
+    }
+    return null;
+  };
+});
 jest.mock('../../../auth/clerkSession', () => ({
   clerkSignIn: jest.fn(),
   clerkSignOut: jest.fn(),
@@ -40,23 +62,26 @@ describe('AskRemetraScreen', () => {
     useAuthStore.setState((state) => ({ user: { ...state.user, name: 'Nicole' } }));
   });
 
-  it('shows the start state with the greeting and starters (screen 01)', () => {
+  it('shows the start state with the greeting and suggestion chips', () => {
     render(<AskRemetraScreen />);
 
-    expect(screen.getByText('Hi Nicole, what would help today?')).toBeTruthy();
-    expect(screen.getByText('Understand my insights')).toBeTruthy();
-    expect(screen.getByText('Log by chatting')).toBeTruthy();
-    expect(screen.getByPlaceholderText('Ask about your symptoms or meals')).toBeTruthy();
+    expect(
+      screen.getByText('Hi Nicole, what would help today? I answer using your own logs, insights and recipes.')
+    ).toBeTruthy();
+    expect(screen.getByText('Explain my latest insight')).toBeTruthy();
+    expect(screen.getByText('Help me plan meals')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Message')).toBeTruthy();
+    expect(screen.queryByText('Understand my insights')).toBeNull();
+    expect(screen.queryByText('About: Lemon herb salmon')).toBeNull();
   });
 
-  it('sends a starter with its context chip and renders the reply card (screen 02)', async () => {
+  it('sends a suggestion and renders the insight card', async () => {
     render(<AskRemetraScreen />);
 
-    fireEvent.press(screen.getByText('Understand my insights'));
+    fireEvent.press(screen.getByText('Explain my latest insight'));
 
     expect(await screen.findByText('Onion & garlic family')).toBeTruthy();
-    expect(screen.getByText('From your week 3 update')).toBeTruthy();
-    expect(screen.getByText('Why is onion & garlic a likely trigger?')).toBeTruthy();
+    expect(screen.getByText('Explain my latest insight')).toBeTruthy();
     expect(screen.getByText('What can I do next?')).toBeTruthy();
   });
 
@@ -71,17 +96,14 @@ describe('AskRemetraScreen', () => {
     expect(openURL).toHaveBeenCalledWith('tel:911');
   });
 
-  it('uses the log placeholder and context chip from the Log tab entry', async () => {
+  it('uses the log context chip from the Log tab entry', async () => {
     mockEntry = 'log';
     render(<AskRemetraScreen />);
 
-    fireEvent.changeText(
-      screen.getByPlaceholderText('Tell me what you ate or how you feel'),
-      'I had a turkey sandwich around 1'
-    );
+    fireEvent.changeText(screen.getByPlaceholderText('Message'), 'I had a turkey sandwich around 1');
     fireEvent.press(screen.getByLabelText('Send'));
 
-    expect(await screen.findByText('From today’s log')).toBeTruthy();
+    expect(await screen.findByText('From your logs')).toBeTruthy();
     await waitFor(() => {
       expect(screen.getByText(/Was it on gluten-free bread\?/)).toBeTruthy();
     });
@@ -110,13 +132,50 @@ describe('AskRemetraScreen', () => {
     await ask('How likely is it that garlic is the problem?', /I don’t share percentages/);
   });
 
-  it('opens straight into the weekly update (screen 12)', () => {
+  it('keeps a symptom draft until Edit opens the form filled in', async () => {
+    render(<AskRemetraScreen />);
+
+    fireEvent.changeText(screen.getByLabelText('Message Remetra'), 'Felt bloated after lunch, maybe a 4');
+    fireEvent.press(screen.getByLabelText('Send'));
+    expect(await screen.findByText(/About what time did it start/)).toBeTruthy();
+
+    fireEvent.changeText(screen.getByLabelText('Message Remetra'), 'Around 2 PM');
+    fireEvent.press(screen.getByLabelText('Send'));
+
+    expect(await screen.findByText('Save to log')).toBeTruthy();
+    expect(screen.queryByText('Saved to today’s log')).toBeNull();
+
+    fireEvent.press(screen.getByText('Edit'));
+
+    expect(await screen.findByText('Symptom form Bloating Stomach 4')).toBeTruthy();
+  });
+
+  it('opens a food draft in the log form, splitting ingredients from the name', async () => {
+    render(<AskRemetraScreen />);
+
+    fireEvent.changeText(screen.getByLabelText('Message Remetra'), 'I had a turkey sandwich around 1');
+    fireEvent.press(screen.getByLabelText('Send'));
+    expect(await screen.findByText(/Was it on gluten-free bread/)).toBeTruthy();
+
+    fireEvent.changeText(screen.getByLabelText('Message Remetra'), 'Yes, gluten-free bread');
+    fireEvent.press(screen.getByLabelText('Send'));
+
+    fireEvent.press(await screen.findByText('Edit'));
+
+    expect(await screen.findByText('Food form Turkey sandwich, gluten-free bread [turkey sandwich|gluten-free bread]')).toBeTruthy();
+  });
+
+  it('opens straight into the weekly update message', () => {
     mockEntry = 'weekly_update';
     render(<AskRemetraScreen />);
 
-    expect(screen.getByText('One new likely trigger and six groups that look fine')).toBeTruthy();
-    expect(screen.getByText('Likely trigger · 1')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Your week 3 update is ready. Onion & garlic family is now a likely trigger, and six food groups look fine. Want me to walk you through it?'
+      )
+    ).toBeTruthy();
     expect(screen.getByText('Walk me through it')).toBeTruthy();
+    expect(screen.queryByText('One new likely trigger and six groups that look fine')).toBeNull();
   });
 
   it('goes back from the top bar', () => {

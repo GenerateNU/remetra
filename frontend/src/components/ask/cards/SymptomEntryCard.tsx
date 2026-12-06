@@ -1,5 +1,6 @@
-import { Pressable, Text, View } from 'react-native';
-import { CardShell, ErrorNote, Eyebrow, FieldRow, FieldValue, SavedBanner } from './CardParts';
+import { Text, View } from 'react-native';
+import { ButtonRow, CardShell, ErrorNote, Eyebrow, FieldRow, FieldValue, SavedBanner } from './CardParts';
+import { PillButton } from '../PillButton';
 import { formatClockTime } from '../../../utils/time';
 import type { ChatCard } from '../../../types/chat';
 
@@ -18,17 +19,28 @@ function IntensityBars({ value }: { value: number }) {
   );
 }
 
-/** Figma "Ask / Symptom entry" (screen 07). Saved automatically once the user gives a start time. */
+/** Figma "Ask / Symptom entry". Stays a draft until the user saves or edits it. */
 export function SymptomEntryCard({
   card,
-  onRetry,
+  onSave,
+  onEdit,
 }: {
   card: Extract<ChatCard, { type: 'symptom_entry' }>;
-  onRetry: () => void;
+  onSave: () => void;
+  onEdit: () => void;
 }) {
+  const saving = card.status === 'saving';
+  const saved = card.status === 'saved';
   return (
     <CardShell strongBorder>
-      <Eyebrow>Symptom entry</Eyebrow>
+      <View className="flex-row items-center justify-between">
+        <Eyebrow>Symptom entry</Eyebrow>
+        {!saved && (
+          <View className="rounded-full bg-remetra-line-subtle px-2.5 py-1">
+            <Text className="font-figtree-semibold text-[12px] text-remetra-text-secondary">Not saved yet</Text>
+          </View>
+        )}
+      </View>
       <FieldRow first label="Feeling">
         <FieldValue>{card.feeling}</FieldValue>
       </FieldRow>
@@ -47,14 +59,13 @@ export function SymptomEntryCard({
       <FieldRow first={false} label="Started">
         <FieldValue>{formatClockTime(card.startedAt)}</FieldValue>
       </FieldRow>
-      {card.status === 'saved' && <SavedBanner text="Saved to today’s log" />}
-      {card.status === 'saving' && (
-        <Text className="font-figtree text-[12px] leading-4 text-remetra-text-tertiary">Saving…</Text>
-      )}
-      {card.status === 'error' && (
-        <Pressable accessibilityRole="button" onPress={onRetry}>
-          <ErrorNote>Couldn’t save that entry. Tap to try again.</ErrorNote>
-        </Pressable>
+      {saved && <SavedBanner text="Saved to today’s log" />}
+      {card.status === 'error' && <ErrorNote>Couldn’t save that entry. Please try again.</ErrorNote>}
+      {!saved && (
+        <ButtonRow>
+          <PillButton label={saving ? 'Saving…' : 'Save to log'} onPress={onSave} disabled={saving} fill />
+          <PillButton label="Edit" onPress={onEdit} variant="ghost" disabled={saving} fill />
+        </ButtonRow>
       )}
     </CardShell>
   );

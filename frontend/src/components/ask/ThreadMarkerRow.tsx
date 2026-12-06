@@ -12,7 +12,7 @@ export function ThreadMarkerRow({ marker }: { marker: ThreadMarker }) {
           <Text className="font-figtree-semibold text-[12px] text-remetra-chip-strong">{marker.label}</Text>
         </View>
       ) : (
-        <Text className="font-figtree-semibold text-[12px] uppercase tracking-[0.72px] text-remetra-text-tertiary">
+        <Text className="w-full text-center font-figtree text-[12px] leading-4 text-remetra-text-tertiary">
           {marker.label}
         </Text>
       )}

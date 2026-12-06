@@ -45,14 +45,18 @@ describe('useChatStore', () => {
     useChatStore.getState().start();
   });
 
-  it('starts empty, and seeds the weekly update for the weekly_update entry', () => {
+  it('starts empty, and seeds the weekly update message for the weekly_update entry', () => {
     expect(useChatStore.getState().items).toEqual([]);
 
     useChatStore.getState().start('weekly_update');
 
-    const [marker, card] = useChatStore.getState().items;
+    const [marker, message, suggestions] = useChatStore.getState().items;
     expect(marker).toMatchObject({ type: 'marker', marker: { kind: 'day' } });
-    expect(card).toMatchObject({ type: 'card', card: { type: 'weekly_update' } });
+    expect(message).toMatchObject({
+      type: 'text',
+      text: 'Your week 3 update is ready. Onion & garlic family is now a likely trigger, and six food groups look fine. Want me to walk you through it?',
+    });
+    expect(suggestions).toMatchObject({ type: 'suggestions', items: ['Walk me through it', 'Not now'] });
   });
 
   it('opens the thread with the entry marker, then the question and the reply', async () => {
@@ -69,7 +73,7 @@ describe('useChatStore', () => {
 
   it('prefers a starter marker over the entry marker and only adds it once', async () => {
     await useChatStore.getState().send('Have my symptoms improved?', ASK_MARKERS.newConversation);
-    await useChatStore.getState().send('Which weeks were hardest?', ASK_MARKERS.recipe);
+    await useChatStore.getState().send('Which weeks were hardest?', { kind: 'context', label: 'About: Lemon herb salmon' });
 
     const markers = useChatStore.getState().items.filter((item) => item.type === 'marker');
     expect(markers).toEqual([expect.objectContaining({ marker: ASK_MARKERS.newConversation })]);
@@ -108,23 +112,97 @@ describe('useChatStore', () => {
     expect(lastCard().card).toMatchObject({ type: 'draft_food', status: 'error' });
   });
 
-  it('auto-saves a symptom entry once the start time is given', async () => {
+  it('keeps a symptom entry as a draft until the user saves it', async () => {
     await useChatStore.getState().send('Felt bloated after lunch, maybe a 4');
     await useChatStore.getState().send('Around 2 PM');
-    await new Promise<void>((resolve) => setImmediate(() => resolve()));
+
+    expect(mockCreateSymptomLog).not.toHaveBeenCalled();
+    expect(lastCard().card).toMatchObject({ type: 'symptom_entry', status: 'draft' });
+
+    await useChatStore.getState().saveSymptom(lastCard().id);
 
     expect(mockCreateSymptomLog).toHaveBeenCalledWith(
       expect.objectContaining({ symptom_id: 'symptom-1', intensity: 4, username: 'nicole' })
     );
     expect(lastCard().card).toMatchObject({ type: 'symptom_entry', status: 'saved' });
+    expect(useChatStore.getState().toast?.message).toBe(SAVED_TOAST);
   });
 
-  it('records the recipe decision and confirms it', async () => {
+  it('refreshes a symptom card with the values saved from Edit', () => {
+    useChatStore.setState({
+      items: [
+        {
+          id: 'sym-1',
+          type: 'card',
+          card: {
+            type: 'symptom_entry',
+            feeling: 'Bloating',
+            where: 'Stomach',
+            intensity: 4,
+            startedAt: '2026-10-20T18:00:00.000Z',
+            status: 'draft',
+          },
+        },
+      ],
+    });
+
+    useChatStore.getState().markSymptomSaved('sym-1', {
+      feeling: 'Cramping',
+      where: 'Abdomen',
+      intensity: 6,
+      startedAt: '2026-10-20T19:30:00.000Z',
+    });
+
+    expect(lastCard().card).toMatchObject({
+      type: 'symptom_entry',
+      feeling: 'Cramping',
+      where: 'Abdomen',
+      intensity: 6,
+      startedAt: '2026-10-20T19:30:00.000Z',
+      status: 'saved',
+    });
+  });
+
+  it('saves a draft food with the ingredients list when the card includes one', async () => {
+    const bank = useBankStore.getState();
+    const addFood = jest.fn().mockResolvedValue('food-new');
+    useBankStore.setState({
+      foods: [],
+      fetchFoods: jest.fn().mockResolvedValue(undefined),
+      addFood,
+    } as Partial<ReturnType<typeof useBankStore.getState>>);
+    useChatStore.setState({
+      items: [
+        {
+          id: 'draft-1',
+          type: 'card',
+          card: {
+            type: 'draft_food',
+            food: 'Kale salad',
+            meal: 'Lunch',
+            loggedAt: '2026-10-20T17:00:00.000Z',
+            ingredients: ['kale', 'lemon'],
+            status: 'draft',
+          },
+        },
+      ],
+    });
+
+    try {
+      await useChatStore.getState().saveDraft('draft-1');
+      expect(addFood).toHaveBeenCalledWith('Kale salad', ['kale', 'lemon']);
+    } finally {
+      useBankStore.setState({ foods: bank.foods, fetchFoods: bank.fetchFoods, addFood: bank.addFood });
+    }
+  });
+
+  it('records a recipe decision without a follow-up reply', async () => {
     await useChatStore.getState().send('I only have 20 minutes');
+    const before = useChatStore.getState().items.length;
 
     useChatStore.getState().decideRecipe(lastCard().id, 'used');
 
     expect(lastCard().card).toMatchObject({ type: 'recipe', decision: 'used' });
-    expect(useChatStore.getState().items.at(-1)).toMatchObject({ type: 'text' });
+    expect(useChatStore.getState().items).toHaveLength(before);
   });
 });

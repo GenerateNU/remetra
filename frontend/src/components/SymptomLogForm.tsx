@@ -10,26 +10,47 @@ import { sensationOptions, locationOptions } from "../types/symptomOptions";
 import { useUIStore } from "../store/uiStore";
 import { ComboBox } from "./ComboBox";
 
+export interface SymptomPrefill {
+  feeling: string;
+  location: string;
+  intensity: number;
+  timestamp: Date;
+}
+
 interface SymptomLogFormProps {
   onSubmit: (entry: SymptomLogEntry) => void;
   onBack: () => void;
   initialTimestamp?: Date;
+  prefill?: SymptomPrefill;
 }
 
-export const SymptomLogForm: React.FC<SymptomLogFormProps> = ({ onSubmit, onBack, initialTimestamp }) => {
+export const SymptomLogForm: React.FC<SymptomLogFormProps> = ({ onSubmit, onBack, initialTimestamp, prefill }) => {
   const username = useAuthStore((s) => s.user.name) ?? "";
   const { symptoms, addSymptom } = useBankStore();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSymptom, setSelectedSymptom] = useState<SymptomItem | null>(null);
-  const [isCustom, setIsCustom] = useState(false);
+  const [isCustom, setIsCustom] = useState(Boolean(prefill));
 
-  const [customLocation, setCustomLocation] = useState("");
-  const [customSensation, setCustomSensation] = useState("");
+  const [customLocation, setCustomLocation] = useState(prefill?.location ?? "");
+  const [customSensation, setCustomSensation] = useState(prefill?.feeling ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const [intensity, setIntensity] = useState(5);
-  const [timestamp, setTimestamp] = useState(() => initialTimestamp ?? new Date());
+  const [intensity, setIntensity] = useState(prefill?.intensity ?? 5);
+  const [timestamp, setTimestamp] = useState(() => prefill?.timestamp ?? initialTimestamp ?? new Date());
+
+  const prefillKey = prefill
+    ? `${prefill.feeling}|${prefill.location}|${prefill.intensity}|${prefill.timestamp.toISOString()}`
+    : "";
+  const [seenPrefill, setSeenPrefill] = useState(prefillKey);
+  if (prefill && prefillKey !== seenPrefill) {
+    setSeenPrefill(prefillKey);
+    setIsCustom(true);
+    setCustomSensation(prefill.feeling);
+    setCustomLocation(prefill.location);
+    setIntensity(prefill.intensity);
+    setTimestamp(prefill.timestamp);
+  }
 
   // The form can stay mounted between opens (e.g. when the modal opens straight to symptom)
   const [prevInitialTimestamp, setPrevInitialTimestamp] = useState(initialTimestamp);

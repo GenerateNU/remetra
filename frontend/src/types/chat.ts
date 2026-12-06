@@ -1,4 +1,5 @@
-// Where Ask Remetra was opened from. Drives the context chip and composer placeholder.
+// Where Ask Remetra was opened from. Drives the context chip on the first message.
+// The composer placeholder is always "Message" (Ask frames).
 export type AskEntry = 'insights' | 'recipe' | 'log' | 'weekly_update';
 
 export type ThreadMarker =
@@ -25,7 +26,14 @@ export type ChatCard =
       decision?: 'used' | 'kept';
     }
   | { type: 'ideas'; title: string; ideas: { kind: 'try' | 'ask'; text: string }[] }
-  | { type: 'draft_food'; food: string; meal: string; loggedAt: string; status: 'draft' | 'saving' | 'error' }
+  | {
+      type: 'draft_food';
+      food: string;
+      meal: string;
+      loggedAt: string;
+      ingredients?: string[];
+      status: 'draft' | 'saving' | 'error';
+    }
   | { type: 'saved'; text: string }
   | {
       type: 'symptom_entry';
@@ -33,7 +41,7 @@ export type ChatCard =
       where: string;
       intensity: number;
       startedAt: string;
-      status: 'saving' | 'saved' | 'error';
+      status: 'draft' | 'saving' | 'saved' | 'error';
     }
   | { type: 'summary'; eyebrow: string; title: string; sections: { title: string; body: string }[]; disclaimer: string }
   | { type: 'next_update'; label: string; when: string }

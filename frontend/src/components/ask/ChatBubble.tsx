@@ -7,7 +7,7 @@ const BUBBLE_TEXT = 'font-figtree text-[14px] leading-5 text-remetra-text-primar
 export function UserBubble({ text }: { text: string }) {
   return (
     <View className="w-full flex-row justify-end">
-      <View className="w-[260px] rounded-[24px] rounded-br-[8px] bg-remetra-canvas px-4 py-3">
+      <View className="w-[260px] rounded-[24px] rounded-br-[8px] bg-remetra-line-subtle px-4 py-3">
         <Text className={BUBBLE_TEXT}>{text}</Text>
       </View>
     </View>
@@ -18,7 +18,7 @@ function AssistantRow({ children }: { children: ReactNode }) {
   return (
     <View className="flex-row items-end gap-3">
       <Avatar size={28} />
-      <View className="w-[260px] rounded-[24px] rounded-bl-[8px] border border-remetra-line-subtle bg-white px-4 py-3">
+      <View className="w-[260px] rounded-[24px] rounded-bl-[8px] bg-white px-4 py-3">
         {children}
       </View>
     </View>
@@ -54,18 +54,18 @@ function TypingDot({ delay }: { delay: number }) {
 
 export function TypingBubble() {
   return (
-    <View accessibilityLabel="Remetra is typing" className="flex-row items-end gap-3">
-      <Avatar size={28} />
-      <View className="flex-row items-center gap-1 rounded-[24px] rounded-bl-[8px] border border-remetra-line-subtle bg-white px-4 py-[19px]">
-        <TypingDot delay={0} />
-        <TypingDot delay={200} />
-        <TypingDot delay={400} />
-      </View>
+    <View
+      accessibilityLabel="Remetra is typing"
+      className="h-[35px] w-[63px] flex-row items-center justify-center gap-1 rounded-full bg-remetra-line-subtle"
+    >
+      <TypingDot delay={0} />
+      <TypingDot delay={200} />
+      <TypingDot delay={400} />
     </View>
   );
 }
 
-/** Cards and follow-up chips sit under the bubble text, past the 28px avatar and 12px gap. */
+/** Cards and follow-up chips span the thread, under the bubbles. */
 export function Attachment({ children }: { children: ReactNode }) {
-  return <View className="w-full pl-10">{children}</View>;
+  return <View className="w-full">{children}</View>;
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
-import { Sparkle } from 'lucide-react-native';
+import { Send } from 'lucide-react-native';
 
 const COMPOSER_SHADOW = {
   shadowColor: '#63311F',
@@ -30,7 +30,7 @@ export function Composer({
 
   return (
     <View
-      className="flex-row items-center gap-2 rounded-full border border-remetra-chip-line bg-white p-2"
+      className="flex-row items-center gap-2 rounded-full border border-remetra-chip-line bg-white py-2 pl-[18px] pr-2"
       style={COMPOSER_SHADOW}
     >
       <TextInput
@@ -43,7 +43,7 @@ export function Composer({
         returnKeyType="send"
         submitBehavior="submit"
         maxLength={1000}
-        className="flex-1 px-3 font-figtree text-[16px] text-remetra-text-primary"
+        className="flex-1 font-figtree text-[16px] leading-6 text-remetra-text-primary"
         style={{ height: 24, paddingVertical: 0 }}
       />
       <Pressable
@@ -52,10 +52,10 @@ export function Composer({
         accessibilityState={{ disabled: !canSend }}
         disabled={!canSend}
         onPress={submit}
-        className="rounded-full bg-remetra-primary p-3"
-        style={({ pressed }) => ({ opacity: !canSend ? 0.6 : pressed ? 0.88 : 1 })}
+        className={`h-9 w-9 items-center justify-center rounded-full ${canSend ? 'bg-remetra-primary' : 'bg-remetra-line-subtle'}`}
+        style={({ pressed }) => ({ opacity: pressed && canSend ? 0.88 : 1 })}
       >
-        <Sparkle size={20} color="white" />
+        <Send size={18} color={canSend ? '#ffffff' : '#7a7068'} />
       </Pressable>
     </View>
   );
