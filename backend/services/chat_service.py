@@ -3,13 +3,14 @@
 import json
 import logging
 import os
+from datetime import datetime, timedelta, timezone
 
 from google import genai
 from google.genai import types
 from sqlalchemy.orm import Session
 
 import auth_context as auth
-from chatbot import insight_cards, prompts, safety
+from chatbot import insight_cards, prompts, safety, summary_card
 from chatbot.context_builder import ContextBuilder
 from schemas.chat import ChatModelOutput, ChatResponse
 from services.food_service import FoodService
@@ -84,6 +85,13 @@ class ChatService:
         Cards and suggestions for the reply's intent. Intent is only a hint: a card is built only when the
         user's data supports it, otherwise the answer goes out on its own.
         """
+        if output.intent == "summary":
+            today = datetime.now(timezone.utc).date()
+            start = today - timedelta(days=summary_card.SUMMARY_DAYS - 1)
+            data = self.context_builder.create_summary(db, start, today, overview=overview)
+            # Nothing logged in the range: the answer goes out on its own, no empty summary card
+            return ([summary_card.summary_card(data)] if data else []), []
+
         if output.intent != "insight":
             return [], []
 

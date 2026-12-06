@@ -380,6 +380,40 @@ class TestInsightReplies:
         assert evidence == []
 
 
+class TestSummaryReplies:
+    """Intent "summary": a summary card for the last 7 days, built from the database."""
+
+    def test_summary_card_for_the_last_7_days(self, db_session, authenticated_user, fake, overview, created_food):
+        overview(_overview(likely=REVEALED_DAIRY, looks_fine=["Egg"]))
+        _log_food(db_session, created_food.id, datetime.now(timezone.utc) - timedelta(hours=2))
+        fake.reply = {"answer": "Here's your week. Review it before you share it.", "triggers_mentioned": [],
+                      "intent": "summary"}  # fmt: skip
+
+        result = ChatService().ask(db_session, "Summarize my week")
+
+        assert result.kind == "answer"
+        assert result.suggestions == []
+        [card] = result.cards
+        today = datetime.now(timezone.utc).date()
+        start = today - timedelta(days=6)
+        assert card.type == "summary"
+        assert card.title == f"{start:%b} {start.day} to {today:%b} {today.day}"
+        sections = {section.title: section.body for section in card.sections}
+        assert sections["Logging"] == "Logged on 1 of 7 days: 1 meal and 0 symptom logs."
+        assert sections["Weekly insights"] == "Likely trigger: Dairy (lactose or milk protein). Looks fine: Egg."
+
+    def test_empty_week_gets_no_card(self, db_session, authenticated_user, fake, overview):
+        overview(_overview())
+        fake.reply = {"answer": "Nothing logged this week yet!", "triggers_mentioned": [], "intent": "summary"}
+
+        result = ChatService().ask(db_session, "Summarize my week")
+
+        assert (result.kind, result.cards, result.suggestions) == ("answer", [], [])
+
+    def test_prompt_keeps_summary_answers_short(self):
+        assert "shows the full summary as a card" in prompts.SYSTEM_PROMPT
+
+
 class TestIntent:
     def test_prompt_lists_every_intent(self):
         for intent in CHAT_INTENTS:

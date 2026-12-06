@@ -11,11 +11,15 @@ import pytest
 from analysis.weekly_labels import Label
 from auth_context import current_username
 from chatbot.context_builder import FOOD_LOG_FIELDS, SYMPTOM_LOG_FIELDS, ContextBuilder, _next_sunday
+from models.ingredient import Ingredient
+from models.user_ingredient import IngredientPreference
 from repositories.symptom_repository import SymptomRepository
+from repositories.user_ingredient_repository import UserIngredientRepository
 from repositories.user_repository import UserRepository
 from schemas.food_log import FoodLogCreate
 from schemas.symptom import SymptomCreate
 from schemas.symptom_log import SymptomLogCreate
+from schemas.user import UserUpdate
 from schemas.weekly_results import LabelMember, WeeklyLabelItem, WeeklyResultsResponse
 from services.food_log_service import FoodLogService
 from services.symptom_log_service import SymptomLogService
@@ -721,10 +725,6 @@ def test_revealed_insights_need_a_signed_in_user(db_session, builder, weekly):
         pytest.param(lambda b, db: b.adapt_recipe(db, uuid4(), {}, "make it dairy free"), id="adapt_recipe"),
         pytest.param(lambda b, db: b.get_profile_constraints(db, uuid4()), id="get_profile_constraints"),
         pytest.param(lambda b, db: b.draft_log_entry(db, uuid4(), "had pizza"), id="draft_log_entry"),
-        pytest.param(
-            lambda b, db: b.create_summary(db, uuid4(), FROZEN_NOW.date(), FROZEN_NOW.date()),
-            id="create_summary",
-        ),
     ],
 )
 def test_unimplemented_tools_raise(db_session, builder, call):
@@ -756,3 +756,83 @@ def test_trigger_evidence_for_nothing_reads_nothing(db_session, authenticated_us
 def test_trigger_evidence_needs_a_signed_in_user(db_session, builder):
     with pytest.raises(ValueError):
         builder.get_trigger_evidence(db_session, [{"id": "x", "members": []}])
+
+
+# --------------------------------------------------------------------------- #
+# create_summary
+# --------------------------------------------------------------------------- #
+
+WEEK_START = FROZEN_NOW.date() - timedelta(days=6)
+NOTHING_REVEALED = {
+    "revealed": False, "results_from": None, "next_weekly_update": FROZEN_NOW.date(),
+    "likely_triggers": [], "still_learning": [], "looks_fine": [],
+}  # fmt: skip
+
+
+def test_summary_counts_the_week(db_session, authenticated_user, builder, created_food, symptom, second_symptom):
+    log_food(db_session, created_food.id, FROZEN_NOW - timedelta(days=1))
+    log_food(db_session, created_food.id, FROZEN_NOW - timedelta(days=1, hours=4))
+    log_food(db_session, created_food.id, FROZEN_NOW - timedelta(days=10))  # before the range
+    log_symptom(db_session, symptom.id, FROZEN_NOW - timedelta(days=2), intensity=4)
+    log_symptom(db_session, symptom.id, FROZEN_NOW - timedelta(days=1), intensity=5)
+    log_symptom(db_session, second_symptom.id, FROZEN_NOW - timedelta(days=3), intensity=3)
+
+    data = builder.create_summary(db_session, WEEK_START, FROZEN_NOW.date(), overview=NOTHING_REVEALED)
+
+    assert (data["start"], data["end"], data["days"]) == (WEEK_START, FROZEN_NOW.date(), 7)
+    assert (data["meals"], data["symptom_logs"]) == (2, 3)
+    assert data["days_logged"] == 3  # days 1, 2 and 3 before FROZEN_NOW
+    assert data["symptom_days"] == 3
+    assert data["top_symptoms"] == [
+        {"name": symptom.name, "count": 2, "avg_intensity": 4.5},
+        {"name": second_symptom.name, "count": 1, "avg_intensity": 3.0},
+    ]
+    assert data["insights"] is NOTHING_REVEALED
+
+
+def test_summary_keeps_the_three_most_logged_symptoms(db_session, authenticated_user, builder):
+    for name, times in (("Bloating", 4), ("Cramps", 3), ("Headache", 2), ("Rash", 1)):
+        created = SymptomRepository().create_symptom(
+            db_session, SymptomCreate(name=name, location=name.lower(), sensation="ache")
+        )
+        for hour in range(times):
+            log_symptom(db_session, created.id, FROZEN_NOW - timedelta(hours=hour + 1))
+
+    data = builder.create_summary(db_session, WEEK_START, FROZEN_NOW.date(), overview=NOTHING_REVEALED)
+
+    assert [s["name"] for s in data["top_symptoms"]] == ["Bloating", "Cramps", "Headache"]
+
+
+def test_summary_includes_conditions_and_foods_avoided(db_session, authenticated_user, builder, created_food):
+    username = authenticated_user["username"]
+    UserRepository().update_user(db_session, username, UserUpdate(disease=["Celiac disease"]))
+    shellfish = Ingredient(slug="shellfish_test", canonical_name="Shellfish", aliases=[])
+    db_session.add(shellfish)
+    db_session.flush()
+    UserIngredientRepository().replace_for_user(db_session, username, {shellfish.id: IngredientPreference.AVOID})
+    log_food(db_session, created_food.id, FROZEN_NOW - timedelta(hours=2))
+
+    data = builder.create_summary(db_session, WEEK_START, FROZEN_NOW.date(), overview=NOTHING_REVEALED)
+
+    assert data["conditions"] == ["Celiac disease"]
+    assert data["avoided"] == ["Shellfish"]
+
+
+def test_summary_is_none_for_an_empty_week(db_session, authenticated_user, builder, created_food):
+    log_food(db_session, created_food.id, FROZEN_NOW - timedelta(days=20))
+
+    assert builder.create_summary(db_session, WEEK_START, FROZEN_NOW.date(), overview=NOTHING_REVEALED) is None
+
+
+def test_summary_computes_the_overview_when_not_given(db_session, authenticated_user, builder, created_food, weekly):
+    weekly(_weekly(None))
+    log_food(db_session, created_food.id, FROZEN_NOW - timedelta(hours=2))
+
+    data = builder.create_summary(db_session, WEEK_START, FROZEN_NOW.date())
+
+    assert data["insights"]["revealed"] is False
+
+
+def test_summary_needs_a_signed_in_user(db_session, builder):
+    with pytest.raises(ValueError):
+        builder.create_summary(db_session, WEEK_START, FROZEN_NOW.date())

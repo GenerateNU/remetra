@@ -16,11 +16,13 @@ import auth_context as auth
 from analysis.weekly_labels import FIRST_RESULTS_DAYS, results_revealed
 from chatbot.insight_cards import evidence_lines
 from repositories.insight_evidence_repository import InsightEvidenceRepository
+from repositories.user_repository import UserRepository
 from schemas.weekly_results import WeeklyLabelItem
 from services.food_log_service import FoodLogService
 from services.food_service import FoodService
 from services.symptom_log_service import SymptomLogService
 from services.symptom_service import SymptomService
+from services.user_ingredient_service import UserIngredientService
 from services.weekly_results_service import WeeklyResultsService
 
 # fields copied straight from the log. id, username and created_at stay out.
@@ -33,6 +35,9 @@ SYMPTOM_LOG_FIELDS = SYMPTOM_LOG_DUMP_FIELDS | {"symptom"}
 
 UNKNOWN = "unknown"
 
+# Symptoms named in the summary card, most logged first
+TOP_SUMMARY_SYMPTOMS = 3
+
 
 class ContextBuilder:
     def __init__(self):
@@ -42,6 +47,8 @@ class ContextBuilder:
         self.symptom_service = SymptomService()
         self.weekly_results_service = WeeklyResultsService()
         self.evidence_repo = InsightEvidenceRepository()
+        self.user_repo = UserRepository()
+        self.user_ingredient_service = UserIngredientService()
 
     def get_insight_overview(self, db: Session, now: datetime | None = None) -> dict:
         """
@@ -221,11 +228,54 @@ class ContextBuilder:
         """
         raise NotImplementedError
 
-    def create_summary(self, db: Session, user_id: UUID, start_date: date, end_date: date) -> dict:
+    def create_summary(
+        self, db: Session, start_date: date, end_date: date, overview: dict | None = None
+    ) -> dict | None:
         """
-        An appointment summary document for a date range.
+        Facts for the signed-in user's summary card over start_date..end_date (inclusive, UTC days for now).
+        None when nothing was logged in the range, so no empty summary is shown.
+
+        `overview` is get_insight_overview's result; pass it when already computed to avoid a second run.
+        Returns {"start", "end", "days", "days_logged", "meals", "symptom_logs", "symptom_days",
+                 "top_symptoms": [{"name", "count", "avg_intensity"}], "insights", "conditions", "avoided"}.
         """
-        raise NotImplementedError
+        username = auth.current_username.get()
+        if username is None:
+            raise ValueError("Authenticated username is required")
+
+        def in_range(log) -> bool:
+            return start_date <= _utc_day(log.timestamp) <= end_date
+
+        meals = [log for log in self.food_log_service.get_food_logs_by_username(db, username) if in_range(log)]
+        symptoms = [log for log in self.symptom_log_service.get_symptom_logs_by_username(db, username) if in_range(log)]
+        if not meals and not symptoms:
+            return None
+
+        labels = self._symptom_labels(db, username)
+        intensities: dict[str, list[int]] = {}
+        for log in symptoms:
+            intensities.setdefault(labels.get(log.symptom_id, UNKNOWN), []).append(log.intensity)
+        ranked = sorted(intensities.items(), key=lambda item: (-len(item[1]), item[0].lower()))
+
+        user = self.user_repo.get_by_username(db, username)
+        preferences = self.user_ingredient_service.get_ingredients(db, username)
+
+        return {
+            "start": start_date,
+            "end": end_date,
+            "days": (end_date - start_date).days + 1,
+            "days_logged": len({_utc_day(log.timestamp) for log in (*meals, *symptoms)}),
+            "meals": len(meals),
+            "symptom_logs": len(symptoms),
+            "symptom_days": len({_utc_day(log.timestamp) for log in symptoms}),
+            "top_symptoms": [
+                {"name": name, "count": len(values), "avg_intensity": round(sum(values) / len(values), 1)}
+                for name, values in ranked[:TOP_SUMMARY_SYMPTOMS]
+            ],
+            "insights": overview if overview is not None else self.get_insight_overview(db),
+            "conditions": list(user.disease or []) if user else [],
+            "avoided": [ingredient.canonical_name for ingredient in preferences.avoid],
+        }
 
 
 def _insight(item: WeeklyLabelItem) -> dict:
@@ -249,3 +299,8 @@ def _next_sunday(day: date) -> date:
     """The Sunday after `day` (a week later if `day` is a Sunday), matching the app's "next update"."""
     days_ahead = (6 - day.weekday()) % 7 or 7  # weekday(): Monday 0 ... Sunday 6
     return day + timedelta(days=days_ahead)
+
+
+def _utc_day(moment: datetime) -> date:
+    """The UTC calendar day of a timestamp (naive times are stored UTC). Moves to the user's timezone with #188."""
+    return (moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).date()
