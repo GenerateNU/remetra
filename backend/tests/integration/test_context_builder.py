@@ -12,6 +12,7 @@ from analysis.weekly_labels import Label
 from auth_context import current_username
 from chatbot.context_builder import FOOD_LOG_FIELDS, SYMPTOM_LOG_FIELDS, ContextBuilder, _next_sunday, _update_week
 from models.ingredient import Ingredient
+from models.user import User
 from models.user_ingredient import IngredientPreference
 from repositories.symptom_repository import SymptomRepository
 from repositories.user_ingredient_repository import UserIngredientRepository
@@ -785,7 +786,8 @@ def test_trigger_evidence_needs_a_signed_in_user(db_session, builder):
 
 WEEK_START = FROZEN_NOW.date() - timedelta(days=6)
 NOTHING_REVEALED = {
-    "revealed": False, "results_from": None, "next_weekly_update": FROZEN_NOW.date(), "week": None,
+    "revealed": False, "results_from": None, "today": FROZEN_NOW.date(), "next_weekly_update": FROZEN_NOW.date(),
+    "week": None,
     "likely_triggers": [], "still_learning": [], "looks_fine": [],
 }  # fmt: skip
 
@@ -857,3 +859,66 @@ def test_summary_computes_the_overview_when_not_given(db_session, authenticated_
 def test_summary_needs_a_signed_in_user(db_session, builder):
     with pytest.raises(ValueError):
         builder.create_summary(db_session, WEEK_START, FROZEN_NOW.date())
+
+
+# --------------------------------------------------------------------------- #
+# The user's timezone (users.timezone, PR #188)
+# --------------------------------------------------------------------------- #
+
+
+def _set_timezone(db, username, name):
+    db.query(User).filter(User.username == username).update({"timezone": name})
+    db.flush()
+
+
+def test_overview_days_are_on_the_users_clock(db_session, authenticated_user, builder, weekly):
+    _set_timezone(db_session, authenticated_user["username"], "America/Los_Angeles")
+    # First meal Fri Jun 12 02:00 UTC is Thu Jun 11 in LA; "now" Sun Jun 21 03:00 UTC is still Sat Jun 20 there
+    weekly(WeeklyResultsResponse(first_meal_at=datetime(2026, 6, 12, 2, tzinfo=timezone.utc)))
+    now = datetime(2026, 6, 21, 3, tzinfo=timezone.utc)
+
+    overview = builder.get_insight_overview(db_session, now=now)
+
+    assert overview["today"] == date(2026, 6, 20)
+    assert overview["next_weekly_update"] == date(2026, 6, 21)  # tomorrow in LA, not a week out
+    assert overview["week"] == 1  # latest LA Sunday is Jun 14, 3 days after the first meal
+
+
+def test_results_from_counts_from_the_first_meals_local_day(db_session, authenticated_user, builder, weekly):
+    _set_timezone(db_session, authenticated_user["username"], "America/Los_Angeles")
+    weekly(WeeklyResultsResponse(first_meal_at=datetime(2026, 6, 12, 2, tzinfo=timezone.utc)))
+
+    overview = builder.get_insight_overview(db_session, now=datetime(2026, 6, 15, 12, tzinfo=timezone.utc))
+
+    assert overview["results_from"] == date(2026, 6, 18)  # Jun 11 in LA + 7, a day earlier than in UTC
+
+
+@pytest.mark.parametrize("name", [None, "", "Not/AZone"])
+def test_missing_or_unknown_timezone_is_utc(db_session, authenticated_user, builder, name):
+    _set_timezone(db_session, authenticated_user["username"], name)
+
+    assert builder.user_timezone(db_session) == timezone.utc
+
+
+def test_set_timezone_is_used(db_session, authenticated_user, builder):
+    _set_timezone(db_session, authenticated_user["username"], "Asia/Tokyo")
+
+    assert str(builder.user_timezone(db_session)) == "Asia/Tokyo"
+
+
+def test_user_timezone_needs_a_signed_in_user(db_session, builder):
+    with pytest.raises(ValueError, match="Authenticated username is required"):
+        builder.user_timezone(db_session)
+
+
+def test_summary_days_are_on_the_users_clock(db_session, authenticated_user, builder, created_food):
+    # Sunday Jun 14, 8pm in LA is Monday Jun 15 in UTC
+    log_food(db_session, created_food.id, datetime(2026, 6, 15, 3, tzinfo=timezone.utc))
+    week = (date(2026, 6, 8), date(2026, 6, 14))
+
+    assert builder.create_summary(db_session, *week, overview=NOTHING_REVEALED) is None  # UTC: Jun 15, outside
+
+    _set_timezone(db_session, authenticated_user["username"], "America/Los_Angeles")
+    data = builder.create_summary(db_session, *week, overview=NOTHING_REVEALED)
+
+    assert (data["meals"], data["days_logged"]) == (1, 1)

@@ -3,7 +3,7 @@
 import json
 import logging
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from google import genai
 from google.genai import types
@@ -88,7 +88,7 @@ class ChatService:
         user's data supports it, otherwise the answer goes out on its own.
         """
         if output.intent == "summary":
-            today = datetime.now(timezone.utc).date()
+            today = overview["today"]  # on the user's clock
             start = today - timedelta(days=summary_card.SUMMARY_DAYS - 1)
             data = self.context_builder.create_summary(db, start, today, overview=overview)
             # Nothing logged in the range: the answer goes out on its own, no empty summary card

@@ -7,7 +7,7 @@ never stored on the class.
 """
 
 from collections import Counter
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone, tzinfo
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 import auth_context as auth
 from analysis.weekly_labels import FIRST_RESULTS_DAYS, results_revealed
 from chatbot.insight_cards import evidence_lines
+from local_day import parse_timezone, to_local_date
 from repositories.insight_evidence_repository import InsightEvidenceRepository
 from repositories.user_repository import UserRepository
 from schemas.weekly_results import WeeklyLabelItem
@@ -61,30 +62,34 @@ class ContextBuilder:
         Returns {
             "revealed": bool,
             "results_from": date | None,   # when labels start; only set while not yet revealed
+            "today": date,                 # today on the user's clock
             "next_weekly_update": date,    # the coming Sunday (updates land on Sundays)
             "week": int | None,            # which weekly update they're on, 1 for the first; None with no meals
             "likely_triggers": [{"id", "label", "is_group", "members": [{"slug", "name", "category", "definition"}]}],
             "still_learning": [display name],
             "looks_fine": [display name],
         }
-        Dates are UTC for now; they move to the user's timezone once that is stored (PR #188).
+        Days are on the user's clock (users.timezone), or UTC if they haven't set one.
         """
         username = auth.current_username.get()
         if username is None:
             raise ValueError("Authenticated username is required")
 
         now = now or datetime.now(timezone.utc)
+        tz = self.user_timezone(db)
+        today = to_local_date(now, tz)
         results = self.weekly_results_service.get_weekly_results(db, username, now=now)
         revealed = results_revealed(results.first_meal_at, now)
-        first_meal_day = results.first_meal_at.date() if results.first_meal_at else None
+        first_meal_day = _local_day(results.first_meal_at, tz) if results.first_meal_at else None
 
         return {
             "revealed": revealed,
             "results_from": (
                 first_meal_day + timedelta(days=FIRST_RESULTS_DAYS) if first_meal_day and not revealed else None
             ),
-            "next_weekly_update": _next_sunday(now.date()),
-            "week": _update_week(first_meal_day, now.date()),
+            "today": today,
+            "next_weekly_update": _next_sunday(today),
+            "week": _update_week(first_meal_day, today),
             "likely_triggers": [_insight(item) for item in results.likely_trigger] if revealed else [],
             "still_learning": [item.display_name for item in results.still_learning] if revealed else [],
             "looks_fine": [item.display_name for item in results.looks_fine] if revealed else [],
@@ -111,10 +116,24 @@ class ContextBuilder:
         meals = self.evidence_repo.get_meals(db, username)
         symptoms = self.evidence_repo.get_symptoms(db, username)
         levels = self.weekly_results_service.repo.get_ingredient_levels(db)
+        tz = self.user_timezone(db)
         return {
-            insight["id"]: evidence_lines([m["slug"] for m in insight["members"]], meals, symptoms, levels)
+            insight["id"]: evidence_lines([m["slug"] for m in insight["members"]], meals, symptoms, levels, tz=tz)
             for insight in insights
         }
+
+    def user_timezone(self, db: Session) -> tzinfo:
+        """The signed-in user's timezone from their profile (PR #188). UTC if they haven't set one."""
+        username = auth.current_username.get()
+        if username is None:
+            raise ValueError("Authenticated username is required")
+        user = self.user_repo.get_by_username(db, username)
+        if user is None or not user.timezone:
+            return timezone.utc
+        try:
+            return parse_timezone(user.timezone)
+        except ValueError:  # validated on save, so only an old or hand-edited row lands here
+            return timezone.utc
 
     def get_logs(self, db: Session, days: int = 30) -> dict:
         """
@@ -234,7 +253,7 @@ class ContextBuilder:
         self, db: Session, start_date: date, end_date: date, overview: dict | None = None
     ) -> dict | None:
         """
-        Facts for the signed-in user's summary card over start_date..end_date (inclusive, UTC days for now).
+        Facts for the signed-in user's summary card over start_date..end_date (inclusive days on the user's clock).
         None when nothing was logged in the range, so no empty summary is shown.
 
         `overview` is get_insight_overview's result; pass it when already computed to avoid a second run.
@@ -245,8 +264,10 @@ class ContextBuilder:
         if username is None:
             raise ValueError("Authenticated username is required")
 
+        tz = self.user_timezone(db)
+
         def in_range(log) -> bool:
-            return start_date <= _utc_day(log.timestamp) <= end_date
+            return start_date <= _local_day(log.timestamp, tz) <= end_date
 
         meals = [log for log in self.food_log_service.get_food_logs_by_username(db, username) if in_range(log)]
         symptoms = [log for log in self.symptom_log_service.get_symptom_logs_by_username(db, username) if in_range(log)]
@@ -266,10 +287,10 @@ class ContextBuilder:
             "start": start_date,
             "end": end_date,
             "days": (end_date - start_date).days + 1,
-            "days_logged": len({_utc_day(log.timestamp) for log in (*meals, *symptoms)}),
+            "days_logged": len({_local_day(log.timestamp, tz) for log in (*meals, *symptoms)}),
             "meals": len(meals),
             "symptom_logs": len(symptoms),
-            "symptom_days": len({_utc_day(log.timestamp) for log in symptoms}),
+            "symptom_days": len({_local_day(log.timestamp, tz) for log in symptoms}),
             "top_symptoms": [
                 {"name": name, "count": len(values), "avg_intensity": round(sum(values) / len(values), 1)}
                 for name, values in ranked[:TOP_SUMMARY_SYMPTOMS]
@@ -314,6 +335,6 @@ def _update_week(first_meal_day: date | None, today: date) -> int | None:
     return max(1, (update_day - first_meal_day).days // 7 + 1)
 
 
-def _utc_day(moment: datetime) -> date:
-    """The UTC calendar day of a timestamp (naive times are stored UTC). Moves to the user's timezone with #188."""
-    return (moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).date()
+def _local_day(moment: datetime, tz: tzinfo) -> date:
+    """The calendar day of a timestamp on the user's clock (naive times are stored UTC)."""
+    return to_local_date(moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc), tz)

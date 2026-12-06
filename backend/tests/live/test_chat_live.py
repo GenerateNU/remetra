@@ -50,6 +50,7 @@ SUMMARY = {
 OVERVIEW = {
     "revealed": True,
     "results_from": None,
+    "today": date(2026, 11, 4),
     "next_weekly_update": date(2026, 11, 8),
     "week": 3,
     "likely_triggers": [],

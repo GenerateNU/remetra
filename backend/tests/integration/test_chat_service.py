@@ -143,6 +143,7 @@ def _overview(likely=(), still_learning=(), looks_fine=(), revealed=True, result
     return {
         "revealed": revealed,
         "results_from": results_from,
+        "today": datetime.now(timezone.utc).date(),
         "next_weekly_update": date(2026, 12, 13),
         "week": 3 if revealed else 1,
         "likely_triggers": list(likely),
@@ -412,6 +413,18 @@ class TestSummaryReplies:
         result = ChatService().ask(db_session, "Summarize my week")
 
         assert (result.kind, result.cards, result.suggestions) == ("answer", [], [])
+
+    def test_week_ends_on_the_users_today(self, db_session, authenticated_user, fake, overview, created_food):
+        # The overview's today is on the user's clock, which can be a day off UTC
+        tomorrow = datetime.now(timezone.utc).date() + timedelta(days=1)
+        overview({**_overview(), "today": tomorrow})
+        _log_food(db_session, created_food.id, datetime.now(timezone.utc) - timedelta(hours=2))
+        fake.reply = {"answer": "Here's your week.", "triggers_mentioned": [], "intent": "summary"}
+
+        [card] = ChatService().ask(db_session, "Summarize my week").cards
+
+        start = tomorrow - timedelta(days=6)
+        assert card.title == f"{start:%b} {start.day} to {tomorrow:%b} {tomorrow.day}"
 
     def test_prompt_keeps_summary_answers_short(self):
         assert "shows the full summary as a card" in prompts.SYSTEM_PROMPT

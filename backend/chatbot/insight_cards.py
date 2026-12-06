@@ -6,7 +6,7 @@ triggers_mentioned only picks which already-revealed trigger a card is about.
 """
 
 from collections.abc import Iterable, Sequence
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone, tzinfo
 
 from analysis.weekly_labels import EXPOSURE_SETTLE_HOURS, meal_exposures, meaningful_components
 from repositories.insight_evidence_repository import MealRecord, SymptomRecord
@@ -57,11 +57,12 @@ def evidence_lines(
     symptoms: Sequence[SymptomRecord],
     levels: dict[str, dict[str, int]],
     limit: int = MAX_EVIDENCE_LINES,
+    tz: tzinfo = timezone.utc,
 ) -> list[str]:
     """
     The most recent meals with a meaningful amount of the group that had an analysed symptom within 48 h,
-    e.g. "Tue Dec 1 · Lentil soup, bloating 3 h later". Only model-routed symptoms count, the same ones the
-    analysis learns from. Falls back to NO_EXAMPLES_LINE when there are none.
+    e.g. "Tue Dec 1 · Lentil soup, bloating 3 h later", dated on the user's clock (`tz`). Only model-routed
+    symptoms count, the same ones the analysis learns from. Falls back to NO_EXAMPLES_LINE when there are none.
     """
     members = set(member_slugs)
     analysed = [s for s in symptoms if route_symptom(s.sensation, s.location).route == SymptomRouteType.MODEL]
@@ -74,9 +75,8 @@ def evidence_lines(
         if after is None:
             continue
         hours = (_utc(after.at) - eaten_at).total_seconds() / 3600
-        lines.append(
-            f"{eaten_at:%a} {eaten_at:%b} {eaten_at.day} · {meal.food_name}, {after.name.lower()} {_after(hours)}"
-        )
+        day = eaten_at.astimezone(tz)
+        lines.append(f"{day:%a} {day:%b} {day.day} · {meal.food_name}, {after.name.lower()} {_after(hours)}")
         if len(lines) == limit:
             break
     return lines or [NO_EXAMPLES_LINE]

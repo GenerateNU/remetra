@@ -1,6 +1,7 @@
 """Unit tests for insight cards: which trigger a card is about, its evidence lines, and the next-update card."""
 
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from chatbot.insight_cards import (
     NO_EXAMPLES_LINE,
@@ -99,6 +100,20 @@ class TestEvidenceLines:
         )
 
         assert lines == ["Tue Dec 1 · Soup, bloating 4 h later"]
+
+    def test_dated_on_the_users_clock(self):
+        # Wed Dec 2 02:00 UTC is Tue Dec 1, 6pm in LA
+        late = datetime(2026, 12, 2, 2, tzinfo=timezone.utc)
+
+        lines = evidence_lines(
+            ONION,
+            [meal("Soup", ["onion"], at=late)],
+            [bloating(late + timedelta(hours=2))],
+            LEVELS,
+            tz=ZoneInfo("America/Los_Angeles"),
+        )
+
+        assert lines == ["Tue Dec 1 · Soup, bloating 2 h later"]
 
 
 class TestCards:
