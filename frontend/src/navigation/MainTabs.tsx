@@ -1,6 +1,7 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { TodayScreen } from '../screens/main/TodayScreen';
+import { CookbookScreen } from '../screens/main/CookbookScreen';
 import { HistoryScreen } from '../screens/main/HistoryScreen';
 import { AnalysisScreen } from '../screens/main/AnalysisScreen';
 import { ProfileScreen } from '../screens/main/ProfileScreen';
@@ -12,6 +13,7 @@ import { TodayTabBar } from './TodayTabBar';
 
 export type MainTabParamList = {
   Today: undefined;
+  Cookbook: undefined;
   History: undefined; // shown as "Log"
   Analysis: undefined; // shown as "Insights"
   Profile: undefined;
@@ -44,6 +46,7 @@ export function MainTabs() {
 
       <Tab.Navigator initialRouteName="Today" tabBar={(props) => <TodayTabBar {...props} />} screenOptions={{ headerShown: false }}>
         <Tab.Screen name="Today" component={TodayScreen} />
+        <Tab.Screen name="Cookbook" component={CookbookScreen} />
         <Tab.Screen name="History" component={HistoryScreen} />
         <Tab.Screen name="Analysis" component={AnalysisScreen} />
         <Tab.Screen name="Profile" component={ProfileScreen} />

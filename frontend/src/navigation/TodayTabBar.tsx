@@ -3,13 +3,14 @@ import { Pressable, TouchableOpacity, View, useWindowDimensions } from 'react-na
 import { BottomTabBarHeightCallbackContext, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { BookOpen, Plus, Sprout, Sun, User, type LucideIcon } from 'lucide-react-native';
+import { BookOpen, ChefHat, Plus, Sprout, Sun, User, type LucideIcon } from 'lucide-react-native';
 import { TODAY_COLORS } from '../components/today/TodayParts';
 import { useUIStore } from '../store/uiStore';
 
-// Tab routes in bar order; the centre + goes between the 2nd and 3rd
+// Tab routes in bar order; the centre + goes after the first three
 const TABS: Record<string, { label: string; Icon: LucideIcon }> = {
   Today: { label: 'Today', Icon: Sun },
+  Cookbook: { label: 'Cookbook', Icon: ChefHat },
   History: { label: 'Log', Icon: BookOpen },
   Analysis: { label: 'Insights', Icon: Sprout },
   Profile: { label: 'Profile', Icon: User },
@@ -76,7 +77,7 @@ export function TodayTabBar({ state, navigation }: BottomTabBarProps) {
         accessibilityLabel={label}
         accessibilityState={{ selected: focused }}
         onPress={onPress}
-        className="h-16 w-[60px] items-center justify-center gap-1"
+        className="h-16 flex-1 items-center justify-center gap-1"
       >
         <Icon size={24} color={focused ? TODAY_COLORS.ink : TODAY_COLORS.textTertiary} strokeWidth={1.5} />
         <View className={`h-1 w-1 rounded-full ${focused ? 'bg-remetra-ink' : 'bg-transparent'}`} />
@@ -113,7 +114,8 @@ export function TodayTabBar({ state, navigation }: BottomTabBarProps) {
           <Path d={barPath(barWidth)} fill="white" />
         </Svg>
         <View className="h-16 flex-row items-center justify-between px-3">
-          {state.routes.slice(0, half).map((_, i) => tab(i))}
+          {/* Each side takes half of what the + leaves, so the + stays under the notch (drawn at the bar's centre) even when the sides hold different numbers of tabs */}
+          <View className="h-16 flex-1 flex-row">{state.routes.slice(0, half).map((_, i) => tab(i))}</View>
           {/* Centre gap; the + sits in the notch above it */}
           <View className="h-16 w-[72px]">
             <TouchableOpacity
@@ -141,7 +143,7 @@ export function TodayTabBar({ state, navigation }: BottomTabBarProps) {
               <Plus size={26} color="white" strokeWidth={1.5} />
             </TouchableOpacity>
           </View>
-          {state.routes.slice(half).map((_, i) => tab(half + i))}
+          <View className="h-16 flex-1 flex-row">{state.routes.slice(half).map((_, i) => tab(half + i))}</View>
         </View>
       </View>
     </View>
