@@ -1,5 +1,5 @@
 import { apiClient, ApiError } from './client';
-import { deviceTimeZone } from './calendar_service';
+import { deviceTimeZone } from '../utils/timezone';
 import { RecipeSummary, SAMPLE_RECIPES, recipeService } from './recipe_service';
 import { addDays, parseDayKey, toDayKey } from '../utils/dayKey';
 

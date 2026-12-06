@@ -7,7 +7,7 @@ jest.mock('../client', () => {
   class ApiError extends Error {}
   return { ApiError, apiClient: { get: jest.fn(), put: jest.fn(), delete: jest.fn() } };
 });
-jest.mock('../calendar_service', () => ({ deviceTimeZone: () => 'America/New_York' }));
+jest.mock('../../utils/timezone', () => ({ deviceTimeZone: () => 'America/New_York' }));
 
 const client = apiClient as unknown as { get: jest.Mock; put: jest.Mock; delete: jest.Mock };
 
