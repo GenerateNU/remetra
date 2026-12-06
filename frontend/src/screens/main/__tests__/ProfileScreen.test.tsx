@@ -15,7 +15,10 @@ jest.mock('../../../auth/clerkSession', () => ({
   clerkSignOut: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('../../../components/ask/useAskFonts', () => ({ useAskFonts: () => true }));
-jest.mock('../../../navigation/hooks', () => ({ useAppNavigation: () => ({ navigate: mockNavigate }) }));
+jest.mock('../../../navigation/hooks', () => ({
+  useAppNavigation: () => ({ navigate: mockNavigate }),
+  useTabBarClearance: () => 0,
+}));
 jest.mock('../../../api/ingredient_service', () => ({
   ingredientService: {
     getLabels: jest.fn().mockResolvedValue({ avoid: ['Shellfish', 'Pork'], suspect: ['Dairy'], safe: ['Eggs', 'Fish'] }),
@@ -47,6 +50,7 @@ beforeEach(() => {
       dob: '1994-03-21',
       gender: 'Female',
       createdAt: '2026-10-07T14:00:00',
+      timezone: 'America/New_York',
     },
     refreshProfile: jest.fn().mockResolvedValue(undefined),
     logout: mockLogout,
@@ -113,4 +117,12 @@ test('sign out asks first, and Cancel keeps you signed in', async () => {
   const buttons = screen.getAllByLabelText('Sign out');
   fireEvent.press(buttons[buttons.length - 1]);
   expect(mockLogout).toHaveBeenCalledTimes(1);
+});
+
+test('Timezone opens the timezone editor', async () => {
+  render(<ProfileScreen />);
+
+  fireEvent.press(await screen.findByText('Timezone'));
+
+  expect(mockNavigate).toHaveBeenCalledWith('EditTimezone');
 });

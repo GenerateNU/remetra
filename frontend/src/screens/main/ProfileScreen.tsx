@@ -7,7 +7,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
-import { Bell, Cake, Info, Leaf, Pill, Scale, TriangleAlert, User, Utensils, X } from 'lucide-react-native';
+import { Bell, Cake, Globe, Info, Leaf, Pill, Scale, TriangleAlert, User, Utensils, X } from 'lucide-react-native';
 import { Card, LargeTopBar, ListRow, PillButton, SectionTitle, Sky } from '../../components/profile/ProfileKit';
 import { SignOutSheet } from '../../components/profile/SignOutSheet';
 import { useAskFonts } from '../../components/ask/useAskFonts';
@@ -18,7 +18,8 @@ import { ingredientService, IngredientLabelsPayload } from '../../api/ingredient
 import { symptomLogService } from '../../api/symptom_log_service';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useUIStore } from '../../store/uiStore';
-import { useAppNavigation } from '../../navigation/hooks';
+import { useAppNavigation, useTabBarClearance } from '../../navigation/hooks';
+import { timezoneLabel } from '../../utils/timezone';
 import { formatPlantedDate, gardenStats, GardenStats, plantStage, summarizeNames } from '../../utils/gardenStats';
 
 /** "1994-03-21" → "Mar 21, 1994" */
@@ -59,6 +60,7 @@ function StepRow({ number, text }: { number: number; text: string }) {
 export function ProfileScreen() {
   const fontsReady = useAskFonts();
   const insets = useSafeAreaInsets();
+  const tabBarClearance = useTabBarClearance();
   const navigation = useAppNavigation();
   const user = useAuthStore((s) => s.user);
   const refreshProfile = useAuthStore((s) => s.refreshProfile);
@@ -105,8 +107,8 @@ export function ProfileScreen() {
     <View className="flex-1 bg-white">
       <Sky />
       <ScrollView
-        contentContainerClassName="gap-4 px-4 pb-8"
-        contentContainerStyle={{ paddingTop: insets.top }}
+        contentContainerClassName="gap-4 px-4"
+        contentContainerStyle={{ paddingTop: insets.top, paddingBottom: tabBarClearance + 32 }}
         showsVerticalScrollIndicator={false}
       >
         <LargeTopBar
@@ -189,6 +191,12 @@ export function ProfileScreen() {
               title="Notifications"
               detail="Check-ins and reminders"
               onPress={() => navigation.navigate('NotificationSettings')}
+            />
+            <ListRow
+              Icon={Globe}
+              title="Timezone"
+              right={{ kind: 'value', text: timezoneLabel(user.timezone) }}
+              onPress={() => navigation.navigate('EditTimezone')}
             />
             <ListRow
               Icon={Info}
