@@ -51,6 +51,7 @@ OVERVIEW = {
     "revealed": True,
     "results_from": None,
     "next_weekly_update": date(2026, 11, 8),
+    "week": 3,
     "likely_triggers": [],
     "still_learning": [],
     "looks_fine": [],

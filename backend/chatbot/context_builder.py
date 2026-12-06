@@ -62,6 +62,7 @@ class ContextBuilder:
             "revealed": bool,
             "results_from": date | None,   # when labels start; only set while not yet revealed
             "next_weekly_update": date,    # the coming Sunday (updates land on Sundays)
+            "week": int | None,            # which weekly update they're on, 1 for the first; None with no meals
             "likely_triggers": [{"id", "label", "is_group", "members": [{"slug", "name", "category", "definition"}]}],
             "still_learning": [display name],
             "looks_fine": [display name],
@@ -83,6 +84,7 @@ class ContextBuilder:
                 first_meal_day + timedelta(days=FIRST_RESULTS_DAYS) if first_meal_day and not revealed else None
             ),
             "next_weekly_update": _next_sunday(now.date()),
+            "week": _update_week(first_meal_day, now.date()),
             "likely_triggers": [_insight(item) for item in results.likely_trigger] if revealed else [],
             "still_learning": [item.display_name for item in results.still_learning] if revealed else [],
             "looks_fine": [item.display_name for item in results.looks_fine] if revealed else [],
@@ -299,6 +301,17 @@ def _next_sunday(day: date) -> date:
     """The Sunday after `day` (a week later if `day` is a Sunday), matching the app's "next update"."""
     days_ahead = (6 - day.weekday()) % 7 or 7  # weekday(): Monday 0 ... Sunday 6
     return day + timedelta(days=days_ahead)
+
+
+def _update_week(first_meal_day: date | None, today: date) -> int | None:
+    """
+    Which weekly update the user is on, counted in weeks from their first meal to the latest Sunday (today if
+    it's Sunday). Matches the app's weeklyUpdateInfo. None before any meal.
+    """
+    if first_meal_day is None:
+        return None
+    update_day = today - timedelta(days=(today.weekday() + 1) % 7)  # weekday(): Monday 0 ... Sunday 6
+    return max(1, (update_day - first_meal_day).days // 7 + 1)
 
 
 def _utc_day(moment: datetime) -> date:

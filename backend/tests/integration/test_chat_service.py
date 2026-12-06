@@ -144,6 +144,7 @@ def _overview(likely=(), still_learning=(), looks_fine=(), revealed=True, result
         "revealed": revealed,
         "results_from": results_from,
         "next_weekly_update": date(2026, 12, 13),
+        "week": 3 if revealed else 1,
         "likely_triggers": list(likely),
         "still_learning": list(still_learning),
         "looks_fine": list(looks_fine),
@@ -160,6 +161,19 @@ def overview(monkeypatch):
         )
 
     return use
+
+
+@pytest.fixture
+def evidence(monkeypatch):
+    """Stub the insight cards' evidence lines (get_trigger_evidence is tested on its own) and record the ids."""
+    calls = []
+
+    def fake(self, db, insights):
+        calls.append([i["id"] for i in insights])
+        return {i["id"]: [f"{i['id']} evidence"] for i in insights}
+
+    monkeypatch.setattr("chatbot.context_builder.ContextBuilder.get_trigger_evidence", fake)
+    return calls
 
 
 class TestRevealedTriggers:
@@ -292,17 +306,6 @@ class TestInsightsForTriggerQuestions:
 class TestInsightReplies:
     """Intent "insight": an insight card for a named revealed trigger, else a next-update card."""
 
-    @pytest.fixture
-    def evidence(self, monkeypatch):
-        calls = []
-
-        def fake(self, db, insights):
-            calls.append([i["id"] for i in insights])
-            return {i["id"]: [f"{i['id']} evidence"] for i in insights}
-
-        monkeypatch.setattr("chatbot.context_builder.ContextBuilder.get_trigger_evidence", fake)
-        return calls
-
     def test_named_revealed_trigger_gets_an_insight_card(
         self, db_session, authenticated_user, fake, overview, evidence
     ):
@@ -412,6 +415,64 @@ class TestSummaryReplies:
 
     def test_prompt_keeps_summary_answers_short(self):
         assert "shows the full summary as a card" in prompts.SYSTEM_PROMPT
+
+
+class TestWeeklyReplies:
+    """Intent "weekly": the counts card, then an insight card for each likely trigger."""
+
+    def test_walk_through_with_likely_triggers(self, db_session, authenticated_user, fake, overview, evidence):
+        overview(_overview(likely=REVEALED_DAIRY, still_learning=["Chili peppers", "Corn"], looks_fine=["Egg"]))
+        fake.reply = {"answer": "Okay so here's your week 3 update.", "triggers_mentioned": [], "intent": "weekly"}
+
+        result = ChatService().ask(db_session, "Walk me through my results")
+
+        weekly, insight = result.cards
+        assert (weekly.type, weekly.eyebrow, weekly.title) == (
+            "weekly_update",
+            "Your week 3 update",
+            "1 likely trigger and 1 group that looks fine",
+        )
+        assert weekly.counts.model_dump(by_alias=True) == {"likelyTrigger": 1, "looksFine": 1, "stillLearning": 2}
+        assert (insight.type, insight.title, insight.evidence) == (
+            "insight",
+            "Dairy (lactose or milk protein)",
+            ["dairy evidence"],
+        )
+        assert result.suggestions == ["What can I do next?", "Summarize my week"]
+        assert evidence == [["dairy"]]
+
+    def test_walk_through_without_likely_triggers(self, db_session, authenticated_user, fake, overview, evidence):
+        overview(_overview(looks_fine=["Egg", "Rice"]))
+        fake.reply = {"answer": "Nothing's standing out yet!", "triggers_mentioned": [], "intent": "weekly"}
+
+        result = ChatService().ask(db_session, "Walk me through my results")
+
+        [card] = result.cards
+        assert (card.type, card.title) == ("weekly_update", "No likely triggers and 2 groups that look fine")
+        assert result.suggestions == ["What can I do next?", "Summarize my week"]
+
+    def test_before_day_7_gets_the_first_results_card(self, db_session, authenticated_user, fake, overview, evidence):
+        overview(_overview(revealed=False, results_from=date(2026, 12, 10)))
+        fake.reply = {"answer": "Too early to say!", "triggers_mentioned": [], "intent": "weekly"}
+
+        result = ChatService().ask(db_session, "Walk me through my results")
+
+        assert [(c.type, c.label, c.when) for c in result.cards] == [
+            ("next_update", "First results", "Thursday, December 10")
+        ]
+        assert result.suggestions == []
+        assert evidence == []
+
+    def test_no_meals_gets_no_card(self, db_session, authenticated_user, fake, overview, evidence):
+        overview(_overview(revealed=False))
+        fake.reply = {"answer": "Log a meal first!", "triggers_mentioned": [], "intent": "weekly"}
+
+        result = ChatService().ask(db_session, "Walk me through my results")
+
+        assert (result.cards, result.suggestions) == ([], [])
+
+    def test_prompt_explains_the_walk_through(self):
+        assert "walk them through their weekly results" in prompts.SYSTEM_PROMPT
 
 
 class TestIntent:

@@ -10,7 +10,7 @@ from google.genai import types
 from sqlalchemy.orm import Session
 
 import auth_context as auth
-from chatbot import insight_cards, prompts, safety, summary_card
+from chatbot import insight_cards, prompts, safety, summary_card, weekly_update_card
 from chatbot.context_builder import ContextBuilder
 from schemas.chat import ChatModelOutput, ChatResponse
 from services.food_service import FoodService
@@ -92,6 +92,9 @@ class ChatService:
             # Nothing logged in the range: the answer goes out on its own, no empty summary card
             return ([summary_card.summary_card(data)] if data else []), []
 
+        if output.intent == "weekly":
+            return self._weekly_extras(db, overview)
+
         if output.intent != "insight":
             return [], []
 
@@ -108,6 +111,23 @@ class ChatService:
             return [], []
         suggestions = list(insight_cards.TOO_EARLY_SUGGESTIONS) if overview["revealed"] else []
         return [card], suggestions
+
+    def _weekly_extras(self, db: Session, overview: dict) -> tuple[list, list[str]]:
+        """
+        A weekly walk-through: the counts card, then an insight card for every likely trigger. Before day 7,
+        the same "first results" card as a too-early insight answer (none with no meals).
+        """
+        if not overview["revealed"]:
+            card = insight_cards.next_update_card(overview)
+            return ([card] if card else []), []
+
+        insights = overview["likely_triggers"]
+        evidence = self.context_builder.get_trigger_evidence(db, insights)
+        cards = [
+            weekly_update_card.weekly_update_card(overview),
+            *(insight_cards.insight_card(insight, evidence[insight["id"]]) for insight in insights),
+        ]
+        return cards, list(weekly_update_card.WEEKLY_SUGGESTIONS)
 
     def _build_summary(self, db: Session, overview: dict) -> dict:
         """The data block the model answers from. Built on the server, never taken from the client."""

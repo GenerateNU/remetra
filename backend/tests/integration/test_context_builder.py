@@ -10,7 +10,7 @@ import pytest
 
 from analysis.weekly_labels import Label
 from auth_context import current_username
-from chatbot.context_builder import FOOD_LOG_FIELDS, SYMPTOM_LOG_FIELDS, ContextBuilder, _next_sunday
+from chatbot.context_builder import FOOD_LOG_FIELDS, SYMPTOM_LOG_FIELDS, ContextBuilder, _next_sunday, _update_week
 from models.ingredient import Ingredient
 from models.user_ingredient import IngredientPreference
 from repositories.symptom_repository import SymptomRepository
@@ -685,6 +685,27 @@ def test_next_sunday(today, next_sunday):
     assert _next_sunday(today) == next_sunday
 
 
+@pytest.mark.parametrize(("first_meal_days_ago", "week"), [(None, None), (0, 1), (10, 2), (24, 4)])
+def test_overview_week_number(db_session, authenticated_user, builder, weekly, first_meal_days_ago, week):
+    weekly(_weekly(first_meal_days_ago))
+
+    # FROZEN_NOW is Monday June 15, so the latest update was Sunday June 14
+    assert builder.get_insight_overview(db_session)["week"] == week
+
+
+@pytest.mark.parametrize(
+    ("first_meal", "today", "week"),
+    [
+        (date(2026, 6, 1), date(2026, 6, 7), 1),  # first Sunday
+        (date(2026, 6, 1), date(2026, 6, 13), 1),  # Saturday before the second update
+        (date(2026, 6, 1), date(2026, 6, 14), 2),  # Sunday: today is the update
+        (date(2026, 6, 7), date(2026, 6, 8), 1),  # first meal on a Sunday
+    ],
+)
+def test_update_week(first_meal, today, week):
+    assert _update_week(first_meal, today) == week
+
+
 # The weekly results tests' small taxonomy (onion, egg, wheat and dairy groups), reused for a real-data check
 weekly_taxonomy = weekly_data.taxonomy
 
@@ -764,7 +785,7 @@ def test_trigger_evidence_needs_a_signed_in_user(db_session, builder):
 
 WEEK_START = FROZEN_NOW.date() - timedelta(days=6)
 NOTHING_REVEALED = {
-    "revealed": False, "results_from": None, "next_weekly_update": FROZEN_NOW.date(),
+    "revealed": False, "results_from": None, "next_weekly_update": FROZEN_NOW.date(), "week": None,
     "likely_triggers": [], "still_learning": [], "looks_fine": [],
 }  # fmt: skip
 
