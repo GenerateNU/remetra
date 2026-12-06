@@ -262,12 +262,7 @@ export function HistoryScreen() {
                       entry.type === 'food' ? (
                         <FoodCard key={entry.id} entry={entry} onUpdate={(patch) => updateEntry(entry, patch)} />
                       ) : (
-                        <SymptomCard
-                          key={entry.id}
-                          entry={entry}
-                          onUpdate={(patch) => updateEntry(entry, patch)}
-                          onChanged={() => run(() => refresh(month, selectedDay))}
-                        />
+                        <SymptomCard key={entry.id} entry={entry} onUpdate={(patch) => updateEntry(entry, patch)} />
                       )
                     )}
                   </>
