@@ -47,6 +47,5 @@ export interface FoodPrefill {
 
 /**
  * What the food form starts with when the log modal opens: a saved food already selected, or a new-food prefill.
- * `addExtras` focuses Notes so the user can say what they added to the saved meal this time.
  */
-export type FoodLogStart = { food: FoodItem; addExtras?: boolean } | { prefill: FoodPrefill };
+export type FoodLogStart = { food: FoodItem } | { prefill: FoodPrefill };

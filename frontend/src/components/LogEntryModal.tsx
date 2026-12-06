@@ -15,9 +15,8 @@ interface LogEntryModalProps {
   initialTimestamp?: Date;
   foodPrefill?: FoodPrefill;
   initialFood?: FoodItem;
-  focusFoodNotes?: boolean;
 }
-const LogEntryModal: React.FC<LogEntryModalProps> = ({ visible, onClose, onLogEntry, initialStep, initialTimestamp, foodPrefill, initialFood, focusFoodNotes }) => {
+const LogEntryModal: React.FC<LogEntryModalProps> = ({ visible, onClose, onLogEntry, initialStep, initialTimestamp, foodPrefill, initialFood }) => {
   const [step, setStep] = useState<ModalStep>(initialStep ?? "select_type");
   const [openSnapshot, setOpenSnapshot] = useState({ visible, initialStep });
 
@@ -92,7 +91,6 @@ const LogEntryModal: React.FC<LogEntryModalProps> = ({ visible, onClose, onLogEn
               <FoodLogForm 
               prefill={foodPrefill}
               initialFood={initialFood}
-              focusNotes={focusFoodNotes}
               onSubmit={handleSubmit} 
               onBack={() => setStep("select_type")}
               onCloseModal={handleClose}

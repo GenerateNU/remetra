@@ -5,8 +5,8 @@ import { foodLogService } from "../api/food_log_service";
 import { useAuthStore } from "../store/useAuthStore";
 import { useNavigation } from '@react-navigation/native';
 import { useUIStore } from "../store/uiStore";
-import { useState, useEffect, useRef } from "react";
-import { View, Text, TouchableOpacity, TextInput, type TextInputInstance } from "react-native";
+import { useState, useEffect } from "react";
+import { View, Text, TouchableOpacity, TextInput } from "react-native";
 import { ArrowLeft, Camera } from "lucide-react-native";
 import { LogDateTimePicker } from "./LogDateTimePicker";
 
@@ -19,15 +19,10 @@ interface FoodLogFormProps {
   prefill?: FoodPrefill;
   /** A saved food to start with already selected (e.g. a one-tap re-log from Today). */
   initialFood?: FoodItem;
-  /** Focus Notes once the form shows, so the user can say what they added to `initialFood` this time. */
-  focusNotes?: boolean;
   initialTimestamp?: Date;
 }
 
-// Wait for the modal's fade-in before focusing, or the keyboard can fail to open
-const FOCUS_DELAY_MS = 350;
-
-export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCloseModal, prefill, initialFood, focusNotes, initialTimestamp }) => {
+export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCloseModal, prefill, initialFood, initialTimestamp }) => {
   const username = useAuthStore((s) => s.user.name) ?? "";
   const { foods, addFood } = useBankStore();
   const navigation = useNavigation<any>();
@@ -67,14 +62,6 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
     }
   }
   const [notes, setNotes] = useState("");
-  const notesRef = useRef<TextInputInstance>(null);
-
-  // initialTimestamp is fresh on every open, so this runs once per open even if the form stayed mounted
-  useEffect(() => {
-    if (!focusNotes || !initialFood) return;
-    const timer = setTimeout(() => notesRef.current?.focus(), FOCUS_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [focusNotes, initialFood, initialTimestamp]);
 
   const filtered = foods.filter((f) =>
     f.name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -266,8 +253,7 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
           </Text>
           <TextInput
             className="text-sm border border-remetra-border rounded-lg p-3 mb-2 bg-remetra-surface text-remetra-espresso"
-            ref={notesRef}
-            placeholder={focusNotes ? "What did you add? e.g. extra hot sauce" : "Any additional notes..."}
+            placeholder="Any additional notes..."
             value={notes}
             onChangeText={setNotes}
             multiline

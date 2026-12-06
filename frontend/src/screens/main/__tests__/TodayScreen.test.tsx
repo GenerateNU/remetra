@@ -100,7 +100,7 @@ describe('day one', () => {
     render(<TodayScreen />);
     await screen.findByText(/Your first day\. Log anything/);
 
-    expect(screen.getByText('Add symptom')).toBeTruthy();
+    expect(screen.queryByText('Add symptom')).toBeNull();
     expect(screen.queryByText('Medication or other')).toBeNull();
     expect(screen.queryByText('No symptoms today')).toBeNull();
   });
@@ -165,16 +165,12 @@ test('Scan opens the barcode scanner, and Say it is disabled', async () => {
   expect(screen.getByLabelText('Say it, coming soon').props.accessibilityState).toEqual({ disabled: true });
 });
 
-test('Not great and Add symptom open the symptom log', async () => {
+test('Not great opens the symptom log', async () => {
   render(<TodayScreen />);
 
   fireEvent.press(await screen.findByLabelText('Not great'));
   expect(useUIStore.getState().initialLogType).toBe('symptom');
-
-  useUIStore.setState({ showLogModal: false, initialLogType: 'select_type' });
-  fireEvent.press(screen.getByText('Add symptom'));
   expect(useUIStore.getState().showLogModal).toBe(true);
-  expect(useUIStore.getState().initialLogType).toBe('symptom');
 });
 
 const loggedOats = { type: 'food' as const, foodId: 'oats', name: 'Overnight oats', ingredients: [], servings: 1, timestamp: now, logId: 'fl1' };
@@ -218,15 +214,6 @@ test('a failed Undo says so', async () => {
 
   expect(await screen.findByText("Couldn't undo that log. Try again.")).toBeTruthy();
   expect(screen.queryByLabelText('Undo')).toBeNull();
-});
-
-test('Add extras starts the food log with the meal selected, ready for a note', async () => {
-  render(<TodayScreen />);
-  fireEvent.press(await screen.findByLabelText('Log Overnight oats with extras'));
-
-  const ui = useUIStore.getState();
-  expect(ui.initialLogType).toBe('food');
-  expect(ui.foodLogStart).toEqual({ food: expect.objectContaining({ id: 'oats' }), addExtras: true });
 });
 
 test('See all opens the food log on its list of saved meals, and hides on day one', async () => {

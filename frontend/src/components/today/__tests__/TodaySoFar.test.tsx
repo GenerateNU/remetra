@@ -11,11 +11,9 @@ const lunch: TimelineEntry = {
   type: 'food', id: 'f2', name: 'Turkey sandwich', ingredients: [], quantity: null, notes: null, timestamp: at(12, 45),
 };
 
-const noop = () => {};
-
 test('a check-in is listed with the logs, in time order', () => {
   render(
-    <TodaySoFar state="calm" entries={[breakfast, lunch]} checkIn={{ choice: 'okay', at: at(14, 14) }} onAddSymptom={noop} />
+    <TodaySoFar state="calm" entries={[breakfast, lunch]} checkIn={{ choice: 'okay', at: at(14, 14) }} />
   );
 
   expect(screen.getByText('Felt okay')).toBeTruthy();
@@ -25,7 +23,7 @@ test('a check-in is listed with the logs, in time order', () => {
 });
 
 test('food rows show their meal, not the quantity', () => {
-  render(<TodaySoFar state="calm" entries={[breakfast, lunch]} onAddSymptom={noop} />);
+  render(<TodaySoFar state="calm" entries={[breakfast, lunch]} />);
 
   expect(screen.getByText('Breakfast')).toBeTruthy();
   expect(screen.getByText('Lunch')).toBeTruthy();
@@ -33,14 +31,14 @@ test('food rows show their meal, not the quantity', () => {
 });
 
 test('a check-in alone replaces the empty note', () => {
-  render(<TodaySoFar state="day_one" entries={[]} checkIn={{ choice: 'not_great', at: at(9) }} onAddSymptom={noop} />);
+  render(<TodaySoFar state="day_one" entries={[]} checkIn={{ choice: 'not_great', at: at(9) }} />);
 
   expect(screen.getByText('Not feeling great')).toBeTruthy();
   expect(screen.queryByText(/Your first day/)).toBeNull();
 });
 
 test('without a check-in, an empty day still shows its note', () => {
-  render(<TodaySoFar state="day_one" entries={[]} checkIn={null} onAddSymptom={noop} />);
+  render(<TodaySoFar state="day_one" entries={[]} checkIn={null} />);
 
   expect(screen.getByText('Your first day. Log anything to start, even a calm day counts.')).toBeTruthy();
 });

@@ -1,3 +1,5 @@
+// Legacy: the History tab was replaced by Today so far on the Today screen and is no longer in the navigation.
+// Kept as a starting point for a full history view on Today.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,

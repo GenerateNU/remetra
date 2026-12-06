@@ -39,11 +39,3 @@ test('hands back the created log id, so the log can be undone', async () => {
   await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ foodId: 'oats', logId: 'fl9' })));
 });
 
-test('Add extras asks what was added, in Notes', () => {
-  jest.useFakeTimers();
-  render(<FoodLogForm onSubmit={noop} onBack={noop} onCloseModal={noop} initialFood={oats} focusNotes />);
-
-  expect(screen.getByPlaceholderText('What did you add? e.g. extra hot sauce')).toBeTruthy();
-  jest.runOnlyPendingTimers();
-  jest.useRealTimers();
-});

@@ -6,8 +6,6 @@ interface Props {
   foods: FoodItem[];
   /** Log starts a food log with that meal selected. */
   onLog: (food: FoodItem) => void;
-  /** Add extras does the same, ready for a note on what was added this time. */
-  onAddExtras: (food: FoodItem) => void;
   /** See all opens the food log's full list of saved meals. */
   onSeeAll: () => void;
 }
@@ -16,7 +14,7 @@ interface Props {
 export const MAX_MEALS = 5;
 
 /** Saved meals (the user's foods), newest first: the order GET /food/ returns and addFood keeps. */
-export function YourMeals({ foods, onLog, onAddExtras, onSeeAll }: Props) {
+export function YourMeals({ foods, onLog, onSeeAll }: Props) {
   return (
     <View className="gap-3">
       <View className="flex-row items-center justify-between">
@@ -45,13 +43,6 @@ export function YourMeals({ foods, onLog, onAddExtras, onSeeAll }: Props) {
                 {food.ingredients.join(', ')}
               </Text>
               <View className="flex-row gap-2 pt-1">
-                <SmallButton
-                  type="text"
-                  label="Add extras"
-                  accessibilityLabel={`Log ${food.name} with extras`}
-                  onPress={() => onAddExtras(food)}
-                  className="flex-1 px-0"
-                />
                 <SmallButton
                   type="primary"
                   label="Log"

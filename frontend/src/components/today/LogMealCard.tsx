@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Mic, Plus, ScanBarcode, Search } from 'lucide-react-native';
 import type { FoodItem } from '../../types/logs';
-import { SectionTitle, SmallButton, TODAY_COLORS, TodayCard } from './TodayParts';
+import { SectionTitle, TODAY_COLORS, TodayCard } from './TodayParts';
 
 const MAX_RESULTS = 5;
 
@@ -97,7 +97,6 @@ export function LogMealCard({ foods, onSelectFood, onNewMeal, onScan }: Props) {
         <Tile label="Scan" Icon={ScanBarcode} onPress={onScan} />
       </View>
 
-      <SmallButton type="ghost" label="Save a new meal" onPress={() => onNewMeal('')} className="self-start" />
     </TodayCard>
   );
 }

@@ -152,7 +152,6 @@ export function TodayScreen() {
   const state = dayData && weekLoaded ? hubState(loggedBefore, entries) : null;
 
   const logFood = (food: FoodItem) => openLogModal('food', undefined, { food });
-  const logFoodWithExtras = (food: FoodItem) => openLogModal('food', undefined, { food, addExtras: true });
   const seeAllMeals = () => openLogModal('food');
   const newMeal = (mealName: string) => openLogModal('food', undefined, { prefill: { name: mealName, ingredients: [] } });
   const addSymptom = () => openLogModal('symptom');
@@ -208,7 +207,7 @@ export function TodayScreen() {
           onScan={() => navigation.navigate('BarcodeScanner', {})}
         />
 
-        <YourMeals foods={foods} onLog={logFood} onAddExtras={logFoodWithExtras} onSeeAll={seeAllMeals} />
+        <YourMeals foods={foods} onLog={logFood} onSeeAll={seeAllMeals} />
 
         <WeekStrip
           days={week}
@@ -220,7 +219,7 @@ export function TodayScreen() {
 
         {error && <InfoNote>Couldn&apos;t load your logs. Pull down to try again.</InfoNote>}
 
-        <TodaySoFar state={state} entries={entries} checkIn={todaysCheckIn} onAddSymptom={addSymptom} />
+        <TodaySoFar state={state} entries={entries} checkIn={todaysCheckIn} />
       </ScrollView>
 
       {/* Ask Remetra entry point */}

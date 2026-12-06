@@ -38,7 +38,6 @@ export function MainTabs() {
         initialStep={initialLogType ?? 'select_type'}
         initialTimestamp={initialLogTimestamp}
         initialFood={foodLogStart && 'food' in foodLogStart ? foodLogStart.food : undefined}
-        focusFoodNotes={Boolean(foodLogStart && 'food' in foodLogStart && foodLogStart.addExtras)}
         foodPrefill={foodLogStart && 'prefill' in foodLogStart ? foodLogStart.prefill : undefined}
       />
 

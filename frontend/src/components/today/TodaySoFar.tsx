@@ -4,7 +4,7 @@ import type { TimelineEntry } from '../../types/timeline';
 import { mealOfDay, type HubState } from '../../utils/todayHub';
 import { formatClockTime } from '../../utils/time';
 import { CHECK_IN_TITLES, type CheckIn } from './CheckInCard';
-import { InfoNote, SectionTitle, SmallButton, TODAY_COLORS } from './TodayParts';
+import { InfoNote, SectionTitle, TODAY_COLORS } from './TodayParts';
 
 const EMPTY_COPY: Partial<Record<HubState, string>> = {
   day_one: 'Your first day. Log anything to start, even a calm day counts.',
@@ -79,10 +79,9 @@ interface Props {
   entries: TimelineEntry[];
   /** Today's check-in, listed with the logs in time order. */
   checkIn?: CheckIn | null;
-  onAddSymptom: () => void;
 }
 
-export function TodaySoFar({ state, entries, checkIn, onAddSymptom }: Props) {
+export function TodaySoFar({ state, entries, checkIn }: Props) {
   const rows: Row[] = entries.map((entry) => ({ kind: 'log' as const, entry, at: entry.timestamp }));
   if (checkIn) rows.push({ kind: 'check_in', checkIn, at: checkIn.at });
   rows.sort((a, b) => a.at.getTime() - b.at.getTime());
@@ -110,7 +109,6 @@ export function TodaySoFar({ state, entries, checkIn, onAddSymptom }: Props) {
         </View>
       )}
 
-      <SmallButton label="Add symptom" onPress={onAddSymptom} className="self-start" />
     </View>
   );
 }
