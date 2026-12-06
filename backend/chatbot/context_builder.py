@@ -13,7 +13,8 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 import auth_context as auth
-from analysis.weekly_labels import results_revealed
+from analysis.weekly_labels import FIRST_RESULTS_DAYS, results_revealed
+from schemas.weekly_results import WeeklyLabelItem
 from services.food_log_service import FoodLogService
 from services.food_service import FoodService
 from services.symptom_log_service import SymptomLogService
@@ -39,15 +40,23 @@ class ContextBuilder:
         self.symptom_service = SymptomService()
         self.weekly_results_service = WeeklyResultsService()
 
-    def get_revealed_insights(self, db: Session, now: datetime | None = None) -> list[dict]:
+    def get_insight_overview(self, db: Session, now: datetime | None = None) -> dict:
         """
-        The signed-in user's likely triggers, exactly as Insights shows them under "Likely trigger".
+        The signed-in user's weekly results as Insights shows them, for the chatbot.
 
-        Read from the same weekly results as Insights, so the chatbot never knows a trigger the screen
-        doesn't show. The reveal policy is applied here on the server, never by the LLM: before
-        FIRST_RESULTS_DAYS after the first meal, nothing is revealed and this returns [].
+        Read from the same weekly results as Insights, so the chatbot never knows a label the screen doesn't
+        show. The reveal policy is applied here on the server, never by the LLM: before FIRST_RESULTS_DAYS
+        after the first meal, every list is empty and results_from says when labels start.
 
-        Each insight: {"id", "label", "is_group", "members": [{"name", "category", "definition"}]}.
+        Returns {
+            "revealed": bool,
+            "results_from": date | None,   # when labels start; only set while not yet revealed
+            "next_weekly_update": date,    # the coming Sunday (updates land on Sundays)
+            "likely_triggers": [{"id", "label", "is_group", "members": [{"name", "category", "definition"}]}],
+            "still_learning": [display name],
+            "looks_fine": [display name],
+        }
+        Dates are UTC for now; they move to the user's timezone once that is stored (PR #188).
         """
         username = auth.current_username.get()
         if username is None:
@@ -55,21 +64,26 @@ class ContextBuilder:
 
         now = now or datetime.now(timezone.utc)
         results = self.weekly_results_service.get_weekly_results(db, username, now=now)
-        if not results_revealed(results.first_meal_at, now):
-            return []
+        revealed = results_revealed(results.first_meal_at, now)
+        first_meal_day = results.first_meal_at.date() if results.first_meal_at else None
 
-        return [
-            {
-                "id": item.id,
-                "label": item.display_name,
-                "is_group": item.is_group,
-                "members": [
-                    {"name": member.display_name, "category": member.category, "definition": member.definition}
-                    for member in item.members
-                ],
-            }
-            for item in results.likely_trigger
-        ]
+        return {
+            "revealed": revealed,
+            "results_from": (
+                first_meal_day + timedelta(days=FIRST_RESULTS_DAYS) if first_meal_day and not revealed else None
+            ),
+            "next_weekly_update": _next_sunday(now.date()),
+            "likely_triggers": [_insight(item) for item in results.likely_trigger] if revealed else [],
+            "still_learning": [item.display_name for item in results.still_learning] if revealed else [],
+            "looks_fine": [item.display_name for item in results.looks_fine] if revealed else [],
+        }
+
+    def get_revealed_insights(self, db: Session, now: datetime | None = None) -> list[dict]:
+        """
+        The signed-in user's likely triggers, exactly as Insights shows them under "Likely trigger".
+        [] before results are revealed. Same shape as get_insight_overview's likely_triggers.
+        """
+        return self.get_insight_overview(db, now)["likely_triggers"]
 
     def get_logs(self, db: Session, days: int = 30) -> dict:
         """
@@ -190,3 +204,21 @@ class ContextBuilder:
         An appointment summary document for a date range.
         """
         raise NotImplementedError
+
+
+def _insight(item: WeeklyLabelItem) -> dict:
+    return {
+        "id": item.id,
+        "label": item.display_name,
+        "is_group": item.is_group,
+        "members": [
+            {"name": member.display_name, "category": member.category, "definition": member.definition}
+            for member in item.members
+        ],
+    }
+
+
+def _next_sunday(day: date) -> date:
+    """The Sunday after `day` (a week later if `day` is a Sunday), matching the app's "next update"."""
+    days_ahead = (6 - day.weekday()) % 7 or 7  # weekday(): Monday 0 ... Sunday 6
+    return day + timedelta(days=days_ahead)

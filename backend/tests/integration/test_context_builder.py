@@ -3,14 +3,14 @@
 "Now" is frozen inside chatbot.context_builder so window boundaries are exact.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
 
 from analysis.weekly_labels import Label
 from auth_context import current_username
-from chatbot.context_builder import FOOD_LOG_FIELDS, SYMPTOM_LOG_FIELDS, ContextBuilder
+from chatbot.context_builder import FOOD_LOG_FIELDS, SYMPTOM_LOG_FIELDS, ContextBuilder, _next_sunday
 from repositories.symptom_repository import SymptomRepository
 from repositories.user_repository import UserRepository
 from schemas.food_log import FoodLogCreate
@@ -621,6 +621,59 @@ def test_revealed_from_day_7(db_session, authenticated_user, builder, weekly):
     weekly(_weekly(7, likely=[DAIRY]))
 
     assert [i["label"] for i in builder.get_revealed_insights(db_session)] == ["Dairy (lactose or milk protein)"]
+
+
+def test_overview_lists_every_label_once_revealed(db_session, authenticated_user, builder, weekly):
+    egg = _item("egg", "Egg", Label.LOOKS_FINE, [_member("egg", "Egg")])
+    chili = _item("chili", "Chili peppers", Label.STILL_LEARNING, [_member("capsaicin", "Chili heat")])
+    weekly(_weekly(10, likely=[DAIRY], learning=[chili], fine=[egg]))
+
+    overview = builder.get_insight_overview(db_session)
+
+    assert overview["revealed"] is True
+    assert overview["results_from"] is None
+    assert [i["label"] for i in overview["likely_triggers"]] == ["Dairy (lactose or milk protein)"]
+    assert overview["still_learning"] == ["Chili peppers"]
+    assert overview["looks_fine"] == ["Egg"]
+
+
+def test_overview_before_day_7_hides_every_label(db_session, authenticated_user, builder, weekly):
+    egg = _item("egg", "Egg", Label.LOOKS_FINE, [_member("egg", "Egg")])
+    weekly(_weekly(3, likely=[DAIRY], fine=[egg]))
+
+    overview = builder.get_insight_overview(db_session)
+
+    assert overview["revealed"] is False
+    assert overview["likely_triggers"] == overview["still_learning"] == overview["looks_fine"] == []
+    # first meal 3 days before FROZEN_NOW (Mon Jun 15) -> Jun 12, labels from 7 days later
+    assert overview["results_from"] == date(2026, 6, 19)
+
+
+def test_overview_with_no_meals_has_no_start_date(db_session, authenticated_user, builder, weekly):
+    weekly(_weekly(None))
+
+    overview = builder.get_insight_overview(db_session)
+
+    assert overview["revealed"] is False
+    assert overview["results_from"] is None
+
+
+def test_next_weekly_update_is_the_coming_sunday(db_session, authenticated_user, builder, weekly):
+    weekly(_weekly(10))
+
+    # FROZEN_NOW is Monday June 15, 2026
+    assert builder.get_insight_overview(db_session)["next_weekly_update"] == date(2026, 6, 21)
+
+
+@pytest.mark.parametrize(
+    ("today", "next_sunday"),
+    [
+        (date(2026, 6, 20), date(2026, 6, 21)),  # Saturday -> tomorrow
+        (date(2026, 6, 21), date(2026, 6, 28)),  # Sunday -> a week later, like the app's "next update"
+    ],
+)
+def test_next_sunday(today, next_sunday):
+    assert _next_sunday(today) == next_sunday
 
 
 # The weekly results tests' small taxonomy (onion, egg, wheat and dairy groups), reused for a real-data check

@@ -63,8 +63,11 @@ class ChatService:
             logging.warning(f"Chat answer named unreported triggers: {output.triggers_mentioned}")
             return ChatResponse(answer=safety.REFUSED_REPLY, kind="refused")
 
-        # The model can name a trigger in its answer and still leave triggers_mentioned empty, so check the text too
-        in_text = safety.find_unreported_claims(output.answer, summary["reported_triggers"], self._food_vocabulary(db))
+        # The model can name a trigger in its answer and still leave triggers_mentioned empty, so check the text too.
+        # The still-learning and looks-fine names it was shown are watched as well, so it can't call one a trigger.
+        insights = summary["insights"]
+        vocabulary = [*self._food_vocabulary(db), *insights["still_learning"], *insights["looks_fine"]]
+        in_text = safety.find_unreported_claims(output.answer, summary["reported_triggers"], vocabulary)
         if in_text:
             logging.warning(f"Chat answer text named unreported triggers: {in_text}")
             return ChatResponse(answer=safety.REFUSED_REPLY, kind="refused")
@@ -74,15 +77,18 @@ class ChatService:
     def _build_summary(self, db: Session) -> dict:
         """The data block the model answers from. Built on the server, never taken from the client."""
         logs = self.context_builder.get_logs(db)
+        # Weekly results are computed once per message; the trigger allowlist comes from the same overview
+        overview = self.context_builder.get_insight_overview(db)
 
         return {
             "trends": self.context_builder.get_trends(db, logs=logs),
             "food_logs": [prompts.truncate_note(log) for log in prompts.most_recent(logs["food_logs"])],
             "symptom_logs": [prompts.truncate_note(log) for log in prompts.most_recent(logs["symptom_logs"])],
-            "reported_triggers": self._get_reported_triggers(db),
+            "insights": prompts.insights_for_model(overview),
+            "reported_triggers": self._get_reported_triggers(overview["likely_triggers"]),
         }
 
-    def _get_reported_triggers(self, db: Session) -> list[str]:
+    def _get_reported_triggers(self, revealed: list[dict]) -> list[str]:
         """
         Names the bot may call a trigger: each revealed likely trigger's label, then its members' names.
 
@@ -91,7 +97,7 @@ class ChatService:
         An empty list means the bot never calls anything a trigger.
         """
         names: list[str] = []
-        for insight in self.context_builder.get_revealed_insights(db):
+        for insight in revealed:
             for name in (insight["label"], *(member["name"] for member in insight["members"])):
                 if name not in names:
                     names.append(name)

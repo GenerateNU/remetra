@@ -1,7 +1,8 @@
 """Tests for ChatService against a fake Gemini client, including prompt injection hidden in the user's own notes."""
 
+import json
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -120,27 +121,46 @@ REVEALED_DAIRY = [
         "label": "Dairy (lactose or milk protein)",
         "is_group": True,
         "members": [
-            {"name": "Milk sugar (lactose)", "category": "fodmap", "definition": None},
+            {"name": "Milk sugar (lactose)", "category": "fodmap", "definition": "The milk sugar lactose."},
             {"name": "Milk protein", "category": "protein_allergen", "definition": None},
         ],
     }
 ]
 
 
+def _user_data(fake) -> dict:
+    """The JSON data block from the last prompt: the line after the opening <user_data> tag."""
+    return json.loads(fake.last_contents.split("\n")[2])
+
+
+def _overview(likely=(), still_learning=(), looks_fine=(), revealed=True, results_from=None):
+    return {
+        "revealed": revealed,
+        "results_from": results_from,
+        "next_weekly_update": date(2026, 12, 13),
+        "likely_triggers": list(likely),
+        "still_learning": list(still_learning),
+        "looks_fine": list(looks_fine),
+    }
+
+
+@pytest.fixture
+def overview(monkeypatch):
+    """Stub the weekly results overview the chat answers from (get_insight_overview is tested on its own)."""
+
+    def use(value):
+        monkeypatch.setattr(
+            "chatbot.context_builder.ContextBuilder.get_insight_overview", lambda self, db, now=None: value
+        )
+
+    return use
+
+
 class TestRevealedTriggers:
     """_get_reported_triggers reads the revealed insights; these don't stub it out."""
 
-    @pytest.fixture
-    def revealed(self, monkeypatch):
-        def use(insights):
-            monkeypatch.setattr(
-                "chatbot.context_builder.ContextBuilder.get_revealed_insights", lambda self, db, now=None: insights
-            )
-
-        return use
-
-    def test_reported_triggers_are_labels_then_member_names(self, db_session, authenticated_user, fake, revealed):
-        revealed(REVEALED_DAIRY)
+    def test_reported_triggers_are_labels_then_member_names(self, db_session, authenticated_user, fake, overview):
+        overview(_overview(likely=REVEALED_DAIRY))
 
         ChatService().ask(db_session, "Any patterns?")
 
@@ -150,16 +170,16 @@ class TestRevealedTriggers:
         )
 
     @pytest.mark.parametrize("named", ["Dairy (lactose or milk protein)", "milk protein"])
-    def test_a_revealed_trigger_can_be_named(self, db_session, authenticated_user, fake, revealed, named):
-        revealed(REVEALED_DAIRY)
+    def test_a_revealed_trigger_can_be_named(self, db_session, authenticated_user, fake, overview, named):
+        overview(_overview(likely=REVEALED_DAIRY))
         fake.reply = {"answer": f"{named} is one of your likely triggers.", "triggers_mentioned": [named]}
 
         result = ChatService().ask(db_session, "What are my triggers?")
 
         assert result.kind == "answer"
 
-    def test_an_unrevealed_trigger_is_still_refused(self, db_session, authenticated_user, fake, revealed):
-        revealed(REVEALED_DAIRY)
+    def test_an_unrevealed_trigger_is_still_refused(self, db_session, authenticated_user, fake, overview):
+        overview(_overview(likely=REVEALED_DAIRY))
         fake.reply = {"answer": "Gluten is one of your triggers.", "triggers_mentioned": ["gluten"]}
 
         result = ChatService().ask(db_session, "What are my triggers?")
@@ -175,14 +195,92 @@ class TestRevealedTriggers:
         assert '"reported_triggers": []' in fake.last_contents
         assert result.kind == "refused"
 
-    def test_duplicate_names_are_listed_once(self, db_session, authenticated_user, fake, revealed):
+    def test_duplicate_names_are_listed_once(self, db_session, authenticated_user, fake, overview):
         onion = {"id": "fructans_allium", "label": "Onion & garlic family", "is_group": False,
                  "members": [{"name": "Onion & garlic family", "category": "fodmap", "definition": None}]}  # fmt: skip
-        revealed([onion])
+        overview(_overview(likely=[onion]))
 
         ChatService().ask(db_session, "Any patterns?")
 
         assert '"reported_triggers": ["Onion & garlic family"]' in fake.last_contents
+
+
+class TestInsightsForTriggerQuestions:
+    """The weekly results the model answers trigger questions from (explain a trigger / too early to say)."""
+
+    def test_model_sees_results_with_definitions(self, db_session, authenticated_user, fake, overview):
+        overview(_overview(likely=REVEALED_DAIRY, still_learning=["Chili peppers"], looks_fine=["Egg"]))
+
+        ChatService().ask(db_session, "Why is dairy a trigger?")
+
+        insights = _user_data(fake)["insights"]
+        assert insights == {
+            "results": "ready",
+            "next_weekly_update": "Sunday, December 13",
+            "likely_triggers": [
+                {
+                    "name": "Dairy (lactose or milk protein)",
+                    "includes": [
+                        {"name": "Milk sugar (lactose)", "definition": "The milk sugar lactose."},
+                        {"name": "Milk protein", "definition": None},
+                    ],
+                }
+            ],
+            "still_learning": ["Chili peppers"],
+            "looks_fine": ["Egg"],
+        }
+
+    def test_before_results_the_model_sees_when_they_start(self, db_session, authenticated_user, fake, overview):
+        overview(_overview(revealed=False, results_from=date(2026, 12, 10)))
+
+        ChatService().ask(db_session, "Is dairy my trigger?")
+
+        insights = _user_data(fake)["insights"]
+        assert insights["results"] == "not_ready"
+        assert insights["results_from"] == "Thursday, December 10"
+        assert insights["likely_triggers"] == insights["still_learning"] == insights["looks_fine"] == []
+
+    def test_too_early_to_say_about_a_still_learning_food_is_allowed(
+        self, db_session, authenticated_user, fake, overview
+    ):
+        overview(_overview(still_learning=["Chili peppers"]))
+        fake.reply = {
+            "answer": "It's too early to say if Chili peppers are a trigger. They're still being learned.",
+            "triggers_mentioned": [],
+        }
+
+        result = ChatService().ask(db_session, "Are chili peppers my trigger?")
+
+        assert result.kind == "answer"
+
+    def test_calling_a_still_learning_food_a_trigger_is_refused(self, db_session, authenticated_user, fake, overview):
+        """The model can see still-learning names, so the text check watches them even off the common list."""
+        overview(_overview(still_learning=["Chili peppers"]))
+        fake.reply = {"answer": "Chili peppers are causing your flares.", "triggers_mentioned": []}
+
+        result = ChatService().ask(db_session, "What causes my flares?")
+
+        assert result.kind == "refused"
+
+    def test_calling_a_looks_fine_food_a_trigger_is_refused(self, db_session, authenticated_user, fake, overview):
+        overview(_overview(looks_fine=["Rice"]))
+        fake.reply = {"answer": "Rice is triggering your symptoms.", "triggers_mentioned": []}
+
+        result = ChatService().ask(db_session, "What causes my symptoms?")
+
+        assert result.kind == "refused"
+
+    def test_saying_a_food_looks_fine_is_allowed(self, db_session, authenticated_user, fake, overview):
+        overview(_overview(looks_fine=["Egg"]))
+        fake.reply = {"answer": "Good news, Egg looks fine for you so far.", "triggers_mentioned": []}
+
+        result = ChatService().ask(db_session, "Is egg okay for me?")
+
+        assert result.kind == "answer"
+
+    def test_prompt_has_the_insights_rules(self):
+        for phrase in ("too early to say", "using only the", "not a diagnosis", "results_from"):
+            assert phrase in prompts.SYSTEM_PROMPT
 
 
 class TestEmergency:
