@@ -61,7 +61,7 @@ function clockTime(date: Date): string {
 
 const ROW_ICON: Record<DayEntry['kind'], { Icon: FC<SvgProps>; bg: string }> = {
   food: { Icon: ForkKnife, bg: 'bg-remetra-line-subtle' },
-  symptom: { Icon: Drop, bg: 'bg-remetra-plum-bg' },
+  symptom: { Icon: Drop, bg: 'bg-remetra-plum-wash' },
 };
 
 /** Figma "Log entry row": food rows get the fork and knife, symptom rows the drop and an intensity tag. */
@@ -81,7 +81,7 @@ function LogEntryRow({ entry }: { entry: DayEntry }) {
       <View className="items-end gap-[4px]">
         <Text className="font-figtree text-[12px] leading-[16px] text-remetra-text-secondary">{clockTime(entry.time)}</Text>
         {entry.intensity != null ? (
-          <View className="rounded-full bg-remetra-plum-bg px-[8px] py-[2px]">
+          <View className="rounded-full bg-remetra-plum-wash px-[8px] py-[2px]">
             <Text className="font-figtree-semibold text-[12px] leading-[16px] tracking-[0.12px] text-remetra-plum">
               {`Intensity ${entry.intensity}`}
             </Text>

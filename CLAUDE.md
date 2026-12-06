@@ -22,6 +22,7 @@ All development commands use the `just` command runner (see `justfile`). Run `ju
 | `just mock` | Create mock users (count, seed, days). Replaces existing `mock_` users |
 | `just mock-clear` | Delete `mock_` users only |
 | `just mock-check` | Check that planted triggers stand out from background symptoms |
+| `just nightly` | Run one nightly model update pass for every user now (or `just nightly 2026-12-05T08:00:00Z`) |
 | `just seed-rag` | Ingest PDFs into RAG pipeline |
 | `just reset-db` | Destructive schema reset (wipes all data) |
 | `just clean` | Wipe Docker volumes |
@@ -144,6 +145,7 @@ Coverage is measured only on `services/`, `repositories/`, and `main.py` (router
 - Tables created automatically on startup via `Base.metadata.create_all`
 - Startup also runs a schema drift check — warns in logs if expected columns are missing
 - Environment variables: copy `.env.example` to `.env`. Docker overrides `DATABASE_URL` to point at local `test-db`
+- The nightly model update runs inside the API process (at the top of every hour, plus once at startup). `NIGHTLY_SCHEDULER_ENABLED=false` turns it off; `just nightly` runs a pass by hand
 
 ## Code Conventions
 

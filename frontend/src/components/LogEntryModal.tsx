@@ -2,8 +2,8 @@ import { Modal, ScrollView, View, TouchableOpacity, Text } from "react-native";
 import { useState } from "react";
 import { X, Utensils, Stethoscope } from "lucide-react-native";
 
-import { LogEntry, ModalStep } from "../types/logs";
-import { FoodLogForm, FoodPrefill } from "./FoodLogForm";
+import { FoodItem, FoodPrefill, LogEntry, ModalStep } from "../types/logs";
+import { FoodLogForm } from "./FoodLogForm";
 import { KeyboardAvoider } from "./KeyboardAvoider";
 import { SymptomLogForm } from "./SymptomLogForm";
 
@@ -14,8 +14,9 @@ interface LogEntryModalProps {
   initialStep?: ModalStep;
   initialTimestamp?: Date;
   foodPrefill?: FoodPrefill;
+  initialFood?: FoodItem;
 }
-const LogEntryModal: React.FC<LogEntryModalProps> = ({ visible, onClose, onLogEntry, initialStep, initialTimestamp, foodPrefill }) => {
+const LogEntryModal: React.FC<LogEntryModalProps> = ({ visible, onClose, onLogEntry, initialStep, initialTimestamp, foodPrefill, initialFood }) => {
   const [step, setStep] = useState<ModalStep>(initialStep ?? "select_type");
   const [openSnapshot, setOpenSnapshot] = useState({ visible, initialStep });
 
@@ -89,6 +90,7 @@ const LogEntryModal: React.FC<LogEntryModalProps> = ({ visible, onClose, onLogEn
             {step === "food" && (
               <FoodLogForm 
               prefill={foodPrefill}
+              initialFood={initialFood}
               onSubmit={handleSubmit} 
               onBack={() => setStep("select_type")}
               onCloseModal={handleClose}

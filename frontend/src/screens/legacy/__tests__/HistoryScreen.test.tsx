@@ -10,7 +10,7 @@ import { shiftMonth, monthOf } from '../../../utils/calendarGrid';
 import { toDayKey } from '../../../utils/dayKey';
 
 jest.mock('../../../components/ask/useAskFonts', () => ({ useAskFonts: () => true }));
-jest.mock('../../../navigation/hooks', () => ({ useAppNavigation: () => ({ navigate: jest.fn() }) }));
+jest.mock('../../../navigation/hooks', () => ({ useAppNavigation: () => ({ navigate: jest.fn() }), useTabBarClearance: () => 0 }));
 jest.mock('../../../api/food_log_service', () => ({
   foodLogService: { getMyFoodLogs: jest.fn(), updateFoodLog: jest.fn() },
 }));
@@ -141,16 +141,6 @@ test('creating a log refreshes the calendar and the day’s list', async () => {
   act(() => useUIStore.getState().notifyLogCreated());
 
   expect(await screen.findByText('Rice')).toBeTruthy();
-});
-
-test('a barcode scan opens the food log', async () => {
-  render(<HistoryScreen />);
-  await screen.findByText('Chicken');
-
-  act(() => useBankStore.setState({ scannedFood: { name: 'Granola', ingredients: ['oats'] } }));
-
-  expect(useUIStore.getState().showLogModal).toBe(true);
-  expect(useUIStore.getState().initialLogType).toBe('food');
 });
 
 test('shows an error with Retry when loading fails, and Retry recovers', async () => {

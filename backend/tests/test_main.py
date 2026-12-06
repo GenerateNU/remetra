@@ -89,3 +89,38 @@ class TestDropAllTables:
         assert "DROP TABLE IF EXISTS user_family_confidences" in dropped
         assert "DROP TABLE IF EXISTS user_component_states" in dropped
         drop_all.assert_called_once_with(bind=bind)
+
+
+class TestNightlyLifespan:
+    """The lifespan starts the nightly loop in the background and cancels it on shutdown."""
+
+    async def test_enabled_starts_and_cancels_the_loop(self, monkeypatch):
+        import asyncio
+
+        import main
+
+        monkeypatch.setenv("NIGHTLY_SCHEDULER_ENABLED", "true")
+        started = asyncio.Event()
+        state = {"cancelled": False}
+
+        async def fake_loop():
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                state["cancelled"] = True
+                raise
+
+        with patch("main.nightly_loop", fake_loop):
+            async with main.lifespan(main.app):
+                await asyncio.wait_for(started.wait(), 1)
+                assert state["cancelled"] is False
+        assert state["cancelled"] is True
+
+    def test_disabled_never_starts_the_loop(self, monkeypatch):
+        monkeypatch.setenv("NIGHTLY_SCHEDULER_ENABLED", "false")
+        loop = MagicMock()
+        with patch("main.nightly_loop", loop):
+            with TestClient(app):
+                pass
+        loop.assert_not_called()

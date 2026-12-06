@@ -1,7 +1,9 @@
 """Saving mock users: per-user rows, re-runs replace, failures leave nothing half-written, clear spares real users."""
 
-from datetime import date
+from dataclasses import replace
+from datetime import date, datetime, time, timedelta, timezone
 from unittest.mock import MagicMock
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import func, select
@@ -17,7 +19,7 @@ from models.user import User
 from scripts.mock_users.clear import main as clear_main
 from scripts.mock_users.generate import generate_users
 from scripts.mock_users.health import TIMEZONE
-from scripts.mock_users.save import clear_mock_users, save_users, symptom_name
+from scripts.mock_users.save import clear_mock_users, history_start, save_users, symptom_name
 
 END = date(2026, 11, 1)
 OWNED = [Food, FoodLog, Symptom, SymptomLog, DailyHealthMetrics]
@@ -76,6 +78,44 @@ def test_each_user_gets_their_own_rows(db_session):
             ).all()
             assert {row.date for row in health} == {day.date for day in user.health_days}
             assert {row.timezone for row in health} == {TIMEZONE}
+
+
+def test_users_start_at_their_history_and_are_onboarded(db_session):
+    users = generate_users(3, 4, END, days=8)
+
+    save_users(db_session, users)
+
+    zone = ZoneInfo(TIMEZONE)
+    for user in users:
+        earliest = min([m.timestamp for m in user.meals] + [e.timestamp for e in user.symptoms])
+        saved = db_session.get(User, user.username)
+        assert saved.created_at == datetime.combine(earliest.astimezone(zone).date(), time(), zone)
+        assert saved.timezone == TIMEZONE
+        assert saved.disease == []
+
+
+def _empty_history(user, username):
+    return replace(user, username=username, foods=[], meals=[], symptoms=[], skipped_days=[], health_days=[])
+
+
+def test_history_start_is_none_without_meals_or_symptoms():
+    user = generate_users(1, 4, END, days=8)[0]
+
+    assert history_start(_empty_history(user, "mock_empty")) is None
+
+
+@pytest.mark.parametrize("empty_first", [True, False])
+def test_user_without_history_saves_alongside_one_with_history(db_session, empty_first):
+    normal = generate_users(1, 4, END, days=8)[0]
+    empty = _empty_history(normal, "mock_empty")
+    users = [empty, normal] if empty_first else [normal, empty]
+
+    save_users(db_session, users)
+
+    saved_normal = db_session.get(User, normal.username)
+    assert saved_normal.created_at == history_start(normal)
+    saved_empty = db_session.get(User, "mock_empty")
+    assert abs(datetime.now(timezone.utc) - saved_empty.created_at) < timedelta(minutes=1)
 
 
 def test_rerun_replaces_instead_of_duplicating(db_session):
@@ -159,3 +199,31 @@ def test_clear_main_reports_how_many_were_removed(capsys, monkeypatch):
     clear_main()
 
     assert "Removed 3 mock users" in capsys.readouterr().out
+
+
+def test_clerk_user_id_links_only_the_first_user(db_session):
+    users = generate_users(3, 2, END, days=5)
+
+    save_users(db_session, users, clerk_user_id="user_abc")
+
+    assert db_session.get(User, users[0].username).clerk_user_id == "user_abc"
+    assert db_session.get(User, users[1].username).clerk_user_id is None
+
+
+def test_clerk_user_id_of_a_real_user_seeds_that_user_and_keeps_their_row(db_session):
+    db_session.add(User(username="casey", email="casey@example.com", clerk_user_id="user_abc"))
+    db_session.flush()
+    db_session.add(Food(name="Old food", ingredients=["x"], username="casey"))
+    db_session.commit()
+    users = generate_users(3, 1, END, days=5)
+
+    save_users(db_session, users, clerk_user_id="user_abc")
+
+    with system_access():
+        names = set(db_session.scalars(select(Food.name).where(Food.username == "casey")))
+        meals = db_session.scalars(select(FoodLog).where(FoodLog.username == "casey")).all()
+    assert names == {f.name for f in users[0].foods}
+    assert len(meals) == len(users[0].meals)
+    assert db_session.get(User, "casey").clerk_user_id == "user_abc"
+    assert _mock_usernames(db_session) == set()
+    assert db_session.scalar(select(func.count()).select_from(User).where(User.username == "casey")) == 1

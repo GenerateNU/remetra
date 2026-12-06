@@ -165,7 +165,7 @@ function SymptomRow({ item }: { item: SymptomCount }) {
           {`Avg severity ${item.avgIntensity.toFixed(1)} / 10`}
         </Text>
       </View>
-      <View className="rounded-full bg-remetra-plum-bg px-[8px] py-[2px]">
+      <View className="rounded-full bg-remetra-plum-wash px-[8px] py-[2px]">
         <Text className="font-figtree-semibold text-[12px] leading-[16px] tracking-[0.12px] text-remetra-plum">{times}</Text>
       </View>
     </View>

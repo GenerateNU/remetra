@@ -17,7 +17,13 @@ export const RootNavigator = () => {
     return useAuthStore.persist.onFinishHydration(() => setHydrated(true));
   }, [hydrated]);
 
-  if (!hydrated || !isLoaded) {
+  // Only block on the very first load. If Clerk briefly reports !isLoaded later (e.g. while it signs
+  // out a leftover session), swapping in the spinner would unmount the navigator and send the user
+  // back to the first screen, losing the form they were filling in.
+  const [hasLoaded, setHasLoaded] = useState(false);
+  if (hydrated && isLoaded && !hasLoaded) setHasLoaded(true);
+
+  if (!hasLoaded) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
         <ActivityIndicator color="#b2939b" />
