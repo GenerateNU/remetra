@@ -38,6 +38,14 @@ export function weekLabel(loggedBefore: boolean, loggedDays: number): string {
   return `${loggedDays} of 7 days logged`;
 }
 
+/** The header greeting for a time of day: before noon morning, noon to 5 pm afternoon, otherwise evening. */
+export function greeting(time: Date): 'Good morning' | 'Good afternoon' | 'Good evening' {
+  const hour = time.getHours();
+  if (hour >= 5 && hour < 12) return 'Good morning';
+  if (hour >= 12 && hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
 export type MealOfDay = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
 
 /**

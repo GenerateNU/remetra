@@ -7,7 +7,7 @@ import { useUIStore } from '../../../store/uiStore';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { addDays, toDayKey } from '../../../utils/dayKey';
 import { monthRange } from '../../../utils/calendarGrid';
-import { mealOfDay } from '../../../utils/todayHub';
+import { greeting, mealOfDay } from '../../../utils/todayHub';
 import { foodLogService } from '../../../api/food_log_service';
 
 const mockNavigate = jest.fn();
@@ -75,9 +75,15 @@ beforeEach(() => {
   serve();
 });
 
-test('greets the user by name', async () => {
+test('greets the user by name for the time of day', async () => {
   render(<TodayScreen />);
-  expect(await screen.findByText('Hi, Nicole')).toBeTruthy();
+  expect(await screen.findByText(`${greeting(new Date())}, Nicole`)).toBeTruthy();
+});
+
+test('greets without a name when the user has none', async () => {
+  useAuthStore.setState({ user: { ...useAuthStore.getState().user, name: '' } });
+  render(<TodayScreen />);
+  expect(await screen.findByText(greeting(new Date()))).toBeTruthy();
 });
 
 describe('day one', () => {

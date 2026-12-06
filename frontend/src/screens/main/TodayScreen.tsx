@@ -23,7 +23,7 @@ import { useUIStore } from '../../store/uiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import type { FoodItem, LogEntry } from '../../types/logs';
 import { toDayKey } from '../../utils/dayKey';
-import { hasLoggedBefore, hubState, mealOfDay, monthsOf, weekLabel, weekOf } from '../../utils/todayHub';
+import { greeting, hasLoggedBefore, hubState, mealOfDay, monthsOf, weekLabel, weekOf } from '../../utils/todayHub';
 import { toTimelineEntries } from '../../utils/timelineEntries';
 
 // The tab bar floats over this screen. Ask Remetra sits 16pt above its pill, the toast 12pt above Ask Remetra,
@@ -164,7 +164,8 @@ export function TodayScreen() {
     if (picked.choice === 'not_great') addSymptom();
   };
 
-  const dateLabel = new Date()
+  const now = new Date();
+  const dateLabel = now
     .toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
     .toUpperCase();
 
@@ -183,7 +184,7 @@ export function TodayScreen() {
               {dateLabel}
             </Text>
             <Text numberOfLines={1} className="font-prata text-[32px] leading-[40px] text-remetra-text-primary">
-              Hi, {name || 'there'}
+              {name ? `${greeting(now)}, ${name}` : greeting(now)}
             </Text>
           </View>
           {/* No notifications yet, so the bell is decoration only */}

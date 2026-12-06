@@ -1,4 +1,4 @@
-import { hasLoggedBefore, hubState, mealOfDay, monthsOf, weekLabel, weekOf } from '../todayHub';
+import { greeting, hasLoggedBefore, hubState, mealOfDay, monthsOf, weekLabel, weekOf } from '../todayHub';
 import type { CalendarMonthResponse } from '../../api/calendar_service';
 import type { TimelineEntry } from '../../types/timeline';
 
@@ -66,4 +66,18 @@ test('mealOfDay goes by the clock', () => {
   expect(mealOfDay(at(11))).toBe('Lunch');
   expect(mealOfDay(at(16))).toBe('Dinner');
   expect(mealOfDay(at(21))).toBe('Snack');
+});
+
+describe('greeting', () => {
+  test.each([
+    [5, 'Good morning'],
+    [11, 'Good morning'],
+    [12, 'Good afternoon'],
+    [16, 'Good afternoon'],
+    [17, 'Good evening'],
+    [23, 'Good evening'],
+    [2, 'Good evening'],
+  ])('at %i:00 it says %s', (hour, expected) => {
+    expect(greeting(new Date(2026, 11, 3, hour, 30))).toBe(expected);
+  });
 });

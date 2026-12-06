@@ -12,6 +12,9 @@ interface Props {
   onSeeAll: () => void;
 }
 
+/** How many saved meals the row shows; See all opens the full list. */
+export const MAX_MEALS = 10;
+
 /** Saved meals (the user's foods), newest first: the order GET /food/ returns and addFood keeps. */
 export function YourMeals({ foods, onLog, onAddExtras, onSeeAll }: Props) {
   return (
@@ -30,7 +33,7 @@ export function YourMeals({ foods, onLog, onAddExtras, onSeeAll }: Props) {
         <InfoNote>Save meals you eat often, then log them again in one tap.</InfoNote>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingBottom: 24 }}>
-          {foods.map((food) => (
+          {foods.slice(0, MAX_MEALS).map((food) => (
             <View
               key={food.id}
               className="w-[220px] gap-2 rounded-meal border-[0.5px] border-remetra-line-subtle bg-white p-4"
