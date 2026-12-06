@@ -3,10 +3,12 @@
 import json
 import logging
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from chatbot import prompts, safety
+from models.user import User
 from schemas.chat import CHAT_INTENTS
 from schemas.food_log import FoodLogCreate
 from schemas.symptom import SymptomCreate
@@ -742,3 +744,68 @@ class TestBadModelOutput:
 
         with pytest.raises(ChatError, match="unavailable"):
             ChatService().ask(db_session, "hi")
+
+
+class TestLogDrafts:
+    """Intent log_food and log_symptom: a draft card, only when the extracted fields check out."""
+
+    def test_logging_food_returns_a_draft_in_the_users_timezone(
+        self, db_session, authenticated_user, created_food, fake
+    ):
+        user = db_session.get(User, authenticated_user["username"])
+        user.timezone = "America/New_York"
+        db_session.flush()
+        fake.reply = {
+            "answer": "Thanks. Here's the entry.",
+            "triggers_mentioned": [],
+            "intent": "log_food",
+            "food": created_food.name.upper(),
+            "ingredients": ["basil"],
+            "hour": 13,
+            "minute": 5,
+        }
+
+        card = ChatService().ask(db_session, "I had test pizza at 1:05").cards[0]
+
+        assert card.type == "draft_food"
+        assert card.status == "draft"
+        assert card.food == created_food.name
+        assert card.meal == "Lunch"
+        assert list(created_food.ingredients) == card.ingredients[: len(created_food.ingredients)]
+        assert "basil" in card.ingredients
+        local = card.logged_at.astimezone(ZoneInfo("America/New_York"))
+        assert (local.hour, local.minute) == (13, 5)
+
+    def test_logging_a_symptom_uses_the_saved_name(self, db_session, authenticated_user, fake):
+        _log_symptom(db_session, datetime.now(timezone.utc))
+        fake.reply = {
+            "answer": "Sorry it's been rough.",
+            "triggers_mentioned": [],
+            "intent": "log_symptom",
+            "feeling": "Bloating",
+            "where": "arm",
+            "intensity": 6,
+            "hour": 18,
+        }
+
+        card = ChatService().ask(db_session, "I felt bloating").cards[0]
+
+        assert card.type == "symptom_entry"
+        assert card.status == "draft"
+        assert card.feeling == "bloating"
+        assert card.where == "Abdomen"
+        assert card.intensity == 6
+
+    def test_a_symptom_without_a_usable_intensity_has_no_card(self, db_session, authenticated_user, fake):
+        fake.reply = {
+            "answer": "How strong was it, from 1 to 10?",
+            "triggers_mentioned": [],
+            "intent": "log_symptom",
+            "feeling": "Headache",
+            "where": "head",
+            "intensity": 40,
+        }
+
+        result = ChatService().ask(db_session, "My head hurts")
+
+        assert result.cards == []

@@ -151,11 +151,54 @@ class ChatModelOutput(BaseModel):
     A missing or unknown intent becomes "other" (no card) instead of failing the whole reply.
     """
 
+    model_config = ConfigDict(extra="ignore")
+
     answer: str = Field(..., min_length=1)
     triggers_mentioned: list[str]
     intent: ChatIntent = "other"
+    # Logging fields. Checked before a draft card is built; ignored for every other intent.
+    food: str | None = None
+    ingredients: list[str] = []
+    hour: int | None = None
+    minute: int | None = None
+    days_ago: int | None = None
+    feeling: str | None = None
+    where: str | None = None
+    intensity: int | None = None
 
     @field_validator("intent", mode="before")
     @classmethod
     def _unknown_intent_is_other(cls, value):
         return value if value in CHAT_INTENTS else "other"
+
+    @field_validator("food", "feeling", "where", mode="before")
+    @classmethod
+    def _optional_text(cls, value):
+        if value is None:
+            return None
+        text = str(value).strip()
+        return text or None
+
+    @field_validator("ingredients", mode="before")
+    @classmethod
+    def _ingredient_list(cls, value):
+        if value is None:
+            return []
+        if isinstance(value, str):
+            value = [value]
+        if not isinstance(value, list):
+            return []
+        return [str(item) for item in value if item is not None and str(item).strip()]
+
+    @field_validator("hour", "minute", "days_ago", "intensity", mode="before")
+    @classmethod
+    def _optional_int(cls, value):
+        if isinstance(value, bool) or value is None or value == "":
+            return None
+        if isinstance(value, int):
+            return value
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+            return int(value.strip())
+        return None

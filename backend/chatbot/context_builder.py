@@ -242,12 +242,29 @@ class ContextBuilder:
         """
         raise NotImplementedError
 
-    def draft_log_entry(self, db: Session, user_id: UUID, text: str) -> dict:
+    def draft_log_entry(self, db: Session, kind: str, fields: dict) -> dict | None:
         """
         A proposed food or symptom entry for the person to confirm.
-        Nothing is persisted here; the user confirms before saving.
+
+        `fields` are what the model extracted. They are checked here before a card is built: a missing name,
+        or a symptom intensity outside 1-10, means no entry. Nothing is persisted.
+
+        The clock time is the user's own timezone. A food or symptom name that matches one they already have
+        is replaced with that saved name, and a matching food keeps its ingredients.
         """
-        raise NotImplementedError
+        username = auth.current_username.get()
+        if username is None:
+            raise ValueError("Authenticated username is required")
+
+        zone = self.user_timezone(db)
+        when = _at_local(
+            zone, datetime.now(timezone.utc), fields.get("hour"), fields.get("minute"), fields.get("days_ago")
+        )
+        if kind == "food":
+            return _draft_food(self.food_service.get_all_foods(db, username), fields, when, zone)
+        if kind == "symptom":
+            return _draft_symptom(self.symptom_service.get_all_symptoms(db, username), fields, when)
+        return None
 
     def create_summary(
         self, db: Session, start_date: date, end_date: date, overview: dict | None = None
@@ -338,3 +355,107 @@ def _update_week(first_meal_day: date | None, today: date) -> int | None:
 def _local_day(moment: datetime, tz: tzinfo) -> date:
     """The calendar day of a timestamp on the user's clock (naive times are stored UTC)."""
     return to_local_date(moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc), tz)
+
+
+def _draft_food(foods, fields: dict, when: datetime, zone: tzinfo) -> dict | None:
+    name = (fields.get("food") or "").strip()
+    if not name or len(name) > 100:
+        return None
+    match = _match_name(foods, name)
+    extracted = _clean_ingredients(fields.get("ingredients"))
+    if match is not None:
+        name = match.name
+        ingredients = _merge_ingredients(list(match.ingredients or []), extracted)
+    else:
+        ingredients = extracted
+    return {
+        "food": name,
+        "meal": _meal_for(when.astimezone(zone).hour),
+        "logged_at": when,
+        "ingredients": ingredients,
+    }
+
+
+def _draft_symptom(symptoms, fields: dict, when: datetime) -> dict | None:
+    feeling = (fields.get("feeling") or "").strip()
+    intensity = fields.get("intensity")
+    if not feeling or len(feeling) > 255 or not isinstance(intensity, int) or not 1 <= intensity <= 10:
+        return None
+    where = (fields.get("where") or "").strip()
+    match = _match_symptom(symptoms, feeling, where)
+    if match is not None:
+        feeling = match.name
+        where = match.location
+    elif not where:
+        return None
+    return {"feeling": feeling, "where": where, "intensity": intensity, "started_at": when}
+
+
+def _at_local(zone: tzinfo, now: datetime, hour, minute, days_ago) -> datetime:
+    """Wall-clock time in `zone`. A missing or invalid clock falls back to now, shifted by a valid days_ago."""
+    local = now.astimezone(zone)
+    shift = days_ago if isinstance(days_ago, int) and 0 <= days_ago <= 366 else 0
+    day = local.date() - timedelta(days=shift)
+    if isinstance(hour, int) and 0 <= hour <= 23:
+        mins = minute if isinstance(minute, int) and 0 <= minute <= 59 else 0
+        return datetime(day.year, day.month, day.day, hour, mins, tzinfo=zone)
+    return datetime(day.year, day.month, day.day, local.hour, local.minute, tzinfo=zone)
+
+
+def _meal_for(hour: int) -> str:
+    if hour < 11:
+        return "Breakfast"
+    if hour < 16:
+        return "Lunch"
+    if hour < 21:
+        return "Dinner"
+    return "Snack"
+
+
+def _match_name(items, name: str):
+    key = name.strip().lower()
+    for item in items:
+        if item.name.strip().lower() == key:
+            return item
+    return None
+
+
+def _match_symptom(symptoms, feeling: str, where: str):
+    named = [symptom for symptom in symptoms if symptom.name.strip().lower() == feeling.strip().lower()]
+    if where:
+        located = [symptom for symptom in named if symptom.location.strip().lower() == where.strip().lower()]
+        if located:
+            return located[0]
+    return named[0] if named else None
+
+
+def _clean_ingredients(ingredients) -> list[str]:
+    if not isinstance(ingredients, list):
+        return []
+    cleaned = []
+    seen = set()
+    for item in ingredients:
+        if not isinstance(item, str):
+            continue
+        text = item.strip()
+        if not text or len(text) > 100 or text.lower() in seen:
+            continue
+        seen.add(text.lower())
+        cleaned.append(text)
+        if len(cleaned) == 30:
+            break
+    return cleaned
+
+
+def _merge_ingredients(saved: list, extracted: list[str]) -> list[str]:
+    merged = []
+    seen = set()
+    for item in [*saved, *extracted]:
+        if not isinstance(item, str):
+            continue
+        text = item.strip()
+        if not text or text.lower() in seen:
+            continue
+        seen.add(text.lower())
+        merged.append(text)
+    return merged

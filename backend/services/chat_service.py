@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 import auth_context as auth
 from chatbot import card_guard, insight_cards, prompts, safety, summary_card, weekly_update_card
 from chatbot.context_builder import ContextBuilder
-from schemas.chat import ChatModelOutput, ChatResponse
+from schemas.chat import ChatModelOutput, ChatResponse, DraftFoodCard, SymptomEntryCard
 from services.food_service import FoodService
 
 # Hard cap on billed output per reply. Kept loose because thinking tokens count toward it: at 1024, a long
@@ -97,6 +97,9 @@ class ChatService:
         if output.intent == "weekly":
             return self._weekly_extras(db, overview)
 
+        if output.intent in ("log_food", "log_symptom"):
+            return self._log_extras(db, output)
+
         if output.intent != "insight":
             return [], []
 
@@ -113,6 +116,15 @@ class ChatService:
             return [], []
         suggestions = list(insight_cards.TOO_EARLY_SUGGESTIONS) if overview["revealed"] else []
         return [card], suggestions
+
+    def _log_extras(self, db: Session, output: ChatModelOutput) -> tuple[list, list[str]]:
+        """A draft food or symptom card when the extracted fields check out. Nothing is saved."""
+        kind = "food" if output.intent == "log_food" else "symptom"
+        draft = self.context_builder.draft_log_entry(db, kind, output.model_dump())
+        if not draft:
+            return [], []
+        card = DraftFoodCard(**draft) if kind == "food" else SymptomEntryCard(**draft)
+        return [card], []
 
     def _weekly_extras(self, db: Session, overview: dict) -> tuple[list, list[str]]:
         """

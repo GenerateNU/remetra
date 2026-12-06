@@ -78,7 +78,16 @@ written in "reported_triggers", or [] if none.
 - "weekly": their latest weekly results or update, e.g. "walk me through my results"
 - "log_food": they're telling you something they ate or drank, to log it
 - "log_symptom": they're telling you about a symptom they had, to log it
-- "other": anything else"""
+- "other": anything else
+
+For "log_food" and "log_symptom" only, also return these fields. Leave them null or [] for every other intent:
+{"food": null, "ingredients": [], "hour": null, "minute": null, "days_ago": null,
+ "feeling": null, "where": null, "intensity": null}
+
+"food" is a short name for what they ate. "ingredients" lists only ingredients they named. "feeling" is the symptom,
+"where" is the body location or null, and "intensity" is a whole number from 1 to 10 or null if they didn't give one.
+"hour" and "minute" are the clock time they gave, in 24-hour time. "days_ago" is 0 for today, 1 for yesterday, or null.
+Do not invent a time, an intensity, or an ingredient they did not say."""
 
 
 def insights_for_model(overview: dict) -> dict:

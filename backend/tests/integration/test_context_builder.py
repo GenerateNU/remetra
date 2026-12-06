@@ -5,6 +5,7 @@
 
 from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -746,12 +747,57 @@ def test_revealed_insights_need_a_signed_in_user(db_session, builder, weekly):
         pytest.param(lambda b, db: b.get_meal_ideas(db, uuid4(), FROZEN_NOW.date()), id="get_meal_ideas"),
         pytest.param(lambda b, db: b.adapt_recipe(db, uuid4(), {}, "make it dairy free"), id="adapt_recipe"),
         pytest.param(lambda b, db: b.get_profile_constraints(db, uuid4()), id="get_profile_constraints"),
-        pytest.param(lambda b, db: b.draft_log_entry(db, uuid4(), "had pizza"), id="draft_log_entry"),
     ],
 )
 def test_unimplemented_tools_raise(db_session, builder, call):
     with pytest.raises(NotImplementedError):
         call(builder, db_session)
+
+
+def test_draft_food_uses_the_saved_name_ingredients_and_timezone(db_session, authenticated_user, builder, created_food):
+    user = db_session.get(User, authenticated_user["username"])
+    user.timezone = "America/New_York"
+    db_session.flush()
+
+    draft = builder.draft_log_entry(
+        db_session,
+        "food",
+        {"food": "Test Pizza", "ingredients": ["basil", "flour"], "hour": 13, "minute": 30, "days_ago": 1},
+    )
+
+    zone = ZoneInfo("America/New_York")
+    assert draft["food"] == created_food.name
+    assert draft["meal"] == "Lunch"
+    assert draft["ingredients"][:3] == list(created_food.ingredients)
+    assert draft["ingredients"][-1] == "basil"
+    local = draft["logged_at"].astimezone(zone)
+    assert (local.hour, local.minute) == (13, 30)
+    assert local.date() == FROZEN_NOW.astimezone(zone).date() - timedelta(days=1)
+
+
+def test_draft_food_without_a_match_keeps_extracted_ingredients(db_session, authenticated_user, builder):
+    draft = builder.draft_log_entry(db_session, "food", {"food": "Soup", "ingredients": ["carrot", "carrot", " "]})
+
+    assert draft["food"] == "Soup"
+    assert draft["ingredients"] == ["carrot"]
+    assert draft["logged_at"].utcoffset() == timedelta(0)
+    assert builder.draft_log_entry(db_session, "food", {"food": "  "}) is None
+
+
+def test_draft_symptom_uses_the_saved_name_and_rejects_a_bad_intensity(
+    db_session, authenticated_user, builder, symptom
+):
+    draft = builder.draft_log_entry(
+        db_session, "symptom", {"feeling": "Headache", "where": "arm", "intensity": 4, "hour": 20}
+    )
+
+    assert draft["feeling"] == symptom.name
+    assert draft["where"] == symptom.location
+    assert draft["intensity"] == 4
+    assert draft["started_at"].hour == 20
+    rejected = builder.draft_log_entry(db_session, "symptom", {"feeling": "Headache", "intensity": 11, "where": "head"})
+    assert rejected is None
+    assert builder.draft_log_entry(db_session, "symptom", {"feeling": "Itch", "intensity": 3}) is None
 
 
 def test_trigger_evidence_from_real_logs(db_session, authenticated_user, builder, weekly_taxonomy, symptom):
