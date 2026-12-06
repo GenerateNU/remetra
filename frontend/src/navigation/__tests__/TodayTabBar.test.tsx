@@ -5,7 +5,7 @@ import { useUIStore } from '../../store/uiStore';
 
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
 
-const routes = ['Today', 'Cookbook', 'History', 'Analysis', 'Profile'].map((name) => ({ key: `${name}-key`, name, params: undefined }));
+const routes = ['Today', 'Cookbook', 'Analysis', 'Profile'].map((name) => ({ key: `${name}-key`, name, params: undefined }));
 
 function renderBar(index: number) {
   const navigation = { emit: jest.fn(() => ({ defaultPrevented: false })), navigate: jest.fn() };
@@ -16,14 +16,14 @@ function renderBar(index: number) {
 
 beforeEach(() => useUIStore.setState({ showLogModal: false, initialLogType: 'food' }));
 
-test('shows Today, Cookbook, Log, Insights and Profile with the + between Log and Insights', () => {
+test('shows Today, Cookbook, Insights and Profile with the + in the middle', () => {
   renderBar(0);
   const labels = screen.getAllByRole(/tab|button/).map((el) => el.props.accessibilityLabel);
-  expect(labels).toEqual(['Today', 'Cookbook', 'Log', 'Add a log', 'Insights', 'Profile']);
+  expect(labels).toEqual(['Today', 'Cookbook', 'Add a log', 'Insights', 'Profile']);
   expect(screen.getByLabelText('Today').props.accessibilityState).toEqual({ selected: true });
 });
 
-test.each([0, 1, 2, 3, 4])('the + opens the log modal from tab %i', (index) => {
+test.each([0, 1, 2, 3])('the + opens the log modal from tab %i', (index) => {
   renderBar(index);
 
   fireEvent.press(screen.getByLabelText('Add a log'));

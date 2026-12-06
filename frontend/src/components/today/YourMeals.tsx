@@ -13,7 +13,7 @@ interface Props {
 }
 
 /** How many saved meals the row shows; See all opens the full list. */
-export const MAX_MEALS = 10;
+export const MAX_MEALS = 5;
 
 /** Saved meals (the user's foods), newest first: the order GET /food/ returns and addFood keeps. */
 export function YourMeals({ foods, onLog, onAddExtras, onSeeAll }: Props) {

@@ -3,15 +3,14 @@ import { Pressable, TouchableOpacity, View, useWindowDimensions } from 'react-na
 import { BottomTabBarHeightCallbackContext, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { BookOpen, ChefHat, Plus, Sprout, Sun, User, type LucideIcon } from 'lucide-react-native';
+import { ChefHat, Plus, Sprout, Sun, User, type LucideIcon } from 'lucide-react-native';
 import { TODAY_COLORS } from '../components/today/TodayParts';
 import { useUIStore } from '../store/uiStore';
 
-// Tab routes in bar order; the centre + goes after the first three
+// Tab routes in bar order; the centre + goes between the 2nd and 3rd
 const TABS: Record<string, { label: string; Icon: LucideIcon }> = {
   Today: { label: 'Today', Icon: Sun },
   Cookbook: { label: 'Cookbook', Icon: ChefHat },
-  History: { label: 'Log', Icon: BookOpen },
   Analysis: { label: 'Insights', Icon: Sprout },
   Profile: { label: 'Profile', Icon: User },
 };

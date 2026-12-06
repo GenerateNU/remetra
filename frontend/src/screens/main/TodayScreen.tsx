@@ -89,7 +89,7 @@ export function TodayScreen() {
       if (!entry.logId) return;
       deleteLog({ ...entry, logId: entry.logId }).then(
         () => notifyLogCreated(),
-        () => setToast({ message: "Couldn't undo. Delete it from Log." })
+        () => setToast({ message: "Couldn't undo that log. Try again." })
       );
     },
     [notifyLogCreated]

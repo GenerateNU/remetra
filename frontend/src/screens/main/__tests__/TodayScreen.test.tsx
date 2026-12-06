@@ -216,7 +216,7 @@ test('a failed Undo says so', async () => {
 
   fireEvent.press(await screen.findByLabelText('Undo'));
 
-  expect(await screen.findByText("Couldn't undo. Delete it from Log.")).toBeTruthy();
+  expect(await screen.findByText("Couldn't undo that log. Try again.")).toBeTruthy();
   expect(screen.queryByLabelText('Undo')).toBeNull();
 });
 

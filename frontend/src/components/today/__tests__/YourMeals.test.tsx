@@ -12,13 +12,13 @@ test('shows every saved meal when there are no more than the cap', () => {
   expect(screen.getAllByLabelText(/^Log Meal \d+ again$/)).toHaveLength(MAX_MEALS);
 });
 
-test('caps the row at the first 10 meals and leaves the rest to See all', () => {
+test('caps the row at the first 5 meals and leaves the rest to See all', () => {
   const onSeeAll = jest.fn();
   render(<YourMeals foods={foods(15)} onLog={noop} onAddExtras={noop} onSeeAll={onSeeAll} />);
 
-  expect(screen.getAllByLabelText(/^Log Meal \d+ again$/)).toHaveLength(10);
-  expect(screen.getByText('Meal 9')).toBeTruthy();
-  expect(screen.queryByText('Meal 10')).toBeNull();
+  expect(screen.getAllByLabelText(/^Log Meal \d+ again$/)).toHaveLength(MAX_MEALS);
+  expect(screen.getByText('Meal 4')).toBeTruthy();
+  expect(screen.queryByText('Meal 5')).toBeNull();
 
   fireEvent.press(screen.getByLabelText('See all meals'));
   expect(onSeeAll).toHaveBeenCalled();
