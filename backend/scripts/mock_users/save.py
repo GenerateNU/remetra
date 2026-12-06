@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, time, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -47,7 +47,7 @@ def history_start(user: MockUserData) -> datetime | None:
     return datetime.combine(min(stamps).astimezone(zone).date(), time(), zone)
 
 
-def _rows_by_model(users: list[MockUserData]) -> list[tuple[type, list[dict]]]:
+def _rows_by_model(users: list[MockUserData], clerk_user_id: str | None = None) -> list[tuple[type, list[dict]]]:
     """Insert rows per table, in foreign key order."""
     users_rows, foods, food_logs, symptoms, symptom_logs, health = [], [], [], [], [], []
     for user in users:
@@ -56,6 +56,7 @@ def _rows_by_model(users: list[MockUserData]) -> list[tuple[type, list[dict]]]:
             {
                 "username": user.username,
                 "email": f"{user.username}@mock.remetra.test",
+                "clerk_user_id": clerk_user_id if user is users[0] else None,
                 "timezone": TIMEZONE,
                 "disease": [],
                 "created_at": history_start(user) or datetime.now(timezone.utc),
@@ -109,12 +110,23 @@ def _rows_by_model(users: list[MockUserData]) -> list[tuple[type, list[dict]]]:
     ]
 
 
-def save_users(db: Session, users: list[MockUserData]) -> None:
-    """Replace every mock_ user with `users` in one transaction. On failure, the previous mock users stay."""
-    tables = _rows_by_model(users)
+def save_users(db: Session, users: list[MockUserData], clerk_user_id: str | None = None) -> None:
+    """Replace every mock_ user with `users` in one transaction. On failure, the previous mock users stay.
+
+    With `clerk_user_id`, the first user is linked to that Clerk account, so signing in as it opens the mock data.
+    """
+    tables = _rows_by_model(users, clerk_user_id)
     with system_access():
         with db.begin_nested():
             delete_mock_users(db)
+            if clerk_user_id:
+                taken = db.execute(
+                    select(User.username).where(User.clerk_user_id == clerk_user_id)
+                ).scalar_one_or_none()
+                if taken:
+                    raise ValueError(
+                        f"clerk_user_id {clerk_user_id} already belongs to '{taken}'; delete that row first"
+                    )
             for model, rows in tables:
                 for start in range(0, len(rows), CHUNK_SIZE):
                     db.execute(pg_insert(model).values(rows[start : start + CHUNK_SIZE]))

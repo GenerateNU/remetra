@@ -199,3 +199,20 @@ def test_clear_main_reports_how_many_were_removed(capsys, monkeypatch):
     clear_main()
 
     assert "Removed 3 mock users" in capsys.readouterr().out
+
+
+def test_clerk_user_id_links_only_the_first_user(db_session):
+    users = generate_users(3, 2, END, days=5)
+
+    save_users(db_session, users, clerk_user_id="user_abc")
+
+    assert db_session.get(User, users[0].username).clerk_user_id == "user_abc"
+    assert db_session.get(User, users[1].username).clerk_user_id is None
+
+
+def test_clerk_user_id_already_taken_by_a_real_user_raises(db_session):
+    db_session.add(User(username="casey", email="casey@example.com", clerk_user_id="user_abc"))
+    db_session.commit()
+
+    with pytest.raises(ValueError, match="already belongs to 'casey'"):
+        save_users(db_session, generate_users(3, 1, END, days=5), clerk_user_id="user_abc")
