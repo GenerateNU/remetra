@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from chatbot import prompts, safety
+from schemas.chat import CHAT_INTENTS
 from schemas.food_log import FoodLogCreate
 from schemas.symptom import SymptomCreate
 from schemas.symptom_log import SymptomLogCreate
@@ -281,6 +282,23 @@ class TestInsightsForTriggerQuestions:
     def test_prompt_has_the_insights_rules(self):
         for phrase in ("too early to say", "using only the", "not a diagnosis", "results_from"):
             assert phrase in prompts.SYSTEM_PROMPT
+
+
+class TestIntent:
+    def test_prompt_lists_every_intent(self):
+        for intent in CHAT_INTENTS:
+            assert f'"{intent}"' in prompts.SYSTEM_PROMPT
+
+    @pytest.mark.parametrize("intent", ["summary", "nonsense"])
+    def test_intent_does_not_change_the_answer_yet(self, db_session, authenticated_user, fake, intent, caplog):
+        fake.reply = {"answer": "Here's your week.", "triggers_mentioned": [], "intent": intent}
+
+        with caplog.at_level(logging.INFO):
+            result = ChatService().ask(db_session, "Summarize my week")
+
+        assert (result.kind, result.answer, result.cards, result.suggestions) == ("answer", "Here's your week.", [], [])
+        expected = intent if intent in CHAT_INTENTS else "other"
+        assert f"Chat intent: {expected}" in caplog.text
 
 
 class TestEmergency:

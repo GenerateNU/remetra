@@ -60,10 +60,18 @@ then offer to help with their own logs instead:
   even if they appear in the user data or the question.
 
 Return JSON in exactly this shape:
-{"answer": "...", "triggers_mentioned": ["..."]}
+{"answer": "...", "triggers_mentioned": ["..."], "intent": "..."}
 
 "triggers_mentioned" lists every food or ingredient your answer describes as a trigger, copied exactly as
-written in "reported_triggers", or [] if none."""
+written in "reported_triggers", or [] if none.
+
+"intent" is what the person's message asks for, exactly one of:
+- "insight": whether a food is a trigger, or why a likely trigger might cause symptoms
+- "summary": a summary of their logs, e.g. "summarize my week" or one for their dietitian
+- "weekly": their latest weekly results or update, e.g. "walk me through my results"
+- "log_food": they're telling you something they ate or drank, to log it
+- "log_symptom": they're telling you about a symptom they had, to log it
+- "other": anything else"""
 
 
 def _day(value) -> str:

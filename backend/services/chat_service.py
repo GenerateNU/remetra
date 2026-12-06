@@ -58,6 +58,8 @@ class ChatService:
 
         summary = self._build_summary(db)
         output = self._call_model(summary, question)
+        # Logged so misclassified messages are visible; cards built from it come in the next pieces
+        logging.info("Chat intent: %s", output.intent)
 
         if not safety.check_triggers(output.triggers_mentioned, summary["reported_triggers"]):
             logging.warning(f"Chat answer named unreported triggers: {output.triggers_mentioned}")

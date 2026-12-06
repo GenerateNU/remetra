@@ -43,7 +43,7 @@ class TestSystemPrompt:
         assert non_goal in prompts.SYSTEM_PROMPT
 
     def test_asks_for_the_json_shape_the_service_parses(self):
-        assert '{"answer": "...", "triggers_mentioned": ["..."]}' in prompts.SYSTEM_PROMPT
+        assert '{"answer": "...", "triggers_mentioned": ["..."], "intent": "..."}' in prompts.SYSTEM_PROMPT
 
 
 class TestTruncateNote:

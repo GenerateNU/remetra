@@ -6,7 +6,9 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from schemas.chat import (
+    CHAT_INTENTS,
     ChatCard,
+    ChatModelOutput,
     ChatResponse,
     DraftFoodCard,
     InsightCard,
@@ -149,3 +151,23 @@ class TestValidation:
     def test_drafts_can_only_be_drafts(self):
         with pytest.raises(ValidationError):
             DraftFoodCard(food="Toast", meal="Breakfast", logged_at=WHEN, status="saved")
+
+
+class TestModelIntent:
+    """intent on the model's JSON: a hint for which card to build, never trusted on its own."""
+
+    @pytest.mark.parametrize("intent", CHAT_INTENTS)
+    def test_every_intent_is_accepted(self, intent):
+        output = ChatModelOutput(answer="ok", triggers_mentioned=[], intent=intent)
+
+        assert output.intent == intent
+
+    def test_missing_intent_is_other(self):
+        assert ChatModelOutput(answer="ok", triggers_mentioned=[]).intent == "other"
+
+    @pytest.mark.parametrize("intent", ["recipe", "INSIGHT", "", None, 3])
+    def test_unknown_intent_is_other(self, intent):
+        assert ChatModelOutput(answer="ok", triggers_mentioned=[], intent=intent).intent == "other"
+
+    def test_intents_cover_both_halves_of_the_ticket(self):
+        assert set(CHAT_INTENTS) == {"insight", "summary", "weekly", "log_food", "log_symptom", "other"}

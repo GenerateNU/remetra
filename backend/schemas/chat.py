@@ -1,9 +1,9 @@
 """Chatbot Pydantic schemas for request/response validation."""
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 
@@ -137,12 +137,25 @@ class ChatResponse(BaseModel):
     suggestions: list[str] = Field(default=[], description="Follow-up questions to offer as chips")
 
 
+ChatIntent = Literal["insight", "summary", "weekly", "log_food", "log_symptom", "other"]
+CHAT_INTENTS: tuple[str, ...] = get_args(ChatIntent)
+
+
 class ChatModelOutput(BaseModel):
     """
     The JSON shape Gemini must return. Internal only, never sent to the client.
 
     triggers_mentioned has no default so the model can't skip it.
+    intent says what the message asked for, so the server knows which card to build from the database.
+    It is a hint, never trusted on its own: every card is checked against the user's data first.
+    A missing or unknown intent becomes "other" (no card) instead of failing the whole reply.
     """
 
     answer: str = Field(..., min_length=1)
     triggers_mentioned: list[str]
+    intent: ChatIntent = "other"
+
+    @field_validator("intent", mode="before")
+    @classmethod
+    def _unknown_intent_is_other(cls, value):
+        return value if value in CHAT_INTENTS else "other"
