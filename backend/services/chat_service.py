@@ -15,9 +15,10 @@ from chatbot.context_builder import ContextBuilder
 from schemas.chat import ChatModelOutput, ChatResponse
 from services.food_service import FoodService
 
-# Hard cap on billed output per reply. Kept loose because thinking tokens may count toward it, and a
-# reply cut off mid-JSON fails to parse. Tighten once the usage logs show what replies really use.
-MAX_OUTPUT_TOKENS = 1024
+# Hard cap on billed output per reply. Kept loose because thinking tokens count toward it: at 1024, a long
+# question (e.g. a weekly walk-through) could spend it all thinking and return no JSON. Tighten once the
+# usage logs show what replies really use.
+MAX_OUTPUT_TOKENS = 2048
 
 # How long to wait for Gemini before giving up, in milliseconds. A timeout raises, which becomes a ChatError (502),
 # so a hung call fails fast instead of holding the request open.
