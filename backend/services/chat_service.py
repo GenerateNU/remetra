@@ -10,7 +10,7 @@ from google.genai import types
 from sqlalchemy.orm import Session
 
 import auth_context as auth
-from chatbot import insight_cards, prompts, safety, summary_card, weekly_update_card
+from chatbot import card_guard, insight_cards, prompts, safety, summary_card, weekly_update_card
 from chatbot.context_builder import ContextBuilder
 from schemas.chat import ChatModelOutput, ChatResponse
 from services.food_service import FoodService
@@ -60,7 +60,7 @@ class ChatService:
         overview = self.context_builder.get_insight_overview(db)
         summary = self._build_summary(db, overview)
         output = self._call_model(summary, question)
-        # Logged so misclassified messages are visible; cards built from it come in the next pieces
+        # Logged so misclassified messages are visible
         logging.info("Chat intent: %s", output.intent)
 
         if not safety.check_triggers(output.triggers_mentioned, summary["reported_triggers"]):
@@ -76,8 +76,9 @@ class ChatService:
             logging.warning(f"Chat answer text named unreported triggers: {in_text}")
             return ChatResponse(answer=safety.REFUSED_REPLY, kind="refused")
 
-        # Cards only go on answers that passed every check above, and are built from the database
-        cards, suggestions = self._extras(db, output, overview)
+        # Cards only go on answers that passed every check above, and are built from the database.
+        # The guard is the last line: no card or suggestion may name a trigger that isn't revealed.
+        cards, suggestions = card_guard.guard_extras(*self._extras(db, output, overview), overview)
         return ChatResponse(answer=output.answer, kind="answer", cards=cards, suggestions=suggestions)
 
     def _extras(self, db: Session, output: ChatModelOutput, overview: dict) -> tuple[list, list[str]]:

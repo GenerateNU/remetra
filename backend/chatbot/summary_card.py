@@ -13,6 +13,8 @@ from schemas.chat import SummaryCard, SummarySection
 SUMMARY_DAYS = 7
 EYEBROW = "Remetra summary"
 DISCLAIMER = "These are patterns in your logs, not a diagnosis."
+# Checked by chatbot.card_guard: only revealed likely triggers may follow it
+LIKELY_TRIGGER_PREFIX = "Likely trigger: "
 
 
 def _plural(count: int, word: str) -> str:
@@ -48,7 +50,7 @@ def _insights(overview: dict) -> str:
 
     parts = []
     triggers = [insight["label"] for insight in overview["likely_triggers"]]
-    parts.append(f"Likely trigger: {', '.join(triggers)}." if triggers else "No likely triggers so far.")
+    parts.append(f"{LIKELY_TRIGGER_PREFIX}{', '.join(triggers)}." if triggers else "No likely triggers so far.")
     if overview["looks_fine"]:
         parts.append(f"Looks fine: {', '.join(overview['looks_fine'])}.")
     if overview["still_learning"]:
@@ -61,7 +63,8 @@ def _profile(data: dict) -> str | None:
     if data["conditions"]:
         parts.append(f"Conditions: {', '.join(data['conditions'])}.")
     if data["avoided"]:
-        parts.append(f"Avoids: {', '.join(data['avoided'])}.")
+        # Their own choice from their profile, worded so it can't read as an analysis result
+        parts.append(f"Foods you avoid: {', '.join(data['avoided'])}.")
     return " ".join(parts) or None
 
 

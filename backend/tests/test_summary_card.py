@@ -51,7 +51,7 @@ def test_full_card():
         "Logging": "Logged on 6 of 7 days: 14 meals and 5 symptom logs.",
         "Symptoms": "Symptoms on 4 of 7 days. Bloating 4 times (avg 4.2/10), Headache 1 time (avg 3/10).",
         "Weekly insights": "Likely trigger: Onion & garlic family. Looks fine: Egg, Rice. 2 still learning.",
-        "Profile": "Conditions: Celiac disease. Avoids: Shellfish.",
+        "Profile": "Conditions: Celiac disease. Foods you avoid: Shellfish.",
     }
 
 
@@ -92,4 +92,4 @@ def test_profile_is_left_out_when_empty():
 
 
 def test_profile_with_only_avoided_foods():
-    assert bodies(summary_card(data(conditions=[])))["Profile"] == "Avoids: Shellfish."
+    assert bodies(summary_card(data(conditions=[])))["Profile"] == "Foods you avoid: Shellfish."

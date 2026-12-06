@@ -475,6 +475,95 @@ class TestWeeklyReplies:
         assert "walk them through their weekly results" in prompts.SYSTEM_PROMPT
 
 
+# Names the sweep's user has but no revealed result calls a trigger: still learning, looks fine, and a logged food
+UNREVEALED = ["Chili peppers", "Egg", "Peanut butter toast", "peanut", "bread"]
+
+
+def _texts(value):
+    """Every string in a dumped response: the answer, each card field and each suggestion."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _texts(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _texts(item)
+
+
+class TestGuardSweep:
+    """End to end for every intent: no unrevealed trigger in the text, any card or any suggestion."""
+
+    @pytest.fixture
+    def user_data(self, db_session, authenticated_user):
+        from schemas.food import FoodCreate
+        from services.food_service import FoodService
+
+        food = FoodService().create_food(
+            db_session,
+            FoodCreate(
+                name="Peanut butter toast", ingredients=["peanut", "bread"], username=authenticated_user["username"]
+            ),
+        )
+        now = datetime.now(timezone.utc)
+        _log_food(db_session, food.id, now - timedelta(hours=3))
+        _log_symptom(db_session, now - timedelta(hours=1))
+
+    @pytest.mark.parametrize("revealed", [True, False], ids=["revealed", "before day 7"])
+    @pytest.mark.parametrize("intent", CHAT_INTENTS)
+    def test_nothing_unrevealed_is_named_as_a_trigger(
+        self, db_session, authenticated_user, fake, overview, user_data, intent, revealed
+    ):
+        view = (
+            _overview(likely=REVEALED_DAIRY, still_learning=["Chili peppers"], looks_fine=["Egg"])
+            if revealed
+            else _overview(revealed=False, results_from=date(2026, 12, 10))
+        )
+        overview(view)
+        named = ["Dairy (lactose or milk protein)"] if revealed and intent == "insight" else []
+        fake.reply = {"answer": "Okay so here's what your logs show.", "triggers_mentioned": named, "intent": intent}
+
+        result = ChatService().ask(db_session, "Tell me about my results")
+
+        assert result.kind == "answer"
+        allowed = ChatService()._get_reported_triggers(view["likely_triggers"])
+        for text in _texts(result.model_dump(by_alias=True)):
+            assert safety.find_unreported_claims(text, allowed, UNREVEALED) == [], text
+        labels = {insight["label"] for insight in view["likely_triggers"]}
+        for card in result.cards:
+            if card.type == "insight":
+                assert card.title in labels
+            if card.type == "weekly_update":
+                assert revealed and card.counts.likely_trigger == len(labels)
+        if not revealed:
+            assert {card.type for card in result.cards} <= {"next_update", "summary"}
+
+    def test_a_bad_card_or_suggestion_is_dropped_and_the_answer_kept(
+        self, db_session, authenticated_user, fake, overview, monkeypatch, caplog
+    ):
+        from schemas.chat import InsightCard, NextUpdateCard
+
+        overview(_overview(likely=REVEALED_DAIRY, still_learning=["Chili peppers"]))
+        good = NextUpdateCard(label="Next weekly update", when="Sunday, December 13")
+        monkeypatch.setattr(
+            ChatService,
+            "_extras",
+            lambda self, db, output, view: (
+                [InsightCard(title="Chili peppers", evidence=[]), good],
+                ["Is chili my trigger?", "What can I do next?"],
+            ),
+        )
+        fake.reply = {"answer": "Chili peppers are still being learned.", "triggers_mentioned": [], "intent": "insight"}
+
+        with caplog.at_level(logging.WARNING):
+            result = ChatService().ask(db_session, "Is chili a trigger?")
+
+        assert (result.kind, result.answer) == ("answer", "Chili peppers are still being learned.")
+        assert result.cards == [good]
+        assert result.suggestions == ["What can I do next?"]
+        assert "Dropped a insight chat card" in caplog.text
+
+
 class TestIntent:
     def test_prompt_lists_every_intent(self):
         for intent in CHAT_INTENTS:
