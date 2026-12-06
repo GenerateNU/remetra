@@ -99,7 +99,7 @@ export function LandingScreen() {
           <View className="mt-4 gap-2">
             <Pressable
               accessibilityRole="button"
-              onPress={() => navigation.navigate('Signup')}
+              onPress={() => navigation.navigate('SignupName')}
               className="w-full items-center justify-center rounded-full border border-remetra-ember bg-remetra-primary px-6 py-4"
               style={({ pressed }) => ({
                 ...BUTTON_SHADOW,
