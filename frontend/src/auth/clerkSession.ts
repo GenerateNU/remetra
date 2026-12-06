@@ -59,6 +59,9 @@ export function toAuthError(raw: ClerkFailure, flow: 'sign-in' | 'sign-up' | 've
   const code = error.code ?? '';
   const param = error.meta?.paramName ?? '';
 
+  if (code === 'session_exists') {
+    return new AuthFlowError('You’re already signed in on this device. Close and reopen the app, then try again.');
+  }
   if (code === 'form_identifier_exists') {
     return param === 'username'
       ? new AuthFlowError('That username is taken. Try another.', 'username', 'username_taken')
@@ -97,20 +100,61 @@ export function toAuthError(raw: ClerkFailure, flow: 'sign-in' | 'sign-up' | 've
   return new AuthFlowError(error.longMessage || error.message || GENERIC);
 }
 
+/**
+ * The session Clerk created when a sign-up or sign-in completed. Clerk clears the sign-up/sign-in
+ * object once it finishes (status and createdSessionId read null), so fall back to the client's
+ * active session.
+ */
+function createdSessionId(): string | null {
+  const clerk = getClerkInstance();
+  return (
+    clerk.client?.signUp?.createdSessionId ??
+    clerk.client?.signIn?.createdSessionId ??
+    clerk.client?.sessions?.find((s) => s.status === 'active')?.id ??
+    null
+  );
+}
+
+/**
+ * Clerk refuses to start a sign-in, sign-up or reset while the device still holds a session, even
+ * one the app doesn't count as signed in (e.g. left behind by a sign-up that never reached
+ * Continue). The app only shows these screens when it isn't signed in, so drop any leftovers.
+ */
+async function dropLeftoverSessions(): Promise<void> {
+  const clerk = getClerkInstance();
+  if (clerk.session || !clerk.client?.sessions?.length) return;
+  try {
+    await clerk.signOut();
+  } catch {
+    // Best effort: if it fails, the next Clerk call reports session_exists and the user sees that
+  }
+}
+
 async function run(step: Promise<{ error: ClerkFailure | null }>, flow: Parameters<typeof toAuthError>[1]) {
   const { error } = await step;
-  if (error) throw toAuthError(error, flow);
+  if (error) {
+    throw toAuthError(error, flow);
+  }
 }
 
 // ---- Log in ----
 
 export async function clerkSignIn(username: string, password: string): Promise<void> {
+  await dropLeftoverSessions();
   await futureSignIn().reset();
   await run(futureSignIn().password({ identifier: username, password }), 'sign-in');
-  if (futureSignIn().status !== 'complete') {
+  if (futureSignIn().status === 'complete') {
+    await run(futureSignIn().finalize(), 'sign-in');
+    return;
+  }
+  // Clerk clears the sign-in once it completes, so status can read null even though the password
+  // was accepted and a session now exists. Activate that session; finalize() needs the id that
+  // was cleared. Anything else (e.g. a second factor is needed) is not a finished login.
+  const sessionId = createdSessionId();
+  if (!sessionId) {
     throw new AuthFlowError('Incorrect username or password', 'password', 'wrong_password');
   }
-  await run(futureSignIn().finalize(), 'sign-in');
+  await getClerkInstance().setActive({ session: sessionId });
 }
 
 // ---- Sign up ----
@@ -129,6 +173,7 @@ export interface SignUpDetails {
  * the sign-up is already complete and there's no code to enter.
  */
 export async function clerkStartSignUp(details: SignUpDetails): Promise<{ needsCode: boolean }> {
+  await dropLeftoverSessions();
   await futureSignUp().reset();
   await run(
     // Fetched again after each step: Clerk swaps in a new sign-up object as the flow moves on
@@ -142,7 +187,8 @@ export async function clerkStartSignUp(details: SignUpDetails): Promise<{ needsC
     }),
     'sign-up'
   );
-  if (futureSignUp().status === 'complete') return { needsCode: false };
+  // Email verification off: the sign-up (and its session) already exist, so there's no code to send
+  if (futureSignUp().status === 'complete' || createdSessionId()) return { needsCode: false };
   await run(futureSignUp().verifications.sendEmailCode(), 'sign-up');
   return { needsCode: true };
 }
@@ -153,18 +199,22 @@ export async function clerkResendSignUpCode(): Promise<void> {
 
 export async function clerkVerifySignUpEmail(code: string): Promise<void> {
   await run(futureSignUp().verifications.verifyEmailCode({ code }), 'verify');
-  if (futureSignUp().status !== 'complete') throw new AuthFlowError(GENERIC);
+  if (futureSignUp().status !== 'complete' && !createdSessionId()) throw new AuthFlowError(GENERIC);
 }
 
 /** Starts the new account's session. The app then moves on to onboarding by itself. */
 export async function clerkFinishSignUp(): Promise<void> {
-  await run(futureSignUp().finalize(), 'sign-up');
+  const sessionId = createdSessionId();
+  if (!sessionId) throw new AuthFlowError(GENERIC);
+  // setActive directly: finalize() needs signUp.createdSessionId, which Clerk has already cleared
+  await getClerkInstance().setActive({ session: sessionId });
 }
 
 // ---- Forgot password ----
 
 /** Emails a reset code to the account with this username or email. */
 export async function clerkStartPasswordReset(identifier: string): Promise<void> {
+  await dropLeftoverSessions();
   await futureSignIn().reset();
   await run(futureSignIn().create({ identifier }), 'reset');
   await run(futureSignIn().resetPasswordEmailCode.sendCode(), 'reset');

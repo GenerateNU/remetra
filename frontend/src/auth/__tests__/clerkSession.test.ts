@@ -13,7 +13,10 @@ jest.mock('@clerk/expo', () => ({ getClerkInstance: jest.fn() }));
 
 const ok = () => jest.fn().mockResolvedValue({ error: null });
 
-function mockClerk() {
+const signOut = jest.fn().mockResolvedValue(undefined);
+const setActive = jest.fn().mockResolvedValue(undefined);
+
+function mockClerk(sessions: { id: string; status: string }[] = []) {
   const signUp = {
     status: 'missing_requirements',
     reset: ok(),
@@ -30,10 +33,59 @@ function mockClerk() {
     resetPasswordEmailCode: { sendCode: ok(), verifyCode: ok(), submitPassword: ok() },
   };
   (getClerkInstance as jest.Mock).mockReturnValue({
-    client: { signUp: { __internal_future: signUp }, signIn: { __internal_future: signIn } },
+    signOut,
+    setActive,
+    session: null,
+    client: { sessions, signUp: { __internal_future: signUp }, signIn: { __internal_future: signIn } },
   });
   return { signUp, signIn };
 }
+
+describe('log in', () => {
+  beforeEach(() => setActive.mockClear());
+
+  test('activates the session Clerk created even though the cleared sign-in reads no status', async () => {
+    const { signIn } = mockClerk([{ id: 'sess_new', status: 'active' }]);
+    signIn.status = null as unknown as string;
+    await expect(clerkSignIn('user', 'pw')).resolves.toBeUndefined();
+    expect(setActive).toHaveBeenCalledWith({ session: 'sess_new' });
+  });
+
+  test('an accepted password with no session is not a finished login', async () => {
+    const { signIn } = mockClerk([]);
+    signIn.status = 'needs_second_factor';
+    await expect(clerkSignIn('user', 'pw')).rejects.toBeInstanceOf(AuthFlowError);
+    expect(setActive).not.toHaveBeenCalled();
+  });
+});
+
+describe('leftover sessions', () => {
+  beforeEach(() => signOut.mockClear());
+
+  test('are signed out before logging in, so Clerk does not answer session_exists', async () => {
+    mockClerk([{ id: 'sess_old', status: 'active' }]);
+    await clerkSignIn('user', 'pw').catch(() => undefined);
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  test('are signed out before a password reset', async () => {
+    mockClerk([{ id: 'sess_old', status: 'active' }]);
+    await clerkStartPasswordReset('user');
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  test('nothing is signed out when there are none', async () => {
+    mockClerk([]);
+    await clerkStartPasswordReset('user');
+    expect(signOut).not.toHaveBeenCalled();
+  });
+
+  test('session_exists is not reported as a wrong password', () => {
+    const error = toAuthError({ errors: [{ code: 'session_exists' }] }, 'sign-in');
+    expect(error.failure).toBe('other');
+    expect(error.message).toMatch(/already signed in/);
+  });
+});
 
 describe('toAuthError', () => {
   test('a taken email goes under the email field', () => {
@@ -101,6 +153,17 @@ describe('sign up', () => {
     await expect(
       clerkStartSignUp({ firstName: 'A', lastName: '', username: 'a_1', email: 'a@x.com', password: 'password1' })
     ).rejects.toMatchObject({ failure: 'email_taken' });
+    expect(signUp.verifications.sendEmailCode).not.toHaveBeenCalled();
+  });
+
+  test('skips the email code when Clerk already created a session (email verification off)', async () => {
+    // Clerk clears the sign-up (status null) once it completes, but leaves an active session behind
+    const { signUp } = mockClerk([{ id: 'sess_1', status: 'active' }]);
+    signUp.status = null as unknown as string;
+
+    await expect(
+      clerkStartSignUp({ firstName: 'A', lastName: 'B', username: 'ab', email: 'a@b.co', password: 'password1' })
+    ).resolves.toEqual({ needsCode: false });
     expect(signUp.verifications.sendEmailCode).not.toHaveBeenCalled();
   });
 

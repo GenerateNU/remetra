@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { useAuth } from '@clerk/expo';
@@ -17,7 +17,13 @@ export const RootNavigator = () => {
     return useAuthStore.persist.onFinishHydration(() => setHydrated(true));
   }, [hydrated]);
 
-  if (!hydrated || !isLoaded) {
+  // Only block on the very first load. If Clerk briefly reports !isLoaded later (e.g. while it signs
+  // out a leftover session), swapping in the spinner would unmount the navigator and send the user
+  // back to the first screen, losing the form they were filling in.
+  const hasLoaded = useRef(false);
+  if (hydrated && isLoaded) hasLoaded.current = true;
+
+  if (!hasLoaded.current) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
         <ActivityIndicator color="#b2939b" />
