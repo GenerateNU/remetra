@@ -10,6 +10,7 @@ interface CalendarStore {
   loadDay: (day: string) => Promise<void>;
   prefetchAround: (month: string) => void;
   refresh: (month: string, day: string) => Promise<void>;
+  reload: (months: string[], days: string[]) => Promise<void>;
   clearCalendar: () => void;
 }
 
@@ -45,6 +46,22 @@ export const useCalendarStore = create<CalendarStore>((set, get) => ({
     const [monthData, dayData] = await Promise.all([calendarService.getMonth(month), calendarService.getDayLogs(day)]);
     set({ months: { [month]: monthData }, days: { [day]: dayData } });
     get().prefetchAround(month);
+  },
+
+  /**
+   * Refetch these months and days and merge them in, leaving the rest of the cache alone. For a
+   * screen that shows fixed dates (Today) next to one that calls refresh() (History), so neither
+   * wipes what the other is showing.
+   */
+  reload: async (months, days) => {
+    const [monthData, dayData] = await Promise.all([
+      Promise.all(months.map((m) => calendarService.getMonth(m))),
+      Promise.all(days.map((d) => calendarService.getDayLogs(d))),
+    ]);
+    set((s) => ({
+      months: { ...s.months, ...Object.fromEntries(months.map((m, i) => [m, monthData[i]])) },
+      days: { ...s.days, ...Object.fromEntries(days.map((d, i) => [d, dayData[i]])) },
+    }));
   },
 
   clearCalendar: () => set({ months: {}, days: {} }),
