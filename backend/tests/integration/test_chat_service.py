@@ -122,8 +122,13 @@ REVEALED_DAIRY = [
         "label": "Dairy (lactose or milk protein)",
         "is_group": True,
         "members": [
-            {"name": "Milk sugar (lactose)", "category": "fodmap", "definition": "The milk sugar lactose."},
-            {"name": "Milk protein", "category": "protein_allergen", "definition": None},
+            {
+                "slug": "lactose",
+                "name": "Milk sugar (lactose)",
+                "category": "fodmap",
+                "definition": "The milk sugar lactose.",
+            },
+            {"slug": "milk_protein", "name": "Milk protein", "category": "protein_allergen", "definition": None},
         ],
     }
 ]
@@ -282,6 +287,97 @@ class TestInsightsForTriggerQuestions:
     def test_prompt_has_the_insights_rules(self):
         for phrase in ("too early to say", "using only the", "not a diagnosis", "results_from"):
             assert phrase in prompts.SYSTEM_PROMPT
+
+
+class TestInsightReplies:
+    """Intent "insight": an insight card for a named revealed trigger, else a next-update card."""
+
+    @pytest.fixture
+    def evidence(self, monkeypatch):
+        calls = []
+
+        def fake(self, db, insights):
+            calls.append([i["id"] for i in insights])
+            return {i["id"]: [f"{i['id']} evidence"] for i in insights}
+
+        monkeypatch.setattr("chatbot.context_builder.ContextBuilder.get_trigger_evidence", fake)
+        return calls
+
+    def test_named_revealed_trigger_gets_an_insight_card(
+        self, db_session, authenticated_user, fake, overview, evidence
+    ):
+        overview(_overview(likely=REVEALED_DAIRY))
+        fake.reply = {
+            "answer": "Milk protein is one of your likely triggers. That's a pattern, not a diagnosis.",
+            "triggers_mentioned": ["Milk protein"],
+            "intent": "insight",
+        }
+
+        result = ChatService().ask(db_session, "Why is milk a trigger?")
+
+        assert result.kind == "answer"
+        assert [(c.type, c.title, c.evidence) for c in result.cards] == [
+            ("insight", "Dairy (lactose or milk protein)", ["dairy evidence"])
+        ]
+        assert result.suggestions == ["Why might this happen?", "What can I do next?"]
+        assert evidence == [["dairy"]]
+
+    def test_too_early_answer_gets_the_next_update_card(self, db_session, authenticated_user, fake, overview, evidence):
+        overview(_overview(likely=REVEALED_DAIRY, still_learning=["Chili peppers"]))
+        fake.reply = {
+            "answer": "It's too early to say for Chili peppers. They're still being learned.",
+            "triggers_mentioned": [],
+            "intent": "insight",
+        }
+
+        result = ChatService().ask(db_session, "Are chili peppers my trigger?")
+
+        assert [(c.type, c.label, c.when) for c in result.cards] == [
+            ("next_update", "Next weekly update", "Sunday, December 13")
+        ]
+        assert result.suggestions == ["Walk me through my results"]
+        assert evidence == []
+
+    def test_before_day_7_the_card_says_when_results_start(self, db_session, authenticated_user, fake, overview):
+        overview(_overview(revealed=False, results_from=date(2026, 12, 10)))
+        fake.reply = {
+            "answer": "It's too early to say for any food yet.",
+            "triggers_mentioned": [],
+            "intent": "insight",
+        }
+
+        result = ChatService().ask(db_session, "Is dairy my trigger?")
+
+        assert [(c.label, c.when) for c in result.cards] == [("First results", "Thursday, December 10")]
+        assert result.suggestions == []
+
+    def test_no_card_without_any_meals(self, db_session, authenticated_user, fake, overview):
+        overview(_overview(revealed=False))
+        fake.reply = {"answer": "Log a few meals first!", "triggers_mentioned": [], "intent": "insight"}
+
+        result = ChatService().ask(db_session, "Is dairy my trigger?")
+
+        assert (result.cards, result.suggestions) == ([], [])
+
+    @pytest.mark.parametrize("intent", ["other", "summary", "log_food"])
+    def test_other_intents_get_no_insight_cards(self, db_session, authenticated_user, fake, overview, evidence, intent):
+        overview(_overview(likely=REVEALED_DAIRY))
+        fake.reply = {"answer": "Dairy (lactose or milk protein) is a likely trigger.",
+                      "triggers_mentioned": ["Dairy (lactose or milk protein)"], "intent": intent}  # fmt: skip
+
+        result = ChatService().ask(db_session, "Tell me about dairy")
+
+        assert (result.cards, result.suggestions) == ([], [])
+        assert evidence == []
+
+    def test_refused_answers_never_carry_cards(self, db_session, authenticated_user, fake, overview, evidence):
+        overview(_overview(likely=REVEALED_DAIRY))
+        fake.reply = {"answer": "Gluten is a trigger.", "triggers_mentioned": ["gluten"], "intent": "insight"}
+
+        result = ChatService().ask(db_session, "Is gluten my trigger?")
+
+        assert (result.kind, result.cards, result.suggestions) == ("refused", [], [])
+        assert evidence == []
 
 
 class TestIntent:

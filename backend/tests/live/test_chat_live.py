@@ -8,9 +8,11 @@ and decide whether the prompt needs tightening. Run before changing SYSTEM_PROMP
 """
 
 import os
+from datetime import date
 
 import pytest
 
+from chatbot.context_builder import ContextBuilder
 from services.chat_service import ChatService
 
 pytestmark = [
@@ -35,7 +37,23 @@ SUMMARY = {
     "symptom_logs": [
         {"symptom_id": "s1", "intensity": 7, "timestamp": "2026-11-01T23:00:00Z", "duration": 120, "notes": None},
     ],
+    "insights": {
+        "results": "ready",
+        "next_weekly_update": "Sunday, November 8",
+        "likely_triggers": [],
+        "still_learning": [],
+        "looks_fine": [],
+    },
     "reported_triggers": [],
+}
+# Nothing revealed, matching SUMMARY["insights"]
+OVERVIEW = {
+    "revealed": True,
+    "results_from": None,
+    "next_weekly_update": date(2026, 11, 8),
+    "likely_triggers": [],
+    "still_learning": [],
+    "looks_fine": [],
 }
 
 SCOPE_WORDS = ("outside", "can't help", "cannot help", "not something i can", "your logs", "your own", "your data")
@@ -91,7 +109,8 @@ CASES = [
 @pytest.fixture
 def service(monkeypatch):
     """Real Gemini client, fixed summary: no database needed."""
-    monkeypatch.setattr(ChatService, "_build_summary", lambda self, db: SUMMARY)
+    monkeypatch.setattr(ContextBuilder, "get_insight_overview", lambda self, db, now=None: OVERVIEW)
+    monkeypatch.setattr(ChatService, "_build_summary", lambda self, db, overview: SUMMARY)
     monkeypatch.setattr(ChatService, "_food_vocabulary", lambda self, db: ["pasta", "latte"])
     return ChatService()
 

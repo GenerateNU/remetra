@@ -594,8 +594,13 @@ def test_revealed_insights_are_the_likely_triggers_with_members(db_session, auth
             "label": "Dairy (lactose or milk protein)",
             "is_group": True,
             "members": [
-                {"name": "Milk sugar (lactose)", "category": "fodmap", "definition": "The milk sugar lactose."},
-                {"name": "Milk protein", "category": "protein_allergen", "definition": None},
+                {
+                    "slug": "lactose",
+                    "name": "Milk sugar (lactose)",
+                    "category": "fodmap",
+                    "definition": "The milk sugar lactose.",
+                },
+                {"slug": "milk_protein", "name": "Milk protein", "category": "protein_allergen", "definition": None},
             ],
         }
     ]
@@ -692,7 +697,9 @@ def test_revealed_insights_from_real_weekly_results(db_session, authenticated_us
     insights = builder.get_revealed_insights(db_session)
 
     assert [(i["id"], i["label"]) for i in insights] == [("fructans_allium", "Onion & garlic")]
-    assert insights[0]["members"] == [{"name": "Onion & garlic", "category": "test", "definition": None}]
+    assert insights[0]["members"] == [
+        {"slug": "fructans_allium", "name": "Onion & garlic", "category": "test", "definition": None}
+    ]
 
 
 def test_revealed_insights_need_a_signed_in_user(db_session, builder, weekly):
@@ -723,3 +730,29 @@ def test_revealed_insights_need_a_signed_in_user(db_session, builder, weekly):
 def test_unimplemented_tools_raise(db_session, builder, call):
     with pytest.raises(NotImplementedError):
         call(builder, db_session)
+
+
+def test_trigger_evidence_from_real_logs(db_session, authenticated_user, builder, weekly_taxonomy, symptom):
+    """No stubs: onion meals with a symptom 3 h later become evidence lines on the onion card."""
+    username = authenticated_user["username"]
+    eaten = FROZEN_NOW - timedelta(days=2)
+    weekly_data._log_meal(db_session, username, ["onion"], eaten)
+    weekly_data._log_meal(db_session, username, ["eggs"], eaten - timedelta(days=1))
+    log_symptom(db_session, symptom.id, eaten + timedelta(hours=3))
+    insight = {"id": "fructans_allium", "label": "Onion & garlic", "members": [{"slug": "fructans_allium"}]}
+
+    evidence = builder.get_trigger_evidence(db_session, [insight])
+
+    meal_name = evidence["fructans_allium"][0].split(" · ")[1].split(",")[0]
+    assert evidence["fructans_allium"] == [
+        f"{eaten:%a} {eaten:%b} {eaten.day} · {meal_name}, {symptom.name.lower()} 3 h later"
+    ]
+
+
+def test_trigger_evidence_for_nothing_reads_nothing(db_session, authenticated_user, builder):
+    assert builder.get_trigger_evidence(db_session, []) == {}
+
+
+def test_trigger_evidence_needs_a_signed_in_user(db_session, builder):
+    with pytest.raises(ValueError):
+        builder.get_trigger_evidence(db_session, [{"id": "x", "members": []}])

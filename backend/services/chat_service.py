@@ -9,7 +9,7 @@ from google.genai import types
 from sqlalchemy.orm import Session
 
 import auth_context as auth
-from chatbot import prompts, safety
+from chatbot import insight_cards, prompts, safety
 from chatbot.context_builder import ContextBuilder
 from schemas.chat import ChatModelOutput, ChatResponse
 from services.food_service import FoodService
@@ -56,7 +56,8 @@ class ChatService:
         if safety.is_emergency(question):
             return ChatResponse(answer=safety.EMERGENCY_REPLY, kind="emergency")
 
-        summary = self._build_summary(db)
+        overview = self.context_builder.get_insight_overview(db)
+        summary = self._build_summary(db, overview)
         output = self._call_model(summary, question)
         # Logged so misclassified messages are visible; cards built from it come in the next pieces
         logging.info("Chat intent: %s", output.intent)
@@ -74,13 +75,35 @@ class ChatService:
             logging.warning(f"Chat answer text named unreported triggers: {in_text}")
             return ChatResponse(answer=safety.REFUSED_REPLY, kind="refused")
 
-        return ChatResponse(answer=output.answer, kind="answer")
+        # Cards only go on answers that passed every check above, and are built from the database
+        cards, suggestions = self._extras(db, output, overview)
+        return ChatResponse(answer=output.answer, kind="answer", cards=cards, suggestions=suggestions)
 
-    def _build_summary(self, db: Session) -> dict:
+    def _extras(self, db: Session, output: ChatModelOutput, overview: dict) -> tuple[list, list[str]]:
+        """
+        Cards and suggestions for the reply's intent. Intent is only a hint: a card is built only when the
+        user's data supports it, otherwise the answer goes out on its own.
+        """
+        if output.intent != "insight":
+            return [], []
+
+        # Which revealed trigger the answer is about: the names it already listed, which passed check_triggers
+        insights = insight_cards.matched_insights(output.triggers_mentioned, overview["likely_triggers"])
+        if insights:
+            evidence = self.context_builder.get_trigger_evidence(db, insights)
+            cards = [insight_cards.insight_card(insight, evidence[insight["id"]]) for insight in insights]
+            return cards, list(insight_cards.INSIGHT_SUGGESTIONS)
+
+        # An insight question that names no revealed trigger is a "too early to say" answer
+        card = insight_cards.next_update_card(overview)
+        if card is None:
+            return [], []
+        suggestions = list(insight_cards.TOO_EARLY_SUGGESTIONS) if overview["revealed"] else []
+        return [card], suggestions
+
+    def _build_summary(self, db: Session, overview: dict) -> dict:
         """The data block the model answers from. Built on the server, never taken from the client."""
         logs = self.context_builder.get_logs(db)
-        # Weekly results are computed once per message; the trigger allowlist comes from the same overview
-        overview = self.context_builder.get_insight_overview(db)
 
         return {
             "trends": self.context_builder.get_trends(db, logs=logs),

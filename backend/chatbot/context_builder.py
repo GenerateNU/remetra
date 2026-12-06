@@ -14,6 +14,8 @@ from sqlalchemy.orm import Session
 
 import auth_context as auth
 from analysis.weekly_labels import FIRST_RESULTS_DAYS, results_revealed
+from chatbot.insight_cards import evidence_lines
+from repositories.insight_evidence_repository import InsightEvidenceRepository
 from schemas.weekly_results import WeeklyLabelItem
 from services.food_log_service import FoodLogService
 from services.food_service import FoodService
@@ -39,6 +41,7 @@ class ContextBuilder:
         self.food_service = FoodService()
         self.symptom_service = SymptomService()
         self.weekly_results_service = WeeklyResultsService()
+        self.evidence_repo = InsightEvidenceRepository()
 
     def get_insight_overview(self, db: Session, now: datetime | None = None) -> dict:
         """
@@ -52,7 +55,7 @@ class ContextBuilder:
             "revealed": bool,
             "results_from": date | None,   # when labels start; only set while not yet revealed
             "next_weekly_update": date,    # the coming Sunday (updates land on Sundays)
-            "likely_triggers": [{"id", "label", "is_group", "members": [{"name", "category", "definition"}]}],
+            "likely_triggers": [{"id", "label", "is_group", "members": [{"slug", "name", "category", "definition"}]}],
             "still_learning": [display name],
             "looks_fine": [display name],
         }
@@ -84,6 +87,25 @@ class ContextBuilder:
         [] before results are revealed. Same shape as get_insight_overview's likely_triggers.
         """
         return self.get_insight_overview(db, now)["likely_triggers"]
+
+    def get_trigger_evidence(self, db: Session, insights: list[dict]) -> dict[str, list[str]]:
+        """
+        Evidence lines for each revealed trigger's insight card, keyed by insight id: the most recent meals
+        with that group that had an analysed symptom within 48 h. Meals and symptoms are read once for all.
+        """
+        username = auth.current_username.get()
+        if username is None:
+            raise ValueError("Authenticated username is required")
+        if not insights:
+            return {}
+
+        meals = self.evidence_repo.get_meals(db, username)
+        symptoms = self.evidence_repo.get_symptoms(db, username)
+        levels = self.weekly_results_service.repo.get_ingredient_levels(db)
+        return {
+            insight["id"]: evidence_lines([m["slug"] for m in insight["members"]], meals, symptoms, levels)
+            for insight in insights
+        }
 
     def get_logs(self, db: Session, days: int = 30) -> dict:
         """
@@ -212,7 +234,12 @@ def _insight(item: WeeklyLabelItem) -> dict:
         "label": item.display_name,
         "is_group": item.is_group,
         "members": [
-            {"name": member.display_name, "category": member.category, "definition": member.definition}
+            {
+                "slug": member.slug,
+                "name": member.display_name,
+                "category": member.category,
+                "definition": member.definition,
+            }
             for member in item.members
         ],
     }
