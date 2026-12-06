@@ -15,7 +15,6 @@ jest.mock('../../../api/auth_service', () => ({
 // The store imports the Clerk session module, whose real client keeps jest alive after the run.
 jest.mock('../../../auth/clerkSession', () => ({
   clerkSignIn: jest.fn(),
-  clerkSignUp: jest.fn(),
   clerkSignOut: jest.fn(),
 }));
 jest.mock('../../../utils/timezone', () => ({

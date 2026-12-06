@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export const RESEND_SECONDS = 60;
+const RESEND_SECONDS = 60;
 
 /**
  * Seconds left before another code can be sent. Starts counting as soon as the screen opens,

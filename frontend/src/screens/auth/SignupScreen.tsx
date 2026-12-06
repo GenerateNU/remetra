@@ -7,16 +7,14 @@ import { View } from 'react-native';
 import { RouteProp, useRoute } from '@react-navigation/native';
 import {
   AuthScreen,
-  EMAIL_PATTERN,
   FieldMessage,
   InfoNote,
   PrimaryButton,
   TextButton,
   TextField,
-  passwordError,
-  usernameError,
 } from '../../components/auth/AuthKit';
-import { AuthFlowError, clerkStartSignUp } from '../../auth/clerkSession';
+import { emailError, passwordError, usernameError } from '../../components/auth/authValidation';
+import { AuthFlowError, authMessage, clerkStartSignUp } from '../../auth/clerkSession';
 import { useAppNavigation } from '../../navigation/hooks';
 import type { AuthStackParamList } from '../../navigation/stacks/AuthStack';
 
@@ -42,7 +40,7 @@ export function SignupScreen() {
   const validate = (): boolean => {
     const next: Errors = {
       username: usernameError(username),
-      email: EMAIL_PATTERN.test(email.trim()) ? undefined : 'Enter a full email address, like name@example.com.',
+      email: emailError(email),
       password: passwordError(password),
       confirm: confirm === password ? undefined : 'Passwords don’t match.',
     };
@@ -65,11 +63,11 @@ export function SignupScreen() {
       else navigation.navigate('Verified');
     } catch (err) {
       if (err instanceof AuthFlowError) {
-        if (err.failure === 'email_taken') setEmailTaken(true);
+        if (err.emailTaken) setEmailTaken(true);
         const field = err.field === 'username' || err.field === 'email' || err.field === 'password' ? err.field : 'general';
         setErrors({ [field]: err.message });
       } else {
-        setErrors({ general: 'Something went wrong. Please try again.' });
+        setErrors({ general: authMessage(err) });
       }
     } finally {
       setLoading(false);

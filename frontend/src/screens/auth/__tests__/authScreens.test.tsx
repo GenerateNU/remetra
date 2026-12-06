@@ -28,6 +28,7 @@ jest.mock('../../../auth/clerkSession', () => {
   const actual = jest.requireActual('../../../auth/clerkSession');
   return {
     AuthFlowError: actual.AuthFlowError,
+    authMessage: actual.authMessage,
     clerkSignIn: jest.fn(),
     clerkSignOut: jest.fn(),
     clerkStartSignUp: jest.fn(),
@@ -112,7 +113,7 @@ describe('Create your login', () => {
 
   test('an email already in use offers Log in instead and Reset password', async () => {
     mocked.clerkStartSignUp.mockRejectedValue(
-      new AuthFlowError('There’s already an account with this email.', 'email', 'email_taken')
+      new AuthFlowError('There’s already an account with this email.', 'email', true)
     );
     render(<SignupScreen />);
     fill();
@@ -154,7 +155,7 @@ describe('Check your email', () => {
 
   test('a wrong code shows the error and Send a new code', async () => {
     mocked.clerkVerifySignUpEmail.mockRejectedValue(
-      new AuthFlowError('That code didn’t work. Check the email again or send a new code.', 'code', 'wrong_code')
+      new AuthFlowError('That code didn’t work. Check the email again or send a new code.', 'code')
     );
     render(<VerifyEmailScreen />);
     act(() => jest.advanceTimersByTime(60_000));
@@ -199,7 +200,7 @@ describe('You’re verified', () => {
 describe('Welcome back', () => {
   test('a wrong password shows under Password', async () => {
     const login = jest.fn().mockRejectedValue(
-      new AuthFlowError('That password doesn’t match this username.', 'password', 'wrong_password')
+      new AuthFlowError('That password doesn’t match this username.', 'password')
     );
     useAuthStore.setState({ login });
     render(<LoginScreen />);
@@ -242,7 +243,7 @@ describe('Forgot password', () => {
 
   test('an unknown account shows under the field', async () => {
     mocked.clerkStartPasswordReset.mockRejectedValue(
-      new AuthFlowError('We couldn’t find an account with that username or email.', 'identifier', 'not_found')
+      new AuthFlowError('We couldn’t find an account with that username or email.', 'identifier')
     );
     render(<ForgotPasswordScreen />);
     type('Username or email', 'ghost');
@@ -263,7 +264,7 @@ describe('Choose a new password', () => {
 
   test('a wrong code shows under the code', async () => {
     mocked.clerkResetPassword.mockRejectedValue(
-      new AuthFlowError('That code didn’t work. Check your email or resend it.', 'code', 'wrong_code')
+      new AuthFlowError('That code didn’t work. Check your email or resend it.', 'code')
     );
     render(<ResetPasswordScreen />);
     type('Verification code', '482913');

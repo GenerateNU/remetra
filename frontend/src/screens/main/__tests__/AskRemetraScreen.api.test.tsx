@@ -14,7 +14,6 @@ jest.mock('../../../components/ask/useAskFonts', () => ({ useAskFonts: () => tru
 jest.mock('../../../components/LogEntryModal', () => () => null);
 jest.mock('../../../auth/clerkSession', () => ({
   clerkSignIn: jest.fn(),
-  clerkSignUp: jest.fn(),
   clerkSignOut: jest.fn(),
 }));
 jest.mock('../../../api/client', () => ({

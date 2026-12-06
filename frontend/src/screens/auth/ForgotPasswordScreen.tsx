@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { RouteProp, useRoute } from '@react-navigation/native';
 import { AuthScreen, PrimaryButton, TextButton, TextField } from '../../components/auth/AuthKit';
-import { AuthFlowError, clerkStartPasswordReset } from '../../auth/clerkSession';
+import { authMessage, clerkStartPasswordReset } from '../../auth/clerkSession';
 import { useAppNavigation } from '../../navigation/hooks';
 import type { AuthStackParamList } from '../../navigation/stacks/AuthStack';
 
@@ -24,7 +24,7 @@ export function ForgotPasswordScreen() {
       await clerkStartPasswordReset(value);
       navigation.navigate('ResetPassword', { identifier: value });
     } catch (err) {
-      setError(err instanceof AuthFlowError ? err.message : 'Something went wrong. Please try again.');
+      setError(authMessage(err));
     } finally {
       setLoading(false);
     }
