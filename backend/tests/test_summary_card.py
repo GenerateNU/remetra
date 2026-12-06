@@ -68,6 +68,14 @@ def test_insights_with_no_trigger_and_nothing_else():
     assert bodies(summary_card(data(insights=overview)))["Weekly insights"] == "No likely triggers so far."
 
 
+def test_looks_fine_names_the_first_three_then_counts_the_rest():
+    overview = {**REVEALED, "looks_fine": ["Egg", "Fish", "Oats", "Rice", "Soy"]}
+
+    assert bodies(summary_card(data(insights=overview)))["Weekly insights"] == (
+        "Likely trigger: Onion & garlic family. Looks fine: Egg, Fish, Oats and 2 more. 2 still learning."
+    )
+
+
 def test_insights_before_day_7():
     overview = {**REVEALED, "revealed": False, "results_from": date(2026, 12, 10)}
 

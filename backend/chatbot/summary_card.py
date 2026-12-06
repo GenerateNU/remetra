@@ -15,6 +15,8 @@ EYEBROW = "Remetra summary"
 DISCLAIMER = "These are patterns in your logs, not a diagnosis."
 # Checked by chatbot.card_guard: only revealed likely triggers may follow it
 LIKELY_TRIGGER_PREFIX = "Likely trigger: "
+# Looks-fine foods named before "and N more", so the card stays short (likely triggers are always all listed)
+MAX_LOOKS_FINE_NAMED = 3
 
 
 def _plural(count: int, word: str) -> str:
@@ -42,6 +44,13 @@ def _symptoms(data: dict) -> str:
     return f"Symptoms on {data['symptom_days']} of {data['days']} days. {top}."
 
 
+def _first_few(names: list[str]) -> str:
+    """'Egg, Fish, Oats and 7 more'"""
+    if len(names) <= MAX_LOOKS_FINE_NAMED:
+        return ", ".join(names)
+    return f"{', '.join(names[:MAX_LOOKS_FINE_NAMED])} and {len(names) - MAX_LOOKS_FINE_NAMED} more"
+
+
 def _insights(overview: dict) -> str:
     if not overview["revealed"]:
         if overview["results_from"]:
@@ -52,7 +61,7 @@ def _insights(overview: dict) -> str:
     triggers = [insight["label"] for insight in overview["likely_triggers"]]
     parts.append(f"{LIKELY_TRIGGER_PREFIX}{', '.join(triggers)}." if triggers else "No likely triggers so far.")
     if overview["looks_fine"]:
-        parts.append(f"Looks fine: {', '.join(overview['looks_fine'])}.")
+        parts.append(f"Looks fine: {_first_few(overview['looks_fine'])}.")
     if overview["still_learning"]:
         parts.append(f"{len(overview['still_learning'])} still learning.")
     return " ".join(parts)
