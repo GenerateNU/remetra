@@ -110,23 +110,31 @@ def _rows_by_model(users: list[MockUserData], clerk_user_id: str | None = None) 
     ]
 
 
+def _existing_real_username(db: Session, clerk_user_id: str) -> str | None:
+    """Username of a non-mock user already linked to this Clerk id, if any."""
+    username = db.execute(select(User.username).where(User.clerk_user_id == clerk_user_id)).scalar_one_or_none()
+    return None if username is None or username.startswith(USERNAME_PREFIX) else username
+
+
 def save_users(db: Session, users: list[MockUserData], clerk_user_id: str | None = None) -> None:
     """Replace every mock_ user with `users` in one transaction. On failure, the previous mock users stay.
 
-    With `clerk_user_id`, the first user is linked to that Clerk account, so signing in as it opens the mock data.
+    With `clerk_user_id`, the first user is linked to that Clerk account. If a real user already has that Clerk id,
+    the data goes to that user instead: their row (and password) is kept and their foods, symptoms and health rows
+    are replaced. Otherwise a new mock_ user gets the id.
     """
-    tables = _rows_by_model(users, clerk_user_id)
     with system_access():
         with db.begin_nested():
+            existing = _existing_real_username(db, clerk_user_id) if clerk_user_id else None
+            if existing:
+                users[0].username = existing
+            tables = _rows_by_model(users, None if existing else clerk_user_id)
             delete_mock_users(db)
-            if clerk_user_id:
-                taken = db.execute(
-                    select(User.username).where(User.clerk_user_id == clerk_user_id)
-                ).scalar_one_or_none()
-                if taken:
-                    raise ValueError(
-                        f"clerk_user_id {clerk_user_id} already belongs to '{taken}'; delete that row first"
-                    )
+            if existing:
+                # Logs and food tags cascade from these.
+                for model in (Food, Symptom, DailyHealthMetrics):
+                    db.execute(delete(model).where(model.username == existing))
+                tables = [(m, rows) for m, rows in tables if m is not User]
             for model, rows in tables:
                 for start in range(0, len(rows), CHUNK_SIZE):
                     db.execute(pg_insert(model).values(rows[start : start + CHUNK_SIZE]))
