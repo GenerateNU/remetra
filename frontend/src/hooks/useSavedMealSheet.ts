@@ -70,7 +70,7 @@ export function useSavedMealSheet(onOtherScan?: (scanned: ScannedFood) => void) 
     pendingScan.current = { food, draft: current };
     setFood(null);
     // Let the sheet's Modal finish closing before the scanner opens
-    setTimeout(() => navigation.navigate('BarcodeScanner', {}), 300);
+    setTimeout(() => navigation.navigate('BarcodeScanner', { returnTo: 'screen' }), 300);
   };
 
   return { food, draft, open, close, scan };

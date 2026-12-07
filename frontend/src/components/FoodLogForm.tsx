@@ -189,7 +189,7 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
               className="flex-1 items-center justify-center rounded-[18px] py-3 bg-remetra-line-subtle"
               onPress={() => {
                 onCloseModal();
-                setTimeout(() => navigation.navigate('BarcodeScanner'), 300);
+                setTimeout(() => navigation.navigate('BarcodeScanner', { returnTo: 'log' }), 300);
               }}
               activeOpacity={0.6}
               accessibilityLabel="Scan"

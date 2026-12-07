@@ -21,10 +21,11 @@ import { EditGenderScreen } from '../../screens/main/EditGenderScreen';
 import { AddFoodScreen } from '../../screens/main/AddFoodScreen';
 import { FoodDetailsScreen } from '../../screens/main/FoodDetailsScreen';
 import type { MealSlot } from '../../components/MealSlotPicker';
+import type { ScanReturn } from '../../store/bankStore';
 
 export type MainStackParamList = {
   Tabs: undefined;
-  BarcodeScanner: { onScanned?: (food: { name: string; ingredients: string[] }) => void };
+  BarcodeScanner: { returnTo?: ScanReturn } | undefined;
   Correlations: { initialSymptomId?: string } | undefined;
   AskRemetra: { entry?: AskEntry } | undefined;
   SymptomsOverTime: undefined;

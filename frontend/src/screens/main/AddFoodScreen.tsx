@@ -187,7 +187,7 @@ export function AddFoodScreen() {
               <View className="mt-5 flex-row gap-3">
                 {/* No voice on the frontend yet, so Say it does nothing for now. */}
                 <ActionTile Icon={Mic} label="Say it" />
-                <ActionTile Icon={ScanBarcode} label="Scan" onPress={() => navigation.navigate('BarcodeScanner', {})} />
+                <ActionTile Icon={ScanBarcode} label="Scan" onPress={() => navigation.navigate('BarcodeScanner', { returnTo: 'screen' })} />
               </View>
 
               <SectionTitle className="mt-8">Which meal?</SectionTitle>

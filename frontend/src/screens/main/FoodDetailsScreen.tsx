@@ -70,7 +70,7 @@ export function FoodDetailsScreen() {
   const scanIngredient = () => {
     setAddingIngredient(false);
     scanRequested.current = true;
-    setTimeout(() => navigation.navigate('BarcodeScanner', {}), 300);
+    setTimeout(() => navigation.navigate('BarcodeScanner', { returnTo: 'screen' }), 300);
   };
 
   useEffect(() => {

@@ -214,7 +214,7 @@ export function TodayScreen() {
           foods={foods}
           onSelectFood={logFood}
           onNewMeal={newMeal}
-          onScan={() => navigation.navigate('BarcodeScanner', {})}
+          onScan={() => navigation.navigate('BarcodeScanner', { returnTo: 'log' })}
         />
 
         <YourMeals foods={foods} onLog={relog.open} onSeeAll={seeAllMeals} />

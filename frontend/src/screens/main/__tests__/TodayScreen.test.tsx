@@ -170,10 +170,11 @@ test('Scan in the saved meal sheet opens the scanner, and reopens the sheet with
 
   fireEvent.press(screen.getAllByLabelText('Scan').at(-1)!);
   act(() => jest.advanceTimersByTime(300));
-  expect(mockNavigate).toHaveBeenCalledWith('BarcodeScanner', {});
+  // the sheet takes the result itself, so the food log must not open on top of it
+  expect(mockNavigate).toHaveBeenCalledWith('BarcodeScanner', { returnTo: 'screen' });
   expect(screen.queryByText('Log Overnight oats')).toBeNull();
 
-  act(() => useBankStore.getState().setScannedFood({ name: 'Granola', ingredients: [] }));
+  act(() => useBankStore.getState().setScannedFood({ name: 'Granola', ingredients: [], returnTo: 'screen' }));
 
   expect(screen.getByText('Log Overnight oats')).toBeTruthy();
   expect(screen.getByRole('checkbox', { name: 'Granola' }).props.accessibilityState).toEqual({ checked: true });
@@ -199,7 +200,7 @@ test('Scan opens the barcode scanner, and Say it is disabled', async () => {
   render(<TodayScreen />);
 
   fireEvent.press(await screen.findByLabelText('Scan'));
-  expect(mockNavigate).toHaveBeenCalledWith('BarcodeScanner', {});
+  expect(mockNavigate).toHaveBeenCalledWith('BarcodeScanner', { returnTo: 'log' });
   expect(screen.getByLabelText('Say it, coming soon').props.accessibilityState).toEqual({ disabled: true });
 });
 
