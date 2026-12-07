@@ -216,17 +216,10 @@ test('a failed Undo says so', async () => {
   expect(screen.queryByLabelText('Undo')).toBeNull();
 });
 
-test('See all opens the food log on its list of saved meals, and hides on day one', async () => {
+test('View History opens the history screen', async () => {
   render(<TodayScreen />);
-  fireEvent.press(await screen.findByLabelText('See all meals'));
-
-  const ui = useUIStore.getState();
-  expect(ui.showLogModal).toBe(true);
-  expect(ui.initialLogType).toBe('food');
-  expect(ui.foodLogStart).toBeNull();
-
-  act(() => setBank([]));
-  expect(screen.queryByLabelText('See all meals')).toBeNull();
+  fireEvent.press(await screen.findByLabelText('View History'));
+  expect(mockNavigate).toHaveBeenCalledWith('LogHistory');
 });
 
 test('Ask Remetra opens the chat', async () => {

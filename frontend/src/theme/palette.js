@@ -85,6 +85,10 @@ const colors = {
   'remetra-sky-top':        '#fce6c4',
   'remetra-sky-mid':        '#fef2e0',
   'remetra-sky-glow':       '#ffd98a',
+  // Sky behind the History header (Figma Screen / 01 History)
+  'remetra-history-sky-top':  '#e4d8f2',
+  'remetra-history-sky-mid':  '#f6dce2',
+  'remetra-history-sky-glow': '#f58c86',
   // Check-in card wash
   'remetra-checkin-wash':   '#f6ddea',
   'remetra-checkin-wash-soft': '#fce7e1',

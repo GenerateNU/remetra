@@ -20,6 +20,7 @@ import { EditDobScreen } from '../../screens/main/EditDobScreen';
 import { EditGenderScreen } from '../../screens/main/EditGenderScreen';
 import { AddFoodScreen } from '../../screens/main/AddFoodScreen';
 import { FoodDetailsScreen } from '../../screens/main/FoodDetailsScreen';
+import { LogHistoryScreen } from '../../screens/main/LogHistoryScreen';
 import type { MealSlot } from '../../components/MealSlotPicker';
 
 export type MainStackParamList = {
@@ -41,6 +42,7 @@ export type MainStackParamList = {
   RecipeDetail: { recipeId: string };
   Cook: { recipeId?: string } | undefined;
   AddFood: { initialTimestamp?: string } | undefined;
+  LogHistory: undefined;
   FoodDetails: {
     name: string;
     ingredients: string[];
@@ -60,6 +62,7 @@ export const MainStack = () => (
     <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />
     <Stack.Screen name="AddFood" component={AddFoodScreen} options={{ gestureEnabled: true }} />
     <Stack.Screen name="FoodDetails" component={FoodDetailsScreen} options={{ gestureEnabled: true }} />
+    <Stack.Screen name="LogHistory" component={LogHistoryScreen} options={{ gestureEnabled: true }} />
     <Stack.Screen name="Correlations" component={CorrelationsScreen} />
     <Stack.Screen name="AskRemetra" component={AskRemetraScreen} options={{ gestureEnabled: true }} />
     <Stack.Screen name="SymptomsOverTime" component={SymptomsOverTimeScreen} options={{ gestureEnabled: true }} />
