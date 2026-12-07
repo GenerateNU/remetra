@@ -26,7 +26,9 @@ jest.mock('../../../api/calendar_service', () => ({
   calendarService: { getMonth: jest.fn(), getDayLogs: jest.fn() },
 }));
 
-jest.mock('../../../api/food_log_service', () => ({ foodLogService: { deleteFoodLog: jest.fn() } }));
+jest.mock('../../../api/food_log_service', () => ({ foodLogService: { deleteFoodLog: jest.fn(), createFoodLog: jest.fn() } }));
+jest.mock('../../../components/LogTimeRow', () => ({ TimeRow: () => null }));
+jest.mock('../../../api/symptom_log_service', () => ({ symptomLogService: { deleteSymptomLog: jest.fn(), updateSymptomLog: jest.fn() } }));
 type MockVoiceSheetProps = {
   visible: boolean;
   onClose: () => void;
@@ -63,6 +65,7 @@ jest.mock('../../../components/voice/VoiceLogSheet', () => {
 
 const getMonth = calendarService.getMonth as jest.Mock;
 const deleteFoodLog = foodLogService.deleteFoodLog as jest.Mock;
+const createFoodLog = foodLogService.createFoodLog as jest.Mock;
 const getDayLogs = calendarService.getDayLogs as jest.Mock;
 const today = toDayKey(new Date());
 const now = new Date();
@@ -167,14 +170,49 @@ test('a day in progress lists symptoms with their intensity, and marks today log
   expect(screen.getByText('1 of 7 days logged')).toBeTruthy();
 });
 
-test('tapping a saved meal starts the food log with it selected', async () => {
+test('Log on a saved meal opens the saved meal sheet, not the food log', async () => {
   render(<TodayScreen />);
   fireEvent.press(await screen.findByLabelText('Log Overnight oats again'));
 
-  const ui = useUIStore.getState();
-  expect(ui.showLogModal).toBe(true);
-  expect(ui.initialLogType).toBe('food');
-  expect(ui.foodLogStart).toEqual({ food: { id: 'oats', name: 'Overnight oats', ingredients: ['oats', 'milk'] } });
+  expect(screen.getByText('Log Overnight oats')).toBeTruthy();
+  expect(screen.getByLabelText('Servings')).toBeTruthy();
+  expect(screen.getByLabelText('Notes')).toBeTruthy();
+  expect(useUIStore.getState().showLogModal).toBe(false);
+});
+
+test('logging from the saved meal sheet closes it and shows the toast', async () => {
+  createFoodLog.mockResolvedValueOnce({ id: 'fl1' });
+  render(<TodayScreen />);
+  fireEvent.press(await screen.findByLabelText('Log Overnight oats again'));
+
+  fireEvent.changeText(screen.getByLabelText('Servings'), '2');
+  fireEvent.press(screen.getByText('Log it'));
+
+  expect(await screen.findByText(`${meal} logged`)).toBeTruthy();
+  expect(createFoodLog).toHaveBeenCalledWith(expect.objectContaining({ food_id: 'oats', quantity: '2 serving(s)' }));
+  expect(screen.queryByText('Log Overnight oats')).toBeNull();
+  expect(screen.getByLabelText('Undo')).toBeTruthy();
+});
+
+test('Scan in the saved meal sheet opens the scanner, and reopens the sheet with the scanned food', async () => {
+  jest.useFakeTimers();
+  render(<TodayScreen />);
+  fireEvent.press(await screen.findByLabelText('Log Overnight oats again'));
+  fireEvent.changeText(screen.getByLabelText('Servings'), '3');
+
+  fireEvent.press(screen.getAllByLabelText('Scan').at(-1)!);
+  act(() => jest.advanceTimersByTime(300));
+  // the sheet takes the result itself, so the food log must not open on top of it
+  expect(mockNavigate).toHaveBeenCalledWith('BarcodeScanner', { returnTo: 'screen' });
+  expect(screen.queryByText('Log Overnight oats')).toBeNull();
+
+  act(() => useBankStore.getState().setScannedFood({ name: 'Granola', ingredients: [], returnTo: 'screen' }));
+
+  expect(screen.getByText('Log Overnight oats')).toBeTruthy();
+  expect(screen.getByRole('checkbox', { name: 'Granola' }).props.accessibilityState).toEqual({ checked: true });
+  expect(screen.getByLabelText('Servings').props.value).toBe('3');
+  expect(useBankStore.getState().scannedFood).toBeNull();
+  jest.useRealTimers();
 });
 
 test('searching finds saved foods, and an unknown name starts a new meal', async () => {
@@ -194,7 +232,7 @@ test('Scan opens the barcode scanner', async () => {
   render(<TodayScreen />);
 
   fireEvent.press(await screen.findByLabelText('Scan'));
-  expect(mockNavigate).toHaveBeenCalledWith('BarcodeScanner', {});
+  expect(mockNavigate).toHaveBeenCalledWith('BarcodeScanner', { returnTo: 'log' });
 });
 
 // #236: Say it opens the voice sheet over Today. The food log opens only once the sheet is gone, so two Modals are
@@ -270,6 +308,43 @@ test('logging a meal shows a toast named for the meal, and refreshes today', asy
   expect(await screen.findByText(`${meal} logged`)).toBeTruthy();
   expect(screen.getByLabelText('Undo')).toBeTruthy();
   expect(await screen.findByText(meal)).toBeTruthy();
+});
+
+test('tapping a log in Today so far opens it to edit', async () => {
+  serve({ loggedDays: [today], todayFood: [foodLog] });
+  render(<TodayScreen />);
+
+  fireEvent.press(await screen.findByLabelText(/^Overnight oats, /));
+
+  expect(screen.getByText('Edit Overnight oats')).toBeTruthy();
+  expect(screen.getByText('Save changes')).toBeTruthy();
+  fireEvent.press(screen.getByText('Cancel'));
+  expect(screen.queryByText('Edit Overnight oats')).toBeNull();
+});
+
+test('a log already in the results opens read-only', async () => {
+  serve({ loggedDays: [today], todayFood: [foodLog] });
+  const getDay = getDayLogs.getMockImplementation()!;
+  getDayLogs.mockImplementation(async (day: string) => ({ ...(await getDay(day)), locked_before: new Date(Date.now() + 60_000).toISOString() }));
+  render(<TodayScreen />);
+
+  fireEvent.press(await screen.findByLabelText(/^Overnight oats, /));
+
+  expect(screen.getByText(/already part of your results/)).toBeTruthy();
+  expect(screen.queryByText('Save changes')).toBeNull();
+  expect(screen.getByText('Close')).toBeTruthy();
+});
+
+test('no Undo on the toast for a log already in the results', async () => {
+  const getDay = getDayLogs.getMockImplementation()!;
+  getDayLogs.mockImplementation(async (day: string) => ({ ...(await getDay(day)), locked_before: new Date(Date.now() + 60_000).toISOString() }));
+  render(<TodayScreen />);
+  await screen.findByText(/Your first day\. Log anything/);
+
+  act(() => useUIStore.getState().setLastLoggedEntry(loggedOats));
+
+  expect(await screen.findByText(`${meal} logged`)).toBeTruthy();
+  expect(screen.queryByLabelText('Undo')).toBeNull();
 });
 
 test('Undo deletes the log just made and refreshes', async () => {

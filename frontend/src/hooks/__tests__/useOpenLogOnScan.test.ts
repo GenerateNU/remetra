@@ -17,3 +17,21 @@ test('a barcode scan opens the food log', () => {
   expect(useUIStore.getState().showLogModal).toBe(true);
   expect(useUIStore.getState().initialLogType).toBe('food');
 });
+
+test('a scan meant for the screen that asked for it leaves the food log closed', () => {
+  renderHook(() => useOpenLogOnScan());
+
+  act(() =>
+    useBankStore.setState({ scannedFood: { name: 'Granola', ingredients: ['oats'], returnTo: 'screen' } })
+  );
+
+  expect(useUIStore.getState().showLogModal).toBe(false);
+});
+
+test('a scan meant for the log opens it', () => {
+  renderHook(() => useOpenLogOnScan());
+
+  act(() => useBankStore.setState({ scannedFood: { name: 'Granola', ingredients: ['oats'], returnTo: 'log' } }));
+
+  expect(useUIStore.getState().showLogModal).toBe(true);
+});

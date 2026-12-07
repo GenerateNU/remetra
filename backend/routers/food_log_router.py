@@ -10,6 +10,7 @@ from routers.auth import get_current_user
 from schemas.food_log import FoodLogCreate, FoodLogResponse, FoodLogUpdate
 from schemas.user import UserResponse
 from services.food_log_service import FoodLogService
+from services.log_lock_service import LogLockedError
 
 router = APIRouter(prefix="/food-log", tags=["Food Logs"], dependencies=[Depends(get_current_user)])
 
@@ -55,7 +56,10 @@ async def get_food_log(food_log_id: UUID, db: Session = Depends(get_db)) -> Food
 async def update_food_log(food_log_id: UUID, payload: FoodLogUpdate, db: Session = Depends(get_db)) -> FoodLogResponse:
     """Update a food log by ID."""
     food_log_service = FoodLogService()
-    updated = food_log_service.update_food_log(db, food_log_id, payload)
+    try:
+        updated = food_log_service.update_food_log(db, food_log_id, payload)
+    except LogLockedError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     if not updated:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -70,7 +74,10 @@ async def delete_food_log(food_log_id: UUID, db: Session = Depends(get_db)) -> F
     Delete a food log by ID.
     """
     food_log_service = FoodLogService()
-    deleted_food_log = food_log_service.delete_food_log_by_id(db, food_log_id)
+    try:
+        deleted_food_log = food_log_service.delete_food_log_by_id(db, food_log_id)
+    except LogLockedError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     if not deleted_food_log:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

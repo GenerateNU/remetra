@@ -8,6 +8,7 @@ from local_day import parse_timezone
 from repositories.calendar_repository import CalendarRepository
 from schemas.calendar import CalendarDayResponse, CalendarDaySummary, CalendarMonthResponse
 from schemas.food_log import FoodLogResponse
+from services.log_lock_service import LogLockService
 from services.symptom_log_service import to_symptom_log_response
 
 MONTH_FORMAT = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
@@ -16,6 +17,7 @@ MONTH_FORMAT = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
 class CalendarService:
     def __init__(self):
         self.repo = CalendarRepository()
+        self.log_lock = LogLockService()
 
     def get_month(
         self, db: Session, username: str, month: str, tz: str, today: date | None = None
@@ -64,6 +66,7 @@ class CalendarService:
             date=day,
             food_logs=[FoodLogResponse.model_validate(log) for log in food_logs],
             symptom_logs=[to_symptom_log_response(log) for log in symptom_logs],
+            locked_before=self.log_lock.locked_before(db, username),
         )
 
 

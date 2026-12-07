@@ -24,6 +24,8 @@ export interface DayLogsResponse {
   date: string;
   food_logs: FoodLogResponse[]; // oldest first
   symptom_logs: SymptomLogResponse[];
+  /** Logs at or before this time are already in the user's results and can't be changed. Null until the first nightly run. */
+  locked_before: string | null;
 }
 
 export const calendarService = {

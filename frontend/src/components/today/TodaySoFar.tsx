@@ -1,4 +1,4 @@
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { Droplet, Sun, Utensils } from 'lucide-react-native';
 import type { TimelineEntry } from '../../types/timeline';
 import { mealOfDay, type HubState } from '../../utils/todayHub';
@@ -15,12 +15,19 @@ const EMPTY_COPY: Partial<Record<HubState, string>> = {
  * Figma's Log entry row: food is oat with a fork and knife under its meal (Breakfast, Lunch...), a symptom is plum
  * with a drop and its intensity. Also used by History.
  */
-export function EntryRow({ entry }: { entry: TimelineEntry }) {
+export function EntryRow({ entry, onPress }: { entry: TimelineEntry; onPress?: () => void }) {
   const isFood = entry.type === 'food';
   const Icon = isFood ? Utensils : Droplet;
   const subtitle = isFood ? mealOfDay(entry.timestamp) : entry.location;
   return (
-    <View className="flex-row items-center gap-4 rounded-card border-[0.5px] border-remetra-line-subtle bg-white p-4">
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${entry.name}, ${formatClockTime(entry.timestamp)}`}
+      className="flex-row items-center gap-4 rounded-card border-[0.5px] border-remetra-line-subtle bg-white p-4"
+      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+    >
       <View className={`rounded-full p-2 ${isFood ? 'bg-remetra-oat' : 'bg-remetra-plum-wash'}`}>
         <Icon size={18} color={isFood ? TODAY_COLORS.textPrimary : TODAY_COLORS.plum} strokeWidth={1.5} />
       </View>
@@ -46,7 +53,7 @@ export function EntryRow({ entry }: { entry: TimelineEntry }) {
           </View>
         )}
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -79,9 +86,11 @@ interface Props {
   entries: TimelineEntry[];
   /** Today's check-in, listed with the logs in time order. */
   checkIn?: CheckIn | null;
+  /** Tapping a log opens it to edit, delete or just view. */
+  onSelect?: (entry: TimelineEntry) => void;
 }
 
-export function TodaySoFar({ state, entries, checkIn }: Props) {
+export function TodaySoFar({ state, entries, checkIn, onSelect }: Props) {
   const rows: Row[] = entries.map((entry) => ({ kind: 'log' as const, entry, at: entry.timestamp }));
   if (checkIn) rows.push({ kind: 'check_in', checkIn, at: checkIn.at });
   rows.sort((a, b) => a.at.getTime() - b.at.getTime());
@@ -101,7 +110,7 @@ export function TodaySoFar({ state, entries, checkIn }: Props) {
         <View className="gap-2">
           {rows.map((row) =>
             row.kind === 'log' ? (
-              <EntryRow key={row.entry.id} entry={row.entry} />
+              <EntryRow key={row.entry.id} entry={row.entry} onPress={onSelect && (() => onSelect(row.entry))} />
             ) : (
               <CheckInRow key="check-in" checkIn={row.checkIn} />
             )
