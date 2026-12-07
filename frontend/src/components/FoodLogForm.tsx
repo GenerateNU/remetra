@@ -5,9 +5,10 @@ import { foodLogService } from "../api/food_log_service";
 import { useAuthStore } from "../store/useAuthStore";
 import { useNavigation } from '@react-navigation/native';
 import { useUIStore } from "../store/uiStore";
-import { useState, useEffect } from "react";
-import { View, Text, TouchableOpacity, TextInput } from "react-native";
-import { ArrowLeft, Camera } from "lucide-react-native";
+import { useState, useEffect, useRef } from "react";
+import { View, Text, TouchableOpacity, TextInput, type TextInputInstance } from "react-native";
+import { ArrowLeft, Mic, ScanBarcode } from "lucide-react-native";
+import { VoiceLogSheet } from "./voice/VoiceLogSheet";
 import { LogDateTimePicker } from "./LogDateTimePicker";
 
 export type { FoodPrefill };
@@ -62,15 +63,40 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
     }
   }
   const [notes, setNotes] = useState("");
+  // The voice sheet stays mounted while it slides closed and is removed once it's gone (#228).
+  // `key` changes on every open, so each one starts fresh.
+  const [voiceSheet, setVoiceSheet] = useState<{ phase: "closed" | "open" | "closing"; key: number }>({
+    phase: "closed",
+    key: 0,
+  });
+  const openVoiceSheet = () => setVoiceSheet((v) => ({ phase: "open", key: v.key + 1 }));
+  const closeVoiceSheet = () => setVoiceSheet((v) => (v.phase === "open" ? { ...v, phase: "closing" } : v));
+  const voiceSheetGone = () => setVoiceSheet((v) => (v.phase === "closing" ? { ...v, phase: "closed" } : v));
+  const searchInputRef = useRef<TextInputInstance>(null);
 
   const filtered = foods.filter((f) =>
     f.name.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  // "Type it instead" from the voice sheet: back to search with the keyboard up
+  const handleTypeInstead = () => {
+    closeVoiceSheet();
+    setTimeout(() => searchInputRef.current?.focus(), 350);
+  };
+
   const handleSelectFood = (food: FoodItem) => {
     setSelectedFood(food);
     setIsCustom(false);
     setSearchQuery(food.name);
+  };
+
+  // Voice only fills in the form: the parsed meal opens as a new meal to review, edit and log
+  const handleVoiceParsed = (meal: { name: string; ingredients: string[] }) => {
+    closeVoiceSheet();
+    setSelectedFood(null);
+    setIsCustom(true);
+    setCustomName(meal.name);
+    setCustomIngredients(meal.ingredients);
   };
 
   const handleSwitchToCustom = () => {
@@ -135,34 +161,51 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
         <ArrowLeft size={18} color="#B8624F" strokeWidth={2} />
         <Text className="text-base font-ptserif text-remetra-burgundy">Back</Text>
       </TouchableOpacity>
-      <View className="flex-row justify-between items-center mb-3">
+      <View className="mb-3">
         <Text className="text-2xl font-bold font-ptserif text-remetra-espresso">
-          Log Food
+          What did you eat?
         </Text>
-        {!selectedFood && !isCustom && (
-          <TouchableOpacity
-            className="border border-remetra-burgundy/80 bg-remetra-burgundy/80 rounded-full p-2"
-            onPress={() => {
-              onCloseModal();
-              setTimeout(() => navigation.navigate('BarcodeScanner'), 300);
-            }}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityLabel="Scan Barcode"
-          >
-            <Camera size={18} color="#ffffff" strokeWidth={2} />
-          </TouchableOpacity>
-        )}
+        <Text className="text-sm font-ptserif text-remetra-warm-brown mt-1">
+          Search, pick one of your meals, or say it.
+        </Text>
       </View>
 
       {/* Search / Select */}
       {!selectedFood && !isCustom && (
         <>
           <TextInput
-            className="border border-remetra-border rounded-lg p-3 mb-2 bg-remetra-surface"
-            placeholder="Search foods..."
+            ref={searchInputRef}
+            className="border border-remetra-border rounded-xl p-3 mb-3 bg-remetra-surface"
+            placeholder="Search foods or dishes"
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
+
+          {/* Action tiles — matches Figma "Say it" / "Scan" cards */}
+          <View className="flex-row gap-2 mb-4">
+            <TouchableOpacity
+              className="flex-1 items-center justify-center rounded-[18px] py-3 bg-remetra-line-subtle"
+              onPress={openVoiceSheet}
+              activeOpacity={0.6}
+              accessibilityLabel="Say it"
+            >
+              <Mic size={22} color="#3b2a24" strokeWidth={1.5} />
+              <Text className="text-sm font-figtree-semibold text-remetra-text-primary mt-1.5">Say it</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              className="flex-1 items-center justify-center rounded-[18px] py-3 bg-remetra-line-subtle"
+              onPress={() => {
+                onCloseModal();
+                setTimeout(() => navigation.navigate('BarcodeScanner'), 300);
+              }}
+              activeOpacity={0.6}
+              accessibilityLabel="Scan"
+            >
+              <ScanBarcode size={22} color="#3b2a24" strokeWidth={1.5} />
+              <Text className="text-sm font-figtree-semibold text-remetra-text-primary mt-1.5">Scan</Text>
+            </TouchableOpacity>
+          </View>
+
           <TouchableOpacity
             className="rounded-lg p-3.5 bg-remetra-burgundy mb-2 opacity-80"
             onPress={handleSwitchToCustom}
@@ -268,6 +311,17 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
             <Text className="text-lg font-ptserif text-white">Log Food</Text>
           </TouchableOpacity>
         </>
+      )}
+
+      {voiceSheet.phase !== "closed" && (
+        <VoiceLogSheet
+          key={voiceSheet.key}
+          visible={voiceSheet.phase === "open"}
+          onClose={closeVoiceSheet}
+          onTypeInstead={handleTypeInstead}
+          onParsed={handleVoiceParsed}
+          onDismissed={voiceSheetGone}
+        />
       )}
     </View>
   );

@@ -1,14 +1,16 @@
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { ChevronLeft } from 'lucide-react-native';
 import { useFonts } from 'expo-font';
 import { Prata_400Regular } from '@expo-google-fonts/prata';
 import { Figtree_400Regular, Figtree_600SemiBold } from '@expo-google-fonts/figtree';
 import { SkyBackground } from '../../components/weekly/SkyBackground';
-import { InsightSection } from '../../components/weekly/InsightParts';
+import { InsightSection, MessageCard } from '../../components/weekly/InsightParts';
 import { ProgressCard } from '../../components/weekly/ProgressCard';
-import { AskEntryCard, SymptomsOverTimeEntry } from '../../components/weekly/AskEntryCard';
+import { AskEntryCard } from '../../components/ask/AskEntryCard';
+import { SymptomsOverTimeEntry } from '../../components/weekly/SymptomsOverTimeEntry';
 import { SymptomsByDay } from '../../components/insights/SymptomsByDay';
+import { EarlyInsights } from '../../components/insights/EarlyInsights';
+import { MIN_LOGS_FOR_INSIGHTS } from '../../utils/earlyInsights';
 import { symptomLogService, SymptomLogResponse } from '../../api/symptom_log_service';
 import { foodLogService, FoodLogResponse } from '../../api/food_log_service';
 import { useBankStore } from '../../store/bankStore';
@@ -16,7 +18,7 @@ import { useUIStore } from '../../store/uiStore';
 import { TriggerCard } from '../../components/weekly/TriggerCard';
 import { LooksFineCard } from '../../components/weekly/LooksFineCard';
 import { StillLearningCard } from '../../components/weekly/StillLearningCard';
-import { useAppNavigation } from '../../navigation/hooks';
+import { useAppNavigation, useTabBarClearance } from '../../navigation/hooks';
 import { weeklyResultsService, WeeklyResultsResponse } from '../../api/weekly_results_service';
 import { shortDate, weekdayDate, weeklyUpdateInfo } from '../../utils/weeklyUpdate';
 
@@ -51,11 +53,12 @@ const STATE_MESSAGES: Record<Exclude<WeeklyResultsState, 'results'>, { title: st
   },
 };
 
-const TEXT_PRIMARY = '#3b2a24'; // remetra-text-primary
-
-/** Figma "Insights" (Remetra Design, node 7192:356): the user's weekly food labels. */
+/**
+ * Figma "Insights" (Remetra Design, node 7192:356): the Insights tab. Shows the user's weekly food labels, or the
+ * early "still growing" screen until they have logged enough.
+ */
 export function WeeklyResultsScreen() {
-  const navigation = useAppNavigation();
+  const tabBarClearance = useTabBarClearance();
   const [fontsLoaded, fontError] = useFonts({ Prata_400Regular, Figtree_400Regular, Figtree_600SemiBold });
   const [results, setResults] = useState<WeeklyResultsResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -63,6 +66,7 @@ export function WeeklyResultsScreen() {
   const [attempt, setAttempt] = useState(0); // bumped by "Try again" to refetch
   // Real logs for "Symptoms by day", loaded apart from the labels
   const [logs, setLogs] = useState<{ symptoms: SymptomLogResponse[]; foods: FoodLogResponse[] } | null>(null);
+  const [logsLoading, setLogsLoading] = useState(true);
   const logVersion = useUIStore((s) => s.logVersion);
   const fetchFoods = useBankStore((s) => s.fetchFoods);
   const fetchSymptoms = useBankStore((s) => s.fetchSymptoms);
@@ -83,7 +87,8 @@ export function WeeklyResultsScreen() {
     // A failure here just leaves the card out; the labels still show
     Promise.all([symptomLogService.getMySymptomLogs(), foodLogService.getMyFoodLogs(), fetchFoods(), fetchSymptoms()])
       .then(([symptoms, foods]) => setLogs({ symptoms, foods }))
-      .catch(() => setLogs(null));
+      .catch(() => setLogs(null))
+      .finally(() => setLogsLoading(false));
   }, [logVersion, fetchFoods, fetchSymptoms]);
 
   const retry = () => {
@@ -94,12 +99,17 @@ export function WeeklyResultsScreen() {
 
   // Text drawn before its font loads stays in the system font, so hold everything until the fonts are ready
   const fontsReady = fontsLoaded || Boolean(fontError);
-  if (!fontsReady) {
+  if (!fontsReady || logsLoading) {
     return (
       <View className="flex-1 bg-white">
         <ActivityIndicator testID="weekly-results-loading" color="#b2939b" style={{ marginTop: 120 }} />
       </View>
     );
+  }
+
+  // Until there are enough logs, the tab shows Figma "Insights / Early, still growing" instead of results
+  if (logs && logs.symptoms.length + logs.foods.length < MIN_LOGS_FOR_INSIGHTS) {
+    return <EarlyInsights symptomLogs={logs.symptoms} foodLogs={logs.foods} />;
   }
 
   const update = results?.first_meal_at ? weeklyUpdateInfo(new Date(results.first_meal_at)) : null;
@@ -115,26 +125,14 @@ export function WeeklyResultsScreen() {
       <SkyBackground />
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingTop: 56, paddingBottom: 48 }}
+        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingTop: 56, paddingBottom: 48 + tabBarClearance }}
       >
-        {/* Figma "Top bar", with a back link because this screen is pushed from the Analysis tab */}
-        <View className="w-full gap-[4px] px-[24px] py-[12px]">
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            accessibilityRole="button"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            className="ml-[-6px] mb-[4px] flex-row items-center gap-[2px] self-start"
-          >
-            <ChevronLeft size={18} color={TEXT_PRIMARY} strokeWidth={2} />
-            <Text className="font-figtree-semibold text-[14px] text-remetra-text-primary">Back</Text>
-          </TouchableOpacity>
-          {/* Figma "Titles": eyebrow and title, 2px apart */}
-          <View className="gap-[2px]">
-            <Text className="font-figtree-semibold text-[12px] uppercase leading-[16px] tracking-[0.96px] text-remetra-text-tertiary">
-              {eyebrow}
-            </Text>
-            <Text className="font-prata text-[32px] leading-[40px] text-remetra-text-primary">Insights</Text>
-          </View>
+        {/* Figma "Top bar": eyebrow and title, 2px apart */}
+        <View className="w-full gap-[2px] px-[24px] py-[12px]">
+          <Text className="font-figtree-semibold text-[12px] uppercase leading-[16px] tracking-[0.96px] text-remetra-text-tertiary">
+            {eyebrow}
+          </Text>
+          <Text className="font-prata text-[32px] leading-[40px] text-remetra-text-primary">Insights</Text>
         </View>
 
         {isLoading ? (
@@ -194,17 +192,13 @@ function WeeklyResultsBody({
           onSeeInsights={() => onSeeInsights(bodyY.current + sectionsY.current - 16)}
         />
       )}
-      <AskEntryCard />
+      <AskEntryCard
+        title="Ask about your results"
+        subtitle="Get answers from your own logs"
+        onPress={() => navigation.navigate('AskRemetra', { entry: 'insights' })}
+      />
       <View className="gap-[20px]" onLayout={(e) => (sectionsY.current = e.nativeEvent.layout.y)}>
-        {message && (
-          <View
-            testID={`weekly-results-${state}`}
-            className="w-full gap-[12px] rounded-[24px] border-[0.5px] border-remetra-line-subtle bg-white p-[20px]"
-          >
-            <Text className="font-prata text-[20px] leading-[28px] text-remetra-text-primary">{message.title}</Text>
-            <Text className="font-figtree text-[14px] leading-[20px] text-remetra-text-secondary">{message.body}</Text>
-          </View>
-        )}
+        {message && <MessageCard testID={`weekly-results-${state}`} title={message.title} body={message.body} />}
         {showLabels && results.likely_trigger.length > 0 && (
           <InsightSection title="Likely trigger" testID="section-likely_trigger">
             {results.likely_trigger.map((item) => (

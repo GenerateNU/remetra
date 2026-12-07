@@ -10,9 +10,10 @@ import type { FoodLogResponse } from '../../api/food_log_service';
 import type { SymptomLogResponse } from '../../api/symptom_log_service';
 import { shortDate, weekdayDate } from '../../utils/weeklyUpdate';
 import { loggedDays, upcomingUpdate } from '../../utils/earlyInsights';
+import { useTabBarClearance } from '../../navigation/hooks';
 
 /**
- * Figma "Insights / Early, still growing" (Remetra Design, node 7304:1054). Takes over the Analysis tab until
+ * Figma "Insights / Early, still growing" (Remetra Design, node 7304:1054). Takes over the Insights tab until
  * there are enough logs for an analysis.
  */
 export function EarlyInsights({
@@ -24,6 +25,7 @@ export function EarlyInsights({
 }) {
   const [fontsLoaded, fontError] = useFonts({ Prata_400Regular, Figtree_400Regular, Figtree_600SemiBold });
   const daysLogged = useMemo(() => loggedDays(symptomLogs, foodLogs).size, [symptomLogs, foodLogs]);
+  const tabBarClearance = useTabBarClearance();
   const update = upcomingUpdate(foodLogs);
 
   // Text drawn before its font loads stays in the system font, so hold everything until the fonts are ready
@@ -47,7 +49,7 @@ export function EarlyInsights({
   return (
     <View testID="early-insights" className="flex-1 bg-white">
       <SkyBackground height={380} />
-      <ScrollView contentContainerStyle={{ flexGrow: 1, gap: 16, paddingHorizontal: 16, paddingTop: 54, paddingBottom: 48 }}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, gap: 16, paddingHorizontal: 16, paddingTop: 54, paddingBottom: 48 + tabBarClearance }}>
         {/* Figma "Top bar" (Large): eyebrow date and Prata title */}
         <View className="w-full gap-[2px] px-[8px] py-[12px]">
           <Text className="font-figtree-semibold text-[12px] uppercase leading-[16px] tracking-[0.96px] text-remetra-text-tertiary">

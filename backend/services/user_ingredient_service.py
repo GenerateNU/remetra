@@ -7,6 +7,7 @@ from repositories.taxonomy_repository import TaxonomyRepository
 from repositories.user_ingredient_repository import UserIngredientRepository
 from schemas.user import (
     IngredientSummary,
+    UserIngredientLabelsResponse,
     UserIngredientLabelsUpdate,
     UserIngredientsResponse,
     UserIngredientsUpdate,
@@ -38,6 +39,33 @@ class UserIngredientService:
             suspect=grouped[IngredientPreference.SUSPECT],
             safe=grouped[IngredientPreference.SAFE],
         )
+
+    def get_labels(self, db: Session, username: str) -> UserIngredientLabelsResponse:
+        """Work out which onboarding labels the user's saved ingredients add up to.
+
+        The inverse of replace_from_labels: a label is in a list when its whole group is saved
+        there, allowing for ingredients a higher-priority list took (avoid, then suspect, then safe).
+        Saving these labels again stores the same ingredients.
+        """
+        saved = {preference: set() for preference in IngredientPreference}
+        for preference, ingredient in self.repo.get_with_ingredients(db, username):
+            saved[preference].add(ingredient.id)
+        avoid = saved[IngredientPreference.AVOID]
+        suspect = saved[IngredientPreference.SUSPECT]
+        safe = saved[IngredientPreference.SAFE]
+
+        labels: dict[str, list[str]] = {"avoid": [], "suspect": [], "safe": []}
+        for label in ONBOARDING_GROUPS:
+            ids = self._ids_for_labels(db, [label])
+            if not ids:
+                continue
+            if ids <= avoid:
+                labels["avoid"].append(label)
+            if ids & suspect and ids <= avoid | suspect:
+                labels["suspect"].append(label)
+            if ids & safe and ids <= avoid | suspect | safe:
+                labels["safe"].append(label)
+        return UserIngredientLabelsResponse(**labels)
 
     def replace_ingredients(self, db: Session, username: str, data: UserIngredientsUpdate) -> UserIngredientsResponse:
         preferences = {}

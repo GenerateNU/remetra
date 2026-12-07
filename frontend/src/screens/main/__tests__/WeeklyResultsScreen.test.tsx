@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { WeeklyResultsScreen, resultsState } from '../WeeklyResultsScreen';
+import { symptomLogService } from '../../../api/symptom_log_service';
 import { weeklyResultsService } from '../../../api/weekly_results_service';
 import { ApiError } from '../../../api/client';
 import { shortDate, weekdayDate, weeklyUpdateInfo } from '../../../utils/weeklyUpdate';
@@ -12,15 +13,23 @@ jest.mock('../../../components/weekly/SkyBackground', () => ({ SkyBackground: ()
 jest.mock('../../../api/weekly_results_service', () => ({
   weeklyResultsService: { getWeekly: jest.fn() },
 }));
-const mockGoBack = jest.fn();
 const mockNavigate = jest.fn();
 jest.mock('../../../navigation/hooks', () => ({
-  useAppNavigation: () => ({ goBack: mockGoBack, navigate: mockNavigate }),
+  useAppNavigation: () => ({ navigate: mockNavigate }),
+  useTabBarClearance: () => 0,
 }));
 
 
+// 30 logs is the point where the tab switches from the early screen to results
+const mockEnoughLogs = () =>
+  Array.from({ length: 30 }, (_, i) => ({
+    id: `s${i}`,
+    symptom_id: 'sym-1',
+    intensity: 3,
+    timestamp: new Date().toISOString(),
+  }));
 jest.mock('../../../api/symptom_log_service', () => ({
-  symptomLogService: { getMySymptomLogs: jest.fn().mockResolvedValue([]) },
+  symptomLogService: { getMySymptomLogs: jest.fn(async () => mockEnoughLogs()) },
 }));
 jest.mock('../../../api/food_log_service', () => ({
   foodLogService: { getMyFoodLogs: jest.fn().mockResolvedValue([]) },
@@ -101,7 +110,7 @@ describe('WeeklyResultsScreen', () => {
 
     expect(screen.getByTestId('progress-card')).toBeTruthy();
     expect(screen.getByText('See insights')).toBeTruthy();
-    expect(screen.getByTestId('ask-entry-card')).toBeTruthy();
+    expect(screen.getByText('Ask about your results')).toBeTruthy();
   });
 
   it('labels the update by week, counted from the first meal', async () => {
@@ -189,11 +198,19 @@ describe('WeeklyResultsScreen', () => {
     expect(await screen.findByTestId('symptoms-by-day-card')).toBeTruthy();
   });
 
-  it('goes back', async () => {
+  it('has no back link, since it is a tab', async () => {
     await renderWith(empty);
 
-    fireEvent.press(screen.getByText('Back'));
+    expect(screen.queryByText('Back')).toBeNull();
+  });
 
-    expect(mockGoBack).toHaveBeenCalled();
+  it('shows the early insights screen until there are 30 logs', async () => {
+    (symptomLogService.getMySymptomLogs as jest.Mock).mockResolvedValueOnce([]);
+    mockGetWeekly.mockResolvedValue(withTrigger);
+
+    render(<WeeklyResultsScreen />);
+
+    expect(await screen.findByTestId('early-insights')).toBeTruthy();
+    expect(screen.queryByTestId('section-likely_trigger')).toBeNull();
   });
 });

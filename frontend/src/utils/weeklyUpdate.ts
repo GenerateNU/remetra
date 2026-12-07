@@ -1,13 +1,15 @@
+import { addDays as addDayKey, parseDayKey, toDayKey } from './dayKey';
+
 // Dates for the weekly update header and progress card. Updates land on Sundays (docs/model-v2-draft.md, Labels).
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function startOfDay(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  return parseDayKey(toDayKey(date));
 }
 
 function addDays(date: Date, days: number): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  return parseDayKey(addDayKey(toDayKey(date), days));
 }
 
 export interface WeeklyUpdateInfo {

@@ -13,7 +13,7 @@ interface Props {
   symptomNames: Record<string, string>;
   /**
    * "insights": no card or title of its own (the screen frames it), warm Insights palette and Figtree labels.
-   * Used by the Symptoms over time screen; the Analysis tab keeps the default.
+   * Used by the Symptoms over time screen; the legacy Analysis screen keeps the default.
    */
   variant?: 'default' | 'insights';
 }

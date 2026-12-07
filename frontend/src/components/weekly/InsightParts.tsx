@@ -43,3 +43,26 @@ export function InsightTitle({ children }: { children: string }) {
 export function InsightBody({ children }: { children: string }) {
   return <Text className="font-figtree text-[14px] leading-[20px] text-remetra-text-secondary">{children}</Text>;
 }
+
+/** A plain white card with a Prata title and a short body: empty, early and "nothing yet" messages. */
+export function MessageCard({
+  title,
+  body,
+  testID,
+  className = '',
+}: {
+  title: string;
+  body: string;
+  testID: string;
+  className?: string;
+}) {
+  return (
+    <View
+      testID={testID}
+      className={`w-full gap-[12px] rounded-[24px] border-[0.5px] border-remetra-line-subtle bg-white p-[20px] ${className}`}
+    >
+      <InsightTitle>{title}</InsightTitle>
+      <InsightBody>{body}</InsightBody>
+    </View>
+  );
+}

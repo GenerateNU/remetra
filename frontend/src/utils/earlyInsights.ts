@@ -1,9 +1,11 @@
 // Data for the early Insights state (Figma "Insights / Early, still growing", Remetra Design node 7304:1054):
-// shown on the Analysis tab until the user has logged enough for an analysis.
+// shown on the Insights tab until the user has logged enough for an analysis.
 import type { FoodLogResponse } from '../api/food_log_service';
 import type { SymptomLogResponse } from '../api/symptom_log_service';
 import { addDays, parseDayKey, toDayKey } from './dayKey';
 
+/** Total food + symptom logs before the Insights tab shows results instead of the early screen. */
+export const MIN_LOGS_FOR_INSIGHTS = 30;
 /** Most people see their first patterns after about this many days of logging (Figma copy). */
 export const DAYS_TO_FIRST_PATTERNS = 14;
 /** Rows in the "Symptoms by day" grid, one per week ending with the current week. */

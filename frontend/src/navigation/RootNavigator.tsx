@@ -10,6 +10,7 @@ import { MainStack } from './stacks/MainStack';
 export const RootNavigator = () => {
   const { isLoaded, isSignedIn } = useAuth();
   const hasCompletedOnboarding = useAuthStore((s) => s.hasCompletedOnboarding);
+  const isSigningIn = useAuthStore((s) => s.isSigningIn);
   const [hydrated, setHydrated] = useState(() => useAuthStore.persist.hasHydrated());
 
   useEffect(() => {
@@ -32,7 +33,9 @@ export const RootNavigator = () => {
   }
 
   const renderStack = () => {
-    if (!isSignedIn) return <AuthStack />;
+    // Clerk flips to signed-in before /auth/me says whether onboarding is done. Stay on the auth
+    // screen (its button is still spinning) until it does, so onboarding doesn't flash on login.
+    if (!isSignedIn || isSigningIn) return <AuthStack />;
     if (!hasCompletedOnboarding) return <OnboardingStack />;
     return <MainStack />;
   };

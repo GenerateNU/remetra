@@ -6,15 +6,14 @@ import { toDayKey } from '../../utils/dayKey';
 import type { FoodLogResponse } from '../../api/food_log_service';
 import type { SymptomLogResponse } from '../../api/symptom_log_service';
 
+// A Wednesday, so "first update" doesn't depend on the weekday the suite runs on
+jest.useFakeTimers({ now: new Date(2026, 11, 9, 12) });
+afterAll(() => jest.useRealTimers());
+
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('@expo-google-fonts/prata', () => ({ Prata_400Regular: 0 }));
 jest.mock('@expo-google-fonts/figtree', () => ({ Figtree_400Regular: 0, Figtree_600SemiBold: 0 }));
 jest.mock('../weekly/SkyBackground', () => ({ SkyBackground: () => null }));
-
-// Fixed "today" (a Wednesday), so the first update is always still ahead. With the real date, a log from
-// two days ago puts the first update in the past on Sundays and Mondays and the eyebrow says "Next update".
-jest.useFakeTimers({ now: new Date(2026, 11, 2, 12), advanceTimers: true });
-afterAll(() => jest.useRealTimers());
 
 // Logs relative to today so they always land inside the three-week grid
 function daysAgo(n: number, hour = 12): Date {
