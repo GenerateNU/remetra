@@ -3,19 +3,23 @@
 from unittest.mock import MagicMock, patch
 
 from models.food import Food
+from models.ingredient import Ingredient
 
 _AUDIO = {"file": ("meal.m4a", b"fake-audio", "audio/mp4")}
-_PARSED = (
-    '{"transcript": "pasta with garlic and parmesan", "name": "Pasta", "ingredients": ["pasta", "garlic", "parmesan"]}'
-)
+_TAXONOMY = ["pasta", "garlic", "parmesan"]
+_PARSED = '{"transcript": "pasta with garlic and parmesan", "name": "Pasta", "ingredients": ["pasta", "garlic", "parmesan", "unicorn"]}'
 
 
 class TestVoiceRouter:
     """HTTP tests for voice food parsing."""
 
     @patch("services.voice_parse_service.genai")
-    def test_parse_returns_transcript_name_and_ingredients(self, mock_genai, test_client, authenticated_user):
-        """An authenticated upload returns the parsed food fields."""
+    def test_parse_returns_transcript_name_and_ingredients(
+        self, mock_genai, test_client, authenticated_user, db_session
+    ):
+        """An authenticated upload returns the parsed food fields, limited to taxonomy ingredients."""
+        db_session.add_all(Ingredient(slug=f"voice-test-{name}", canonical_name=name, aliases=[]) for name in _TAXONOMY)
+        db_session.flush()
         mock_client = MagicMock()
         mock_genai.Client.return_value = mock_client
         mock_client.models.generate_content.return_value = MagicMock(text=_PARSED)
