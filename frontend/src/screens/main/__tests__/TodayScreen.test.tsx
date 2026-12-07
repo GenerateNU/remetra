@@ -28,8 +28,40 @@ jest.mock('../../../api/calendar_service', () => ({
 
 jest.mock('../../../api/food_log_service', () => ({ foodLogService: { deleteFoodLog: jest.fn(), createFoodLog: jest.fn() } }));
 jest.mock('../../../components/LogTimeRow', () => ({ TimeRow: () => null }));
-jest.mock('../../../components/voice/VoiceLogSheet', () => ({ VoiceLogSheet: () => null }));
 jest.mock('../../../api/symptom_log_service', () => ({ symptomLogService: { deleteSymptomLog: jest.fn(), updateSymptomLog: jest.fn() } }));
+type MockVoiceSheetProps = {
+  visible: boolean;
+  onClose: () => void;
+  onTypeInstead: () => void;
+  onParsed: (meal: { name: string; ingredients: string[] }) => void;
+  onDismissed: () => void;
+};
+// expo-audio has no native module under jest, so the voice sheet is a stand-in that "hears" steak frites.
+// "sheet gone" stands in for the Modal finishing its slide-out.
+jest.mock('../../../components/voice/VoiceLogSheet', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports -- jest.mock factories can't use imports */
+  const { Pressable, Text, View } = require('react-native');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  return {
+    VoiceLogSheet: ({ visible, onClose, onTypeInstead, onParsed, onDismissed }: MockVoiceSheetProps) => (
+      <View>
+        <Text>{visible ? 'voice sheet open' : 'voice sheet closing'}</Text>
+        <Pressable onPress={() => onParsed({ name: 'Steak Frites', ingredients: ['beef', 'potato'] })}>
+          <Text>finish voice</Text>
+        </Pressable>
+        <Pressable onPress={onTypeInstead}>
+          <Text>type instead</Text>
+        </Pressable>
+        <Pressable onPress={onClose}>
+          <Text>cancel voice</Text>
+        </Pressable>
+        <Pressable onPress={onDismissed}>
+          <Text>sheet gone</Text>
+        </Pressable>
+      </View>
+    ),
+  };
+});
 
 const getMonth = calendarService.getMonth as jest.Mock;
 const deleteFoodLog = foodLogService.deleteFoodLog as jest.Mock;
@@ -196,12 +228,61 @@ test('searching finds saved foods, and an unknown name starts a new meal', async
   expect(useUIStore.getState().foodLogStart).toEqual({ prefill: { name: 'Pho', ingredients: [] } });
 });
 
-test('Scan opens the barcode scanner, and Say it is disabled', async () => {
+test('Scan opens the barcode scanner', async () => {
   render(<TodayScreen />);
 
   fireEvent.press(await screen.findByLabelText('Scan'));
   expect(mockNavigate).toHaveBeenCalledWith('BarcodeScanner', { returnTo: 'log' });
-  expect(screen.getByLabelText('Say it, coming soon').props.accessibilityState).toEqual({ disabled: true });
+});
+
+// #236: Say it opens the voice sheet over Today. The food log opens only once the sheet is gone, so two Modals are
+// never on screen at once (#220).
+describe('Say it', () => {
+  beforeEach(() => useUIStore.setState({ showLogModal: false, foodLogStart: null }));
+
+  test('opens the food log with what was said, once the voice sheet is gone', async () => {
+    render(<TodayScreen />);
+
+    fireEvent.press(await screen.findByLabelText('Say it'));
+    expect(screen.getByText('voice sheet open')).toBeTruthy();
+    expect(useUIStore.getState().showLogModal).toBe(false);
+
+    fireEvent.press(screen.getByText('finish voice'));
+    expect(screen.getByText('voice sheet closing')).toBeTruthy();
+    expect(useUIStore.getState().showLogModal).toBe(false);
+
+    fireEvent.press(screen.getByText('sheet gone'));
+    expect(screen.queryByText(/voice sheet/)).toBeNull();
+    expect(useUIStore.getState().showLogModal).toBe(true);
+    expect(useUIStore.getState().initialLogType).toBe('food');
+    expect(useUIStore.getState().foodLogStart).toEqual({ prefill: { name: 'Steak Frites', ingredients: ['beef', 'potato'] } });
+  });
+
+  test('Type it instead opens the food log on search', async () => {
+    render(<TodayScreen />);
+
+    fireEvent.press(await screen.findByLabelText('Say it'));
+    fireEvent.press(screen.getByText('type instead'));
+    fireEvent.press(screen.getByText('sheet gone'));
+
+    expect(useUIStore.getState().showLogModal).toBe(true);
+    expect(useUIStore.getState().initialLogType).toBe('food');
+    expect(useUIStore.getState().foodLogStart).toBeNull();
+  });
+
+  test('closing it goes back to Today, and the next Say it starts fresh', async () => {
+    render(<TodayScreen />);
+
+    fireEvent.press(await screen.findByLabelText('Say it'));
+    fireEvent.press(screen.getByText('cancel voice'));
+    fireEvent.press(screen.getByText('sheet gone'));
+
+    expect(screen.queryByText(/voice sheet/)).toBeNull();
+    expect(useUIStore.getState().showLogModal).toBe(false);
+
+    fireEvent.press(screen.getByLabelText('Say it'));
+    expect(screen.getByText('voice sheet open')).toBeTruthy();
+  });
 });
 
 test('Not great opens the symptom log', async () => {

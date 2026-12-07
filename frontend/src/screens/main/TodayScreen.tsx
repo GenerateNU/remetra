@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,8 @@ import { TodaySky } from '../../components/today/TodaySky';
 import { TodayToast } from '../../components/today/TodayToast';
 import { WeekStrip } from '../../components/today/WeekStrip';
 import { YourMeals } from '../../components/today/YourMeals';
+import { VoiceLogSheet } from '../../components/voice/VoiceLogSheet';
+import { useVoiceSheet } from '../../components/voice/useVoiceSheet';
 import { foodLogService } from '../../api/food_log_service';
 import { symptomLogService } from '../../api/symptom_log_service';
 import { useSavedMealSheet } from '../../hooks/useSavedMealSheet';
@@ -24,7 +26,7 @@ import { useBankStore } from '../../store/bankStore';
 import { useCalendarStore } from '../../store/calendarStore';
 import { useUIStore } from '../../store/uiStore';
 import { useAuthStore } from '../../store/useAuthStore';
-import type { FoodItem, LogEntry } from '../../types/logs';
+import type { FoodItem, FoodPrefill, LogEntry } from '../../types/logs';
 import type { TimelineEntry } from '../../types/timeline';
 import { toDayKey } from '../../utils/dayKey';
 import { greeting, hasLoggedBefore, hubState, mealOfDay, monthsOf, weekLabel, weekOf } from '../../utils/todayHub';
@@ -165,6 +167,30 @@ export function TodayScreen() {
   const viewHistory = () => navigation.navigate('LogHistory');
   const newMeal = (mealName: string) => openLogModal('food', undefined, { prefill: { name: mealName, ingredients: [] } });
   const addSymptom = () => openLogModal('symptom');
+
+  // Say it opens the voice sheet over Today. The food log only opens once the sheet is fully gone, so there's never
+  // a second Modal stacked on it (#220): with what was said to review and log, or on search for "Type it instead".
+  const voice = useVoiceSheet();
+  const afterVoice = useRef<FoodPrefill | 'type' | null>(null);
+  const sayIt = () => {
+    afterVoice.current = null;
+    voice.open();
+  };
+  const voiceParsed = (meal: { name: string; ingredients: string[] }) => {
+    afterVoice.current = { name: meal.name, ingredients: meal.ingredients };
+    voice.close();
+  };
+  const typeInstead = () => {
+    afterVoice.current = 'type';
+    voice.close();
+  };
+  const voiceGone = () => {
+    voice.dismissed();
+    const next = afterVoice.current;
+    afterVoice.current = null;
+    if (next === 'type') openLogModal('food');
+    else if (next) openLogModal('food', undefined, { prefill: next });
+  };
   // Change keeps the old check-in listed until a new pick replaces it
   const [checkIn, setCheckIn] = useState<CheckIn | null>(null);
   const todaysCheckIn = checkIn && toDayKey(checkIn.at) === today ? checkIn : null;
@@ -215,6 +241,7 @@ export function TodayScreen() {
           onSelectFood={logFood}
           onNewMeal={newMeal}
           onScan={() => navigation.navigate('BarcodeScanner', { returnTo: 'log' })}
+          onSayIt={sayIt}
         />
 
         <YourMeals foods={foods} onLog={relog.open} onViewHistory={viewHistory} />
@@ -261,6 +288,17 @@ export function TodayScreen() {
           setToast(toastFor(entry, lockedBefore));
         }}
       />
+
+      {voice.mounted && (
+        <VoiceLogSheet
+          key={voice.key}
+          visible={voice.visible}
+          onClose={voice.close}
+          onTypeInstead={typeInstead}
+          onParsed={voiceParsed}
+          onDismissed={voiceGone}
+        />
+      )}
 
       {toast && (
         <TodayToast
