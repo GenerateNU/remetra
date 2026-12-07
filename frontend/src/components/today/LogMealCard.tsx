@@ -11,6 +11,7 @@ interface Props {
   onSelectFood: (food: FoodItem) => void;
   onNewMeal: (name: string) => void;
   onScan: () => void;
+  onSayIt: () => void;
 }
 
 function Tile({ label, Icon, onPress, disabled }: { label: string; Icon: typeof Mic; onPress?: () => void; disabled?: boolean }) {
@@ -31,8 +32,8 @@ function Tile({ label, Icon, onPress, disabled }: { label: string; Icon: typeof 
   );
 }
 
-/** Search saved foods, scan a barcode, or start a new one. Say it waits on voice logging. */
-export function LogMealCard({ foods, onSelectFood, onNewMeal, onScan }: Props) {
+/** Search saved foods, say or scan a meal, or start a new one. */
+export function LogMealCard({ foods, onSelectFood, onNewMeal, onScan, onSayIt }: Props) {
   const [query, setQuery] = useState('');
   const trimmed = query.trim();
   const results = trimmed
@@ -93,7 +94,7 @@ export function LogMealCard({ foods, onSelectFood, onNewMeal, onScan }: Props) {
       )}
 
       <View className="flex-row gap-2">
-        <Tile label="Say it" Icon={Mic} disabled />
+        <Tile label="Say it" Icon={Mic} onPress={onSayIt} />
         <Tile label="Scan" Icon={ScanBarcode} onPress={onScan} />
       </View>
 
