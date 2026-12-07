@@ -82,6 +82,15 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
     setSearchQuery(food.name);
   };
 
+  // Voice only fills in the form: the parsed meal opens as a new meal to review, edit and log
+  const handleVoiceParsed = (meal: { name: string; ingredients: string[] }) => {
+    setVoiceSheetVisible(false);
+    setSelectedFood(null);
+    setIsCustom(true);
+    setCustomName(meal.name);
+    setCustomIngredients(meal.ingredients);
+  };
+
   const handleSwitchToCustom = () => {
     setSelectedFood(null);
     setIsCustom(true);
@@ -301,11 +310,7 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
         visible
         onClose={() => setVoiceSheetVisible(false)}
         onTypeInstead={handleTypeInstead}
-        onLogged={(entry) => {
-          setVoiceSheetVisible(false);
-          onSubmit(entry);
-        }}
-        initialTimestamp={timestamp}
+        onParsed={handleVoiceParsed}
       />
       )}
     </View>

@@ -1,10 +1,11 @@
 /**
  * Voice food logging, as one bottom sheet that moves through the Figma "Logging / Voice, …" states:
- * mic permission → listening → picking out ingredients → review, plus didn't catch that and mic off.
+ * mic permission → listening → picking out ingredients, plus didn't catch that and mic off.
+ * Voice only produces input: the parsed meal is handed to the normal food form to review, edit and log.
  * The iOS permission alert itself is drawn by the system when we request access.
  */
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, AppState, Easing, Linking, ScrollView, Text, View } from 'react-native';
+import { Animated, AppState, Easing, Linking, Text, View } from 'react-native';
 import {
   getRecordingPermissionsAsync,
   type PermissionResponse,
@@ -14,25 +15,17 @@ import {
   useAudioRecorder,
 } from 'expo-audio';
 import { ApiError } from '../../api/client';
-import { foodLogService } from '../../api/food_log_service';
 import { VOICE_PARSE_FAILED, voiceParseService } from '../../api/voice_service';
-import { useAuthStore } from '../../store/useAuthStore';
-import { useBankStore } from '../../store/bankStore';
-import { useUIStore } from '../../store/uiStore';
-import { FoodLogEntry } from '../../types/logs';
 import {
   BottomSheet,
-  HeardCard,
   MicBadge,
   MicHalo,
   SectionTitle,
   SheetButton,
   SheetHeading,
-  SolidChip,
-  TimeRow,
 } from '../sheet/SheetKit';
 
-export type VoiceStep = 'checking' | 'permission' | 'micOff' | 'listening' | 'processing' | 'review' | 'error';
+export type VoiceStep = 'checking' | 'permission' | 'micOff' | 'listening' | 'processing' | 'error';
 
 // Messages from voice_service that mean the audio itself was the problem, shown as "Didn't catch that"
 const HEARING_PROBLEMS = new Set([VOICE_PARSE_FAILED, "We didn't catch any audio. Try recording again."]);
@@ -47,21 +40,14 @@ interface Props {
   onClose: () => void;
   /** "Type it instead": close the sheet and go back to search */
   onTypeInstead: () => void;
-  /** Called after the food log is saved */
-  onLogged: (entry: FoodLogEntry) => void;
-  initialTimestamp?: Date;
+  /** The recording was understood: hand the meal to the food form, prefilled */
+  onParsed: (meal: { name: string; ingredients: string[] }) => void;
 }
 
-export function VoiceLogSheet({ visible, onClose, onTypeInstead, onLogged, initialTimestamp }: Props) {
+export function VoiceLogSheet({ visible, onClose, onTypeInstead, onParsed }: Props) {
   const recorder = useAudioRecorder(RECORDING_OPTIONS);
   const [step, setStep] = useState<VoiceStep>('checking');
   const [errorText, setErrorText] = useState(DIDNT_CATCH_SUBTITLE);
-  const [transcript, setTranscript] = useState('');
-  const [name, setName] = useState('');
-  const [ingredients, setIngredients] = useState<string[]>([]);
-  const [timestamp, setTimestamp] = useState(() => initialTimestamp ?? new Date());
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState('');
   const [level, setLevel] = useState(0);
   // Bumped on cancel/close so a parse that finishes late is ignored
   const attempt = useRef(0);
@@ -175,37 +161,18 @@ export function VoiceLogSheet({ visible, onClose, onTypeInstead, onLogged, initi
     try {
       const result = await voiceParseService.parseVoice(uri);
       if (mine !== attempt.current) return;
-      setTranscript(result.transcript);
-      setName(result.name.trim());
-      setIngredients(result.ingredients);
-      setStep('review');
+      const name = result.name.trim();
+      if (!name && result.ingredients.length === 0) {
+        setErrorText(DIDNT_CATCH_SUBTITLE);
+        setStep('error');
+        return;
+      }
+      onParsed({ name, ingredients: result.ingredients });
     } catch (err) {
       if (mine !== attempt.current) return;
       const message = err instanceof ApiError ? err.message : '';
       setErrorText(!message || HEARING_PROBLEMS.has(message) ? DIDNT_CATCH_SUBTITLE : message);
       setStep('error');
-    }
-  };
-
-  const logIt = async () => {
-    setSaving(true);
-    setSaveError('');
-    const foodName = name || ingredients.join(', ');
-    try {
-      const foodId = await useBankStore.getState().addFood(foodName, ingredients);
-      if (!foodId) throw new Error('food');
-      await foodLogService.createFoodLog({
-        food_id: foodId,
-        quantity: '1 serving(s)',
-        timestamp: timestamp.toISOString(),
-        username: useAuthStore.getState().user.name ?? '',
-      });
-      useUIStore.getState().notifyLogCreated();
-      onLogged({ type: 'food', foodId, name: foodName, ingredients, servings: 1, timestamp });
-    } catch {
-      setSaveError("Couldn't log this meal. Please try again.");
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -293,44 +260,6 @@ export function VoiceLogSheet({ visible, onClose, onTypeInstead, onLogged, initi
         </Screen>
       )}
 
-      {step === 'review' && (
-        <Screen
-          title={`Log ${name || 'meal'}`}
-          subtitle="Here’s what Remetra heard. Change anything that isn’t right."
-          primary={{ label: 'Log it', onPress: logIt, loading: saving, disabled: !name && ingredients.length === 0 }}
-          secondary={{ label: 'Cancel', onPress: close }}
-          fill={false}
-        >
-          <ScrollView className="flex-shrink" contentContainerClassName="gap-3" showsVerticalScrollIndicator={false}>
-            {transcript ? <HeardCard text={transcript} /> : null}
-            <View className="gap-2.5">
-              <SectionTitle>What’s in it</SectionTitle>
-              {ingredients.length > 0 ? (
-                <View className="flex-row flex-wrap gap-2">
-                  {ingredients.map((item) => (
-                    <SolidChip
-                      key={item}
-                      label={item}
-                      selected
-                      removable
-                      onPress={() => setIngredients((prev) => prev.filter((i) => i !== item))}
-                    />
-                  ))}
-                </View>
-              ) : (
-                <Text className="font-figtree text-[14px] leading-5 text-remetra-text-tertiary">
-                  No ingredients picked out.
-                </Text>
-              )}
-            </View>
-            <TimeRow prefix="Eaten around" value={timestamp} onChange={setTimestamp} />
-            {saveError ? (
-              <Text className="font-figtree text-[14px] leading-5 text-remetra-rose">{saveError}</Text>
-            ) : null}
-          </ScrollView>
-        </Screen>
-      )}
-
       {step === 'error' && (
         <Screen
           title="Didn’t catch that"
@@ -359,21 +288,18 @@ function Screen({
   children,
   primary,
   secondary,
-  fill = true,
 }: {
   title: string;
   subtitle: string;
   children: ReactNode;
   primary?: Action;
   secondary: Action;
-  /** Push the buttons to the bottom of the sheet; the review step keeps them under the content */
-  fill?: boolean;
 }) {
   return (
     <View className="flex-1 gap-3">
       <SheetHeading title={title} subtitle={subtitle} />
-      {fill ? children : <View className="flex-shrink">{children}</View>}
-      <View className={fill ? '' : 'flex-1'}>
+      {children}
+      <View>
         {primary ? <SheetButton {...primary} /> : null}
         <SheetButton label={secondary.label} onPress={secondary.onPress} variant="text" />
       </View>

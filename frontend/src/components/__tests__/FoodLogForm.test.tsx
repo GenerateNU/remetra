@@ -6,8 +6,17 @@ import { foodLogService } from '../../api/food_log_service';
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate: jest.fn() }) }));
 jest.mock('../../auth/clerkSession', () => ({ clerkSignIn: jest.fn(), clerkSignUp: jest.fn(), clerkSignOut: jest.fn() }));
 jest.mock('../LogDateTimePicker', () => ({ LogDateTimePicker: () => null }));
-// expo-audio has no native module under jest, and these tests don't open the voice sheet
-jest.mock('../voice/VoiceLogSheet', () => ({ VoiceLogSheet: () => null }));
+// expo-audio has no native module under jest, so the voice sheet is a stand-in that "hears" steak frites
+jest.mock('../voice/VoiceLogSheet', () => {
+  const { Pressable, Text } = require('react-native');
+  return {
+    VoiceLogSheet: ({ onParsed }: { onParsed: (meal: { name: string; ingredients: string[] }) => void }) => (
+      <Pressable onPress={() => onParsed({ name: 'Steak Frites', ingredients: ['beef', 'potato'] })}>
+        <Text>finish voice</Text>
+      </Pressable>
+    ),
+  };
+});
 jest.mock('../../api/food_log_service', () => ({ foodLogService: { createFoodLog: jest.fn() } }));
 
 const oats = { id: 'oats', name: 'Overnight oats', ingredients: ['oats', 'milk'] };
@@ -41,3 +50,16 @@ test('hands back the created log id, so the log can be undone', async () => {
   await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ foodId: 'oats', logId: 'fl9' })));
 });
 
+
+test('a voice result opens the new-meal form prefilled, with ingredients still editable', () => {
+  render(<FoodLogForm onSubmit={noop} onBack={noop} onCloseModal={noop} />);
+
+  fireEvent.press(screen.getByLabelText('Say it'));
+  fireEvent.press(screen.getByText('finish voice'));
+
+  expect(screen.queryByText('finish voice')).toBeNull();
+  expect(screen.getByDisplayValue('Steak Frites')).toBeTruthy();
+  expect(screen.getByText('beef')).toBeTruthy();
+  expect(screen.getByText('potato')).toBeTruthy();
+  expect(screen.getByPlaceholderText('Add Ingredients...')).toBeTruthy();
+});
