@@ -1,7 +1,7 @@
 import { Modal, ScrollView, View, Pressable, Text, Animated, Easing } from "react-native";
 import { useEffect, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Utensils, TriangleAlert, Sun, ChevronRight, type LucideIcon } from "lucide-react-native";
+import { Utensils, TriangleAlert, ChevronRight, type LucideIcon } from "lucide-react-native";
 
 import { FoodItem, FoodPrefill, LogEntry, ModalStep } from "../types/logs";
 import { FoodLogForm } from "./FoodLogForm";
@@ -144,8 +144,8 @@ const LogEntryModal: React.FC<LogEntryModalProps> = ({
                     title="A symptom"
                     subtitle="Where it is, what it feels like, how strong"
                     onPress={() => setStep("symptom")}
+                    last
                   />
-                  <SheetRow Icon={Sun} title="How I'm feeling" subtitle="A quick check-in" last />
 
                   <Pressable onPress={handleClose} accessibilityRole="button" className="mt-4 items-center py-3">
                     <Text className="font-figtree-semibold text-[17px] text-remetra-text-primary">Cancel</Text>
