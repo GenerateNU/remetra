@@ -195,7 +195,7 @@ function WeeklyResultsBody({
       <AskEntryCard
         title="Ask about your results"
         subtitle="Get answers from your own logs"
-        onPress={() => navigation.navigate('AskRemetra', { entry: 'insights' })}
+        onPress={() => navigation.navigate('AskRemetra', { entry: 'weekly_update' })}
       />
       <View className="gap-[20px]" onLayout={(e) => (sectionsY.current = e.nativeEvent.layout.y)}>
         {message && <MessageCard testID={`weekly-results-${state}`} title={message.title} body={message.body} />}
