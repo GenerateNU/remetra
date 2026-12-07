@@ -7,6 +7,18 @@ export interface IngredientLabelsPayload {
 }
 
 export const ingredientService = {
+  // GET /users/me/ingredients/labels -> get_my_ingredient_labels()
+  // The onboarding food groups (e.g. "Dairy") each list adds up to, so edit screens can show the same chips
+  async getLabels(): Promise<IngredientLabelsPayload> {
+    try {
+      const { data } = await apiClient.get<IngredientLabelsPayload>('/users/me/ingredients/labels');
+      return data;
+    } catch (err: any) {
+      const detail = err.response?.data?.detail;
+      throw new ApiError(typeof detail === 'string' ? detail : 'Failed to load food preferences');
+    }
+  },
+
   // PUT /users/me/ingredients/labels -> replace_my_ingredient_labels()
   async replaceLabels(payload: IngredientLabelsPayload): Promise<void> {
     try {

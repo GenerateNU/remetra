@@ -19,6 +19,7 @@ interface UserProfile {
   disease: string[];
   medication: string[];
   timezone: string | null;
+  createdAt: string | null; // when the account was made; shown as "Planted <date>" on Profile
 }
 
 interface LoginPayload {
@@ -29,6 +30,12 @@ interface LoginPayload {
 interface AuthState {
   isAuthenticated: boolean;
   hasCompletedOnboarding: boolean;
+  /**
+   * True while login/finishSignUp runs. Clerk reports signed-in partway through, before /auth/me
+   * says whether onboarding is done; the navigator keeps the auth screen up until this clears.
+   * Not persisted.
+   */
+  isSigningIn: boolean;
   user: UserProfile;
 }
 
@@ -58,6 +65,7 @@ const initialUserProfile: UserProfile = {
   disease: [],
   medication: [],
   timezone: null,
+  createdAt: null,
 };
 
 const mapMeToUser = (me: MeResponse): UserProfile => ({
@@ -71,6 +79,7 @@ const mapMeToUser = (me: MeResponse): UserProfile => ({
   disease: me.disease ?? [],
   medication: me.medication ?? [],
   timezone: me.timezone ?? null,
+  createdAt: me.created_at ?? null,
 });
 
 // A user with no saved timezone gets the device's. A failed save must not block sign-in.
@@ -89,12 +98,14 @@ const marksOnboarding = (me: MeResponse) => me.disease != null;
 const clearedSession = {
   isAuthenticated: false,
   hasCompletedOnboarding: false,
+  isSigningIn: false,
   user: initialUserProfile,
 };
 
 const initialState: AuthState = {
   isAuthenticated: false,
   hasCompletedOnboarding: false,
+  isSigningIn: false,
   user: initialUserProfile,
 };
 
@@ -104,23 +115,33 @@ export const useAuthStore = create<AuthStore>()(
       ...initialState,
 
       login: async (payload) => {
-        await clerkSignIn(payload.username, payload.password);
-        const me = await withTimezone(await authService.getMe());
-        set({
-          user: mapMeToUser(me),
-          isAuthenticated: true,
-          hasCompletedOnboarding: marksOnboarding(me),
-        });
+        set({ isSigningIn: true });
+        try {
+          await clerkSignIn(payload.username, payload.password);
+          const me = await withTimezone(await authService.getMe());
+          set({
+            user: mapMeToUser(me),
+            isAuthenticated: true,
+            hasCompletedOnboarding: marksOnboarding(me),
+          });
+        } finally {
+          set({ isSigningIn: false });
+        }
       },
 
       finishSignUp: async () => {
-        await clerkFinishSignUp();
-        const me = await withTimezone(await authService.getMe());
-        set({
-          user: mapMeToUser(me),
-          isAuthenticated: true,
-          hasCompletedOnboarding: marksOnboarding(me),
-        });
+        set({ isSigningIn: true });
+        try {
+          await clerkFinishSignUp();
+          const me = await withTimezone(await authService.getMe());
+          set({
+            user: mapMeToUser(me),
+            isAuthenticated: true,
+            hasCompletedOnboarding: marksOnboarding(me),
+          });
+        } finally {
+          set({ isSigningIn: false });
+        }
       },
 
       setSignedIn: () => set({ isAuthenticated: true }),

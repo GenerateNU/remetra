@@ -1,3 +1,5 @@
+// Legacy: the History tab was replaced by Today so far on the Today screen and is no longer in the navigation.
+// Kept as a starting point for a full history view on Today.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -16,7 +18,7 @@ import { SymptomCard } from '../../components/SymptomCard';
 import { useBankStore } from '../../store/bankStore';
 import { useCalendarStore } from '../../store/calendarStore';
 import { useUIStore } from '../../store/uiStore';
-import { useAppNavigation } from '../../navigation/hooks';
+import { useAppNavigation, useTabBarClearance } from '../../navigation/hooks';
 import { TimelineEntry } from '../../types/timeline';
 import { monthOf } from '../../utils/calendarGrid';
 import { addDays, parseDayKey, toDayKey } from '../../utils/dayKey';
@@ -42,16 +44,11 @@ function timestampForDay(day: string): Date {
 
 export function HistoryScreen() {
   const navigation = useAppNavigation();
-  const { foods, symptoms, fetchFoods, fetchSymptoms, scannedFood } = useBankStore();
+  const tabBarClearance = useTabBarClearance();
+  const { foods, symptoms, fetchFoods, fetchSymptoms } = useBankStore();
   const openLogModal = useUIStore((s) => s.openLogModal);
   const logVersion = useUIStore((s) => s.logVersion);
   const { months, days, loadMonth, loadDay, prefetchAround, refresh } = useCalendarStore();
-
-  useEffect(() => {
-    if (scannedFood) {
-      openLogModal('food');
-    }
-  }, [scannedFood, openLogModal]);
 
   const today = toDayKey(new Date());
   const [month, setMonth] = useState(() => monthOf(today));
@@ -192,13 +189,24 @@ export function HistoryScreen() {
           />
         </View>
 
+        {/* Temporary entry point to the Cookbook until the nav bar's Cookbook tab comes in */}
+        <View className="px-5 mb-4">
+          <TouchableOpacity
+            onPress={() => navigation.navigate('Cookbook')}
+            accessibilityRole="button"
+            className="bg-white rounded-full py-3 items-center"
+          >
+            <Text className="text-sm text-remetra-burgundy font-semibold">Open Cookbook</Text>
+          </TouchableOpacity>
+        </View>
+
         {loading && !monthData ? (
           <View className="flex-1 justify-center items-center">
             <ActivityIndicator size="large" color="#b2939b" /* remetra-mauve */ />
           </View>
         ) : (
           <ScrollView
-            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 + tabBarClearance }}
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#b2939b" />
             }

@@ -1,7 +1,9 @@
 """Voice parse routes."""
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from sqlalchemy.orm import Session
 
+from database import get_db
 from routers.auth import get_current_user
 from schemas.user import UserResponse
 from schemas.voice import VoiceParseResponse
@@ -14,6 +16,7 @@ router = APIRouter(prefix="/voice", tags=["Voices"], dependencies=[Depends(get_c
 async def parse_voice(
     file: UploadFile = File(...),
     current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> VoiceParseResponse:
     """Get voice parse for authenticated user"""
 
@@ -25,6 +28,6 @@ async def parse_voice(
 
     voice_parse_service = VoiceParseService()
     try:
-        return voice_parse_service.parse(audio_bytes, mime_type)
+        return voice_parse_service.parse(db, audio_bytes, mime_type)
     except VoiceParseError as e:
         raise HTTPException(status_code=502, detail=str(e))
