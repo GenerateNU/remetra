@@ -784,20 +784,60 @@ def test_draft_food_without_a_match_keeps_extracted_ingredients(db_session, auth
     assert builder.draft_log_entry(db_session, "food", {"food": "  "}) is None
 
 
-def test_draft_symptom_uses_the_saved_name_and_rejects_a_bad_intensity(
+def test_draft_symptom_uses_the_saved_symptom_and_rejects_a_bad_intensity(
     db_session, authenticated_user, builder, symptom
 ):
     draft = builder.draft_log_entry(
-        db_session, "symptom", {"feeling": "Headache", "where": "arm", "intensity": 4, "hour": 20}
+        db_session, "symptom", {"feeling": "Headache", "where": "Head", "intensity": 4, "hour": 9}
     )
 
-    assert draft["feeling"] == symptom.name
+    assert draft["feeling"] == symptom.sensation
     assert draft["where"] == symptom.location
     assert draft["intensity"] == 4
-    assert draft["started_at"].hour == 20
+    assert draft["started_at"].hour == 9
     rejected = builder.draft_log_entry(db_session, "symptom", {"feeling": "Headache", "intensity": 11, "where": "head"})
     assert rejected is None
     assert builder.draft_log_entry(db_session, "symptom", {"feeling": "Itch", "intensity": 3}) is None
+
+
+def test_draft_symptom_matches_a_symptom_logged_from_the_app(db_session, authenticated_user, builder):
+    SymptomRepository().create_symptom(
+        db_session, SymptomCreate(name="Bloating — Abdomen", location="Abdomen", sensation="Bloating")
+    )
+
+    with_place = builder.draft_log_entry(
+        db_session, "symptom", {"feeling": "bloating", "where": "abdomen", "intensity": 6}
+    )
+    no_place = builder.draft_log_entry(db_session, "symptom", {"feeling": "bloating", "intensity": 6})
+
+    assert (with_place["feeling"], with_place["where"]) == ("Bloating", "Abdomen")
+    assert (no_place["feeling"], no_place["where"]) == ("Bloating", "Abdomen")
+
+
+def test_draft_symptom_in_a_new_place_is_a_new_symptom(db_session, authenticated_user, builder, symptom):
+    draft = builder.draft_log_entry(db_session, "symptom", {"feeling": "Headache", "where": "arm", "intensity": 4})
+
+    assert (draft["feeling"], draft["where"]) == ("Headache", "arm")
+
+
+def test_draft_symptom_uses_the_apps_words(db_session, authenticated_user, builder):
+    draft = builder.draft_log_entry(
+        db_session, "symptom", {"feeling": "cramping", "where": "lower back", "intensity": 5}
+    )
+
+    assert (draft["feeling"], draft["where"]) == ("Cramping", "Lower Back")
+
+
+def test_draft_time_later_than_now_without_a_day_is_yesterday(db_session, authenticated_user, builder):
+    today = FROZEN_NOW.date()  # 12:00 UTC, the user's clock
+
+    tonight = builder.draft_log_entry(db_session, "food", {"food": "Pizza", "hour": 21})
+    this_morning = builder.draft_log_entry(db_session, "food", {"food": "Pizza", "hour": 9})
+    said_today = builder.draft_log_entry(db_session, "food", {"food": "Pizza", "hour": 21, "days_ago": 0})
+
+    assert tonight["logged_at"].date() == today - timedelta(days=1)
+    assert this_morning["logged_at"].date() == today
+    assert said_today["logged_at"].date() == today
 
 
 def test_trigger_evidence_from_real_logs(db_session, authenticated_user, builder, weekly_taxonomy, symptom):

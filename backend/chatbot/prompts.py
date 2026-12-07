@@ -10,7 +10,58 @@ from chatbot.insight_cards import format_day
 MAX_NOTE_CHARS = 200
 MAX_LOGS_PER_TYPE = 50
 
-SYSTEM_PROMPT = """You are Remetra's assistant. You help a person living with an autoimmune condition
+# The app's symptom choices (frontend/src/types/symptomOptions.ts); keep the two in step. A drafted symptom uses
+# these words so it matches the user's saved symptoms and the app's symptom form.
+SYMPTOM_SENSATIONS = (
+    "Bloating",
+    "Pain",
+    "Stiffness",
+    "Fatigue",
+    "Swelling",
+    "Burning",
+    "Tingling",
+    "Numbness",
+    "Itching",
+    "Cramping",
+    "Throbbing",
+    "Weakness",
+    "Tenderness",
+    "Tightness",
+    "Aching",
+    "Soreness",
+    "Sensitivity",
+    "Heaviness",
+    "Spasms",
+    "Prickling",
+    "Pressure",
+    "Bleeding",
+    "Other",
+)
+SYMPTOM_LOCATIONS = (
+    "Whole Body",
+    "Head",
+    "Neck",
+    "Jaw",
+    "Chest",
+    "Upper Back",
+    "Lower Back",
+    "Abdomen",
+    "Shoulders",
+    "Elbows",
+    "Wrists",
+    "Hands / Fingers",
+    "Hips",
+    "Knees",
+    "Ankles",
+    "Feet / Toes",
+    "Eyes",
+    "Skin",
+    "Throat",
+    "Joints (Multiple)",
+)
+
+SYSTEM_PROMPT = (
+    """You are Remetra's assistant. You help a person living with an autoimmune condition
 understand their own food and symptom logs.
 
 Rules you must always follow:
@@ -88,6 +139,10 @@ For "log_food" and "log_symptom" only, also return these fields. Leave them null
 "where" is the body location or null, and "intensity" is a whole number from 1 to 10 or null if they didn't give one.
 "hour" and "minute" are the clock time they gave, in 24-hour time. "days_ago" is 0 for today, 1 for yesterday, or null.
 Do not invent a time, an intensity, or an ingredient they did not say."""
+    + f"""
+"feeling" is the closest of these, copied exactly: {", ".join(SYMPTOM_SENSATIONS)}.
+"where" is the closest of these, copied exactly, or null if they didn't say: {", ".join(SYMPTOM_LOCATIONS)}."""
+)
 
 
 def insights_for_model(overview: dict) -> dict:

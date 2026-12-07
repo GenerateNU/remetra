@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 import auth_context as auth
 from analysis.weekly_labels import FIRST_RESULTS_DAYS, results_revealed
 from chatbot.insight_cards import evidence_lines
+from chatbot.prompts import SYMPTOM_LOCATIONS, SYMPTOM_SENSATIONS
 from local_day import parse_timezone, to_local_date
 from repositories.insight_evidence_repository import InsightEvidenceRepository
 from repositories.user_repository import UserRepository
@@ -377,14 +378,15 @@ def _draft_food(foods, fields: dict, when: datetime, zone: tzinfo) -> dict | Non
 
 
 def _draft_symptom(symptoms, fields: dict, when: datetime) -> dict | None:
-    feeling = (fields.get("feeling") or "").strip()
+    feeling = _app_option(fields.get("feeling"), SYMPTOM_SENSATIONS)
     intensity = fields.get("intensity")
     if not feeling or len(feeling) > 255 or not isinstance(intensity, int) or not 1 <= intensity <= 10:
         return None
-    where = (fields.get("where") or "").strip()
+    where = _app_option(fields.get("where"), SYMPTOM_LOCATIONS)
     match = _match_symptom(symptoms, feeling, where)
     if match is not None:
-        feeling = match.name
+        # The app's symptom form fills in what it feels like and where, so the card carries those, not the name
+        feeling = match.sensation
         where = match.location
     elif not where:
         return None
@@ -392,13 +394,17 @@ def _draft_symptom(symptoms, fields: dict, when: datetime) -> dict | None:
 
 
 def _at_local(zone: tzinfo, now: datetime, hour, minute, days_ago) -> datetime:
-    """Wall-clock time in `zone`. A missing or invalid clock falls back to now, shifted by a valid days_ago."""
+    """
+    Wall-clock time in `zone`. A missing or invalid clock falls back to now, shifted by a valid days_ago.
+    With no day given, a clock time later than now means the last one: "pizza at 9pm" said at 1pm is last night.
+    """
     local = now.astimezone(zone)
-    shift = days_ago if isinstance(days_ago, int) and 0 <= days_ago <= 366 else 0
-    day = local.date() - timedelta(days=shift)
+    day_given = isinstance(days_ago, int) and 0 <= days_ago <= 366
+    day = local.date() - timedelta(days=days_ago if day_given else 0)
     if isinstance(hour, int) and 0 <= hour <= 23:
         mins = minute if isinstance(minute, int) and 0 <= minute <= 59 else 0
-        return datetime(day.year, day.month, day.day, hour, mins, tzinfo=zone)
+        when = datetime(day.year, day.month, day.day, hour, mins, tzinfo=zone)
+        return when - timedelta(days=1) if not day_given and when > local else when
     return datetime(day.year, day.month, day.day, local.hour, local.minute, tzinfo=zone)
 
 
@@ -420,13 +426,23 @@ def _match_name(items, name: str):
     return None
 
 
+def _app_option(value, options: tuple[str, ...]) -> str:
+    """The text, spelled as the app's option when it is one (any case), so the symptom form can select it."""
+    text = (value or "").strip()
+    return next((option for option in options if option.lower() == text.lower()), text)
+
+
 def _match_symptom(symptoms, feeling: str, where: str):
-    named = [symptom for symptom in symptoms if symptom.name.strip().lower() == feeling.strip().lower()]
+    """
+    The user's saved symptom for this feeling: by sensation (the app names symptoms "<sensation> — <location>"),
+    then by name for older symptoms. A place that is given must match too, so a new place is a new symptom.
+    """
+    key = feeling.strip().lower()
+    candidates = [symptom for symptom in symptoms if symptom.sensation.strip().lower() == key]
+    candidates += [symptom for symptom in symptoms if symptom.name.strip().lower() == key and symptom not in candidates]
     if where:
-        located = [symptom for symptom in named if symptom.location.strip().lower() == where.strip().lower()]
-        if located:
-            return located[0]
-    return named[0] if named else None
+        return next((s for s in candidates if s.location.strip().lower() == where.strip().lower()), None)
+    return candidates[0] if candidates else None
 
 
 def _clean_ingredients(ingredients) -> list[str]:

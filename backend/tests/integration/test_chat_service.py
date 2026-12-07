@@ -776,14 +776,14 @@ class TestLogDrafts:
         local = card.logged_at.astimezone(ZoneInfo("America/New_York"))
         assert (local.hour, local.minute) == (13, 5)
 
-    def test_logging_a_symptom_uses_the_saved_name(self, db_session, authenticated_user, fake):
+    def test_logging_a_symptom_uses_the_saved_symptom(self, db_session, authenticated_user, fake):
         _log_symptom(db_session, datetime.now(timezone.utc))
         fake.reply = {
             "answer": "Sorry it's been rough.",
             "triggers_mentioned": [],
             "intent": "log_symptom",
-            "feeling": "Bloating",
-            "where": "arm",
+            "feeling": "bloating",
+            "where": "abdomen",
             "intensity": 6,
             "hour": 18,
         }
@@ -792,7 +792,7 @@ class TestLogDrafts:
 
         assert card.type == "symptom_entry"
         assert card.status == "draft"
-        assert card.feeling == "bloating"
+        assert card.feeling == "Bloating"
         assert card.where == "Abdomen"
         assert card.intensity == 6
 

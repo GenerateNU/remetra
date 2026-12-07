@@ -145,3 +145,8 @@ class TestBuildContents:
         _, data = _data_block(prompts.build_contents(summary, "q"))
 
         assert json.loads(data)["food_logs"][0]["food_id"] == str(UUID(int=1))
+
+
+def test_logging_asks_for_the_apps_symptom_words():
+    assert ", ".join(prompts.SYMPTOM_SENSATIONS) in prompts.SYSTEM_PROMPT
+    assert ", ".join(prompts.SYMPTOM_LOCATIONS) in prompts.SYSTEM_PROMPT
