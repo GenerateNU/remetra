@@ -1,15 +1,14 @@
 import { Modal, ScrollView, View, Pressable, Text, Animated, Easing } from "react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Utensils, TriangleAlert, Sun, ChevronRight, type LucideIcon } from "lucide-react-native";
 
 import { FoodItem, FoodPrefill, LogEntry, ModalStep } from "../types/logs";
 import { FoodLogForm } from "./FoodLogForm";
 import { KeyboardAvoider } from "./KeyboardAvoider";
-import { SymptomLogForm } from "./SymptomLogForm";
+import { SymptomLogForm, SymptomPrefill } from "./SymptomLogForm";
 import { useAppNavigation } from "../navigation/hooks";
 import type { SymptomTimelineEntry } from "../types/timeline";
-
 
 interface LogEntryModalProps {
   visible: boolean;
@@ -18,8 +17,14 @@ interface LogEntryModalProps {
   initialStep?: ModalStep;
   initialTimestamp?: Date;
   foodPrefill?: FoodPrefill;
+  symptomPrefill?: SymptomPrefill;
   initialFood?: FoodItem;
   editingSymptom?: SymptomTimelineEntry | null;
+}
+
+function symptomPrefillKey(prefill?: SymptomPrefill): string {
+  if (!prefill) return "new";
+  return `${prefill.feeling}|${prefill.location}|${prefill.intensity}|${prefill.timestamp.toISOString()}`;
 }
 
 function SheetRow({
@@ -62,6 +67,7 @@ const LogEntryModal: React.FC<LogEntryModalProps> = ({
   initialStep,
   initialTimestamp,
   foodPrefill,
+  symptomPrefill,
   initialFood,
   editingSymptom,
 }) => {
@@ -160,7 +166,8 @@ const LogEntryModal: React.FC<LogEntryModalProps> = ({
 
               {step === "symptom" && (
                 <SymptomLogForm
-                  key={editingSymptom?.id ?? "new"}
+                  key={editingSymptom?.id ?? symptomPrefillKey(symptomPrefill)}
+                  prefill={symptomPrefill}
                   onSubmit={handleSubmit}
                   onCancel={handleClose}
                   initialTimestamp={initialTimestamp}
