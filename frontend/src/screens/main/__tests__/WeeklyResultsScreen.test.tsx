@@ -101,7 +101,7 @@ describe('WeeklyResultsScreen', () => {
 
     expect(screen.getByTestId('progress-card')).toBeTruthy();
     expect(screen.getByText('See insights')).toBeTruthy();
-    expect(screen.getByTestId('ask-entry-card')).toBeTruthy();
+    expect(screen.getByText('Ask about your results')).toBeTruthy();
   });
 
   it('labels the update by week, counted from the first meal', async () => {

@@ -5,9 +5,10 @@ import { useFonts } from 'expo-font';
 import { Prata_400Regular } from '@expo-google-fonts/prata';
 import { Figtree_400Regular, Figtree_600SemiBold } from '@expo-google-fonts/figtree';
 import { SkyBackground } from '../../components/weekly/SkyBackground';
-import { InsightSection } from '../../components/weekly/InsightParts';
+import { InsightSection, MessageCard } from '../../components/weekly/InsightParts';
 import { ProgressCard } from '../../components/weekly/ProgressCard';
-import { AskEntryCard, SymptomsOverTimeEntry } from '../../components/weekly/AskEntryCard';
+import { AskEntryCard } from '../../components/ask/AskEntryCard';
+import { SymptomsOverTimeEntry } from '../../components/weekly/SymptomsOverTimeEntry';
 import { SymptomsByDay } from '../../components/insights/SymptomsByDay';
 import { symptomLogService, SymptomLogResponse } from '../../api/symptom_log_service';
 import { foodLogService, FoodLogResponse } from '../../api/food_log_service';
@@ -194,17 +195,13 @@ function WeeklyResultsBody({
           onSeeInsights={() => onSeeInsights(bodyY.current + sectionsY.current - 16)}
         />
       )}
-      <AskEntryCard />
+      <AskEntryCard
+        title="Ask about your results"
+        subtitle="Get answers from your own logs"
+        onPress={() => navigation.navigate('AskRemetra', { entry: 'insights' })}
+      />
       <View className="gap-[20px]" onLayout={(e) => (sectionsY.current = e.nativeEvent.layout.y)}>
-        {message && (
-          <View
-            testID={`weekly-results-${state}`}
-            className="w-full gap-[12px] rounded-[24px] border-[0.5px] border-remetra-line-subtle bg-white p-[20px]"
-          >
-            <Text className="font-prata text-[20px] leading-[28px] text-remetra-text-primary">{message.title}</Text>
-            <Text className="font-figtree text-[14px] leading-[20px] text-remetra-text-secondary">{message.body}</Text>
-          </View>
-        )}
+        {message && <MessageCard testID={`weekly-results-${state}`} title={message.title} body={message.body} />}
         {showLabels && results.likely_trigger.length > 0 && (
           <InsightSection title="Likely trigger" testID="section-likely_trigger">
             {results.likely_trigger.map((item) => (

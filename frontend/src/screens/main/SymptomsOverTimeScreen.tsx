@@ -5,7 +5,7 @@ import { useFonts } from 'expo-font';
 import { Prata_400Regular } from '@expo-google-fonts/prata';
 import { Figtree_400Regular, Figtree_600SemiBold } from '@expo-google-fonts/figtree';
 import { SkyBackground } from '../../components/weekly/SkyBackground';
-import { InsightSection } from '../../components/weekly/InsightParts';
+import { InsightSection, MessageCard } from '../../components/weekly/InsightParts';
 import { SymptomsOverTimeChart, symptomWeekCount } from '../../components/SymptomsOverTimeChart';
 import { CARD_SHADOW } from '../../components/insights/EarlyInsightsCards';
 import { symptomLogService, SymptomLogResponse } from '../../api/symptom_log_service';
@@ -93,6 +93,7 @@ export function SymptomsOverTimeScreen() {
           </View>
         ) : counts.length === 0 ? (
           <MessageCard
+            className="mt-[20px]"
             testID="symptoms-over-time-empty"
             title="No symptoms logged yet"
             body="Once you log symptoms, you’ll see how often each one comes up from week to week."
@@ -135,18 +136,6 @@ export function SymptomsOverTimeScreen() {
           </View>
         )}
       </ScrollView>
-    </View>
-  );
-}
-
-function MessageCard({ title, body, testID }: { title: string; body: string; testID: string }) {
-  return (
-    <View
-      testID={testID}
-      className="mt-[20px] w-full gap-[12px] rounded-[24px] border-[0.5px] border-remetra-line-subtle bg-white p-[20px]"
-    >
-      <Text className="font-prata text-[20px] leading-[28px] text-remetra-text-primary">{title}</Text>
-      <Text className="font-figtree text-[14px] leading-[20px] text-remetra-text-secondary">{body}</Text>
     </View>
   );
 }
