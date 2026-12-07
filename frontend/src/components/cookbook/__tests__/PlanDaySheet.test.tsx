@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { DayMeals, mealPlanService } from '../../../api/meal_plan_service';
-import { RecipeSummary, recipeService } from '../../../api/recipe_service';
+import { RecipePage, RecipeSummary, recipeService } from '../../../api/recipe_service';
 import { PlanDaySheet, firstOpenMeal, sortForMeal } from '../PlanDaySheet';
 
 // The first render loads and transforms the icon and SVG libraries. On CI there's no transform cache
@@ -12,6 +12,7 @@ jest.mock('../../../api/meal_plan_service', () => ({
   mealPlanService: { planMeal: jest.fn(), clearMeal: jest.fn() },
 }));
 jest.mock('../../../api/recipe_service', () => ({
+  ...jest.requireActual('../../../api/recipe_service'),
   recipeService: { listRecipes: jest.fn(), addFavorite: jest.fn(), removeFavorite: jest.fn() },
 }));
 
@@ -33,6 +34,10 @@ function recipe(id: string, overrides: Partial<RecipeSummary> = {}): RecipeSumma
   };
 }
 
+function page(items: RecipeSummary[], total = items.length): RecipePage {
+  return { items, total, limit: 20, offset: 0 };
+}
+
 const TUESDAY = '2026-12-01';
 const OPEN: DayMeals = { breakfast: null, lunch: null, dinner: null };
 
@@ -50,7 +55,7 @@ afterEach(() => jest.clearAllMocks());
 
 describe('PlanDaySheet', () => {
   it('names the day, starts on breakfast, and lists recipes', async () => {
-    listRecipes.mockResolvedValue([recipe('Lemon herb salmon')]);
+    listRecipes.mockResolvedValue(page([recipe('Lemon herb salmon')]));
     renderSheet();
 
     expect(screen.getByText('Plan Tuesday')).toBeTruthy();
@@ -60,7 +65,7 @@ describe('PlanDaySheet', () => {
   });
 
   it('plans the tapped recipe for the chosen meal, then moves to the next open meal', async () => {
-    listRecipes.mockResolvedValue([recipe('Oats'), recipe('Salmon')]);
+    listRecipes.mockResolvedValue(page([recipe('Oats'), recipe('Salmon')]));
     const { onChanged } = renderSheet();
 
     fireEvent.press(await screen.findByText('Oats'));
@@ -72,7 +77,7 @@ describe('PlanDaySheet', () => {
   });
 
   it('plans whichever meal is picked', async () => {
-    listRecipes.mockResolvedValue([recipe('Salmon')]);
+    listRecipes.mockResolvedValue(page([recipe('Salmon')]));
     renderSheet();
 
     fireEvent.press(screen.getByRole('tab', { name: 'Dinner' }));
@@ -82,7 +87,7 @@ describe('PlanDaySheet', () => {
   });
 
   it('shows the planned recipe with a way to clear it or swap it', async () => {
-    listRecipes.mockResolvedValue([recipe('Oats'), recipe('Salmon')]);
+    listRecipes.mockResolvedValue(page([recipe('Oats'), recipe('Salmon')]));
     const { onChanged, onOpenRecipe } = renderSheet({ breakfast: recipe('Oats'), lunch: recipe('Salmon') });
 
     // Breakfast and lunch are planned, so it opens on dinner
@@ -101,7 +106,7 @@ describe('PlanDaySheet', () => {
   });
 
   it("shows the backend's reason when a recipe can't be planned", async () => {
-    listRecipes.mockResolvedValue([recipe('Garlic curry')]);
+    listRecipes.mockResolvedValue(page([recipe('Garlic curry')]));
     planMeal.mockRejectedValue(new Error("This recipe has something you avoid, so it can't be planned."));
     const { onChanged } = renderSheet();
 
@@ -112,7 +117,7 @@ describe('PlanDaySheet', () => {
   });
 
   it('shows an error if clearing fails', async () => {
-    listRecipes.mockResolvedValue([]);
+    listRecipes.mockResolvedValue(page([]));
     clearMeal.mockRejectedValue(new Error("Couldn't clear that meal."));
     renderSheet({ breakfast: recipe('Oats'), lunch: recipe('Salmon'), dinner: recipe('Curry') });
 
@@ -122,7 +127,7 @@ describe('PlanDaySheet', () => {
   });
 
   it('leaves the day open, or says Done once something is planned', async () => {
-    listRecipes.mockResolvedValue([]);
+    listRecipes.mockResolvedValue(page([]));
     const { onClose } = renderSheet();
 
     expect(await screen.findByText('No recipes fit your profile yet.')).toBeTruthy();
@@ -145,7 +150,7 @@ describe('PlanDaySheet', () => {
   });
 
   it('favorites a recipe without planning it', async () => {
-    listRecipes.mockResolvedValue([recipe('Salmon')]);
+    listRecipes.mockResolvedValue(page([recipe('Salmon')]));
     addFavorite.mockResolvedValue(undefined);
     renderSheet();
 
@@ -156,7 +161,7 @@ describe('PlanDaySheet', () => {
   });
 
   it('puts the heart back if favoriting fails', async () => {
-    listRecipes.mockResolvedValue([recipe('Salmon')]);
+    listRecipes.mockResolvedValue(page([recipe('Salmon')]));
     addFavorite.mockRejectedValue(new Error('offline'));
     renderSheet();
 
@@ -165,8 +170,32 @@ describe('PlanDaySheet', () => {
     expect(await screen.findByLabelText('Add Salmon to favorites')).toBeTruthy();
   });
 
+  it('fills the heart on the recipe already planned for this meal', async () => {
+    listRecipes.mockResolvedValue(page([]));
+    addFavorite.mockResolvedValue(undefined);
+    renderSheet({ breakfast: recipe('Oats') });
+
+    fireEvent.press(screen.getByRole('tab', { name: 'Breakfast, planned' }));
+    fireEvent.press(screen.getByLabelText('Add Oats to favorites'));
+
+    expect(await screen.findByLabelText('Remove Oats from favorites')).toBeTruthy();
+    expect(addFavorite).toHaveBeenCalledWith('Oats');
+  });
+
+  it('loads the next page when there are more recipes', async () => {
+    listRecipes
+      .mockResolvedValueOnce(page([recipe('Oats')], 2))
+      .mockResolvedValueOnce({ items: [recipe('Salmon')], total: 2, limit: 20, offset: 1 });
+    renderSheet();
+
+    fireEvent.press(await screen.findByText('Show more (1 of 2)'));
+
+    expect(await screen.findByText('Salmon')).toBeTruthy();
+    expect(listRecipes).toHaveBeenLastCalledWith({ prefer_meal: 'breakfast', offset: 1, limit: 20 });
+  });
+
   it('offers retry when recipes fail to load', async () => {
-    listRecipes.mockRejectedValueOnce(new Error('Failed to load recipes')).mockResolvedValue([recipe('Salmon')]);
+    listRecipes.mockRejectedValueOnce(new Error('Failed to load recipes')).mockResolvedValue(page([recipe('Salmon')]));
     renderSheet();
 
     fireEvent.press(await screen.findByText('Retry'));

@@ -191,7 +191,7 @@ class TestRecipeService:
         _make_recipe(db_session, "ZZTestSoupB")
         service = RecipeService()
 
-        results = service.list_recipes(db_session, authenticated_user["username"])
+        results = service.list_recipes(db_session, authenticated_user["username"]).items
         titles = [r.title for r in results]
 
         assert "ZZTestSoupA" in titles
@@ -202,7 +202,7 @@ class TestRecipeService:
         _make_recipe(db_session, "ZZTestChickenRiceSvc")
         service = RecipeService()
 
-        results = service.list_recipes(db_session, authenticated_user["username"], search="ZZTestUniqueKaleSvc")
+        results = service.list_recipes(db_session, authenticated_user["username"], search="ZZTestUniqueKaleSvc").items
 
         assert len(results) == 1
         assert results[0].title == "ZZTestUniqueKaleSvc"
@@ -214,7 +214,7 @@ class TestRecipeService:
         repo.add_favorite(db_session, authenticated_user["username"], r1.id)
         service = RecipeService()
 
-        results = service.list_recipes(db_session, authenticated_user["username"], favorites_only=True)
+        results = service.list_recipes(db_session, authenticated_user["username"], favorites_only=True).items
 
         assert len(results) == 1
         assert results[0].title == "Fav Recipe"
@@ -235,7 +235,7 @@ class TestRecipeService:
         db_session.flush()
 
         service = RecipeService()
-        results = service.list_recipes(db_session, authenticated_user["username"])
+        results = service.list_recipes(db_session, authenticated_user["username"]).items
 
         titles = [r.title for r in results]
         assert "Wheat Bread" not in titles
@@ -265,7 +265,7 @@ class TestRecipeService:
         db_session.flush()
 
         service = RecipeService()
-        results = service.list_recipes(db_session, authenticated_user["username"], search="ZZTestCreamyPasta")
+        results = service.list_recipes(db_session, authenticated_user["username"], search="ZZTestCreamyPasta").items
 
         assert len(results) == 1
         assert "whole milk" in results[0].flagged_ingredients
@@ -294,7 +294,7 @@ class TestRecipeService:
         db_session.flush()
 
         service = RecipeService()
-        results = service.list_recipes(db_session, authenticated_user["username"], search="ZZTestRiceBowl")
+        results = service.list_recipes(db_session, authenticated_user["username"], search="ZZTestRiceBowl").items
 
         assert len(results) == 1
         assert results[0].flagged_ingredients == []
@@ -365,6 +365,35 @@ class TestRecipeService:
 
         assert ok is False
 
+    def test_list_recipes_pages_after_filtering(self, db_session, authenticated_user):
+        for index in range(3):
+            _make_recipe(db_session, f"ZZPageRecipe{index}")
+        service = RecipeService()
+
+        first = service.list_recipes(db_session, authenticated_user["username"], search="ZZPageRecipe", limit=2)
+        second = service.list_recipes(
+            db_session, authenticated_user["username"], search="ZZPageRecipe", limit=2, offset=2
+        )
+
+        assert first.total == 3
+        assert [item.title for item in first.items] == ["ZZPageRecipe0", "ZZPageRecipe1"]
+        assert [item.title for item in second.items] == ["ZZPageRecipe2"]
+
+    def test_prefer_meal_puts_favorites_and_that_meal_first(self, db_session, authenticated_user):
+        dinner = _make_recipe(db_session, "ZZPreferDinner", meal_type="Dinner")
+        _make_recipe(db_session, "ZZPreferLunch", meal_type="Lunch")
+        favorite = _make_recipe(db_session, "ZZPreferFavorite", meal_type="Breakfast")
+        RecipeRepository().add_favorite(db_session, authenticated_user["username"], favorite.id)
+        service = RecipeService()
+
+        page = service.list_recipes(
+            db_session, authenticated_user["username"], search="ZZPrefer", prefer_meal="dinner"
+        )
+
+        assert [item.title for item in page.items] == ["ZZPreferFavorite", "ZZPreferDinner", "ZZPreferLunch"]
+        assert page.items[0].id == favorite.id
+        assert dinner.id == page.items[1].id
+
 
 # ---------------------------------------------------------------------------
 # Router tests
@@ -376,10 +405,10 @@ class TestRecipeRouter:
     def test_list_recipes(self, test_client, db_session, authenticated_user):
         _make_recipe(db_session, "Router Soup")
 
-        resp = test_client.get("/recipes/")
+        resp = test_client.get("/recipes/", params={"search": "Router Soup"})
 
         assert resp.status_code == 200
-        data = resp.json()
+        data = resp.json()["items"]
         assert len(data) >= 1
         assert any(r["title"] == "Router Soup" for r in data)
 
@@ -391,8 +420,11 @@ class TestRecipeRouter:
 
         assert resp.status_code == 200
         data = resp.json()
-        assert len(data) == 1
-        assert data[0]["title"] == "ZZTestRouterLentilXyz"
+        assert data["total"] == 1
+        assert data["items"][0]["title"] == "ZZTestRouterLentilXyz"
+
+    def test_list_recipes_rejects_a_huge_page(self, test_client, authenticated_user):
+        assert test_client.get("/recipes/", params={"limit": 100}).status_code == 422
 
     def test_get_recipe_detail(self, test_client, db_session, authenticated_user):
         recipe = _make_recipe(db_session, "Detail Test")

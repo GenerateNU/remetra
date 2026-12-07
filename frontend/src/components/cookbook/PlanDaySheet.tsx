@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { DayMeals, MEAL_LABELS, MEAL_TYPES, MealType, PlannedDay, mealPlanService } from '../../api/meal_plan_service';
-import { RecipeSummary, recipeService } from '../../api/recipe_service';
+import { RECIPE_PAGE_SIZE, RecipeSummary, recipeService } from '../../api/recipe_service';
 import { colors, shadow, type, ui } from '../cookbookTheme';
 import { RecipeCard } from '../RecipeCard';
 import { weekdayName } from './WeekDays';
@@ -27,40 +27,66 @@ interface PlanDaySheetProps {
   onClose: () => void;
   onChanged: () => void; // a meal was planned or cleared, so the week should reload
   onOpenRecipe: (recipeId: string) => void;
+  onFavoriteChange?: (recipeId: string, isFavorite: boolean) => void;
 }
 
 /** "Plan Tuesday": pick a recipe for breakfast, lunch, and dinner on one day. */
-export function PlanDaySheet({ day, today, onClose, onChanged, onOpenRecipe }: PlanDaySheetProps) {
+export function PlanDaySheet({ day, today, onClose, onChanged, onOpenRecipe, onFavoriteChange }: PlanDaySheetProps) {
   const dayName = weekdayName(day.date);
   const readOnly = day.date < today;
   const [meals, setMeals] = useState<DayMeals>(day.meals);
   const [meal, setMeal] = useState<MealType>(() => firstOpenMeal(day.meals));
   const [recipes, setRecipes] = useState<RecipeSummary[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const request = useRef(0);
 
   useEffect(() => {
     if (readOnly) return;
-    let cancelled = false;
-    recipeService.listRecipes().then(
-      (data) => {
-        if (cancelled) return;
-        setRecipes(data);
+    const id = ++request.current;
+    recipeService.listRecipes({ prefer_meal: meal, offset: 0, limit: RECIPE_PAGE_SIZE }).then(
+      (page) => {
+        if (request.current !== id) return;
+        setRecipes(page.items);
+        setTotal(page.total);
         setLoadError(null);
       },
       (e) => {
-        if (!cancelled) setLoadError(e instanceof Error ? e.message : 'Failed to load recipes.');
+        if (request.current === id) setLoadError(e instanceof Error ? e.message : 'Failed to load recipes.');
       }
     );
-    return () => {
-      cancelled = true;
-    };
-  }, [readOnly, reloadKey]);
+  }, [readOnly, reloadKey, meal]);
+
+  const loadMore = async () => {
+    if (!recipes || loadingMore || recipes.length >= total) return;
+    const id = request.current;
+    const offset = recipes.length;
+    setLoadingMore(true);
+    try {
+      const page = await recipeService.listRecipes({ prefer_meal: meal, offset, limit: RECIPE_PAGE_SIZE });
+      if (request.current !== id) return;
+      setRecipes((current) => {
+        const seen = new Set((current ?? []).map((recipe) => recipe.id));
+        return [...(current ?? []), ...page.items.filter((recipe) => !seen.has(recipe.id))];
+      });
+      setTotal(page.total);
+    } catch (e) {
+      if (request.current === id) setSaveError(e instanceof Error ? e.message : 'Failed to load recipes.');
+    } finally {
+      if (request.current === id) setLoadingMore(false);
+    }
+  };
 
   const selectMeal = (next: MealType) => {
+    if (next === meal) return;
     setMeal(next);
+    setRecipes(null);
+    setTotal(0);
+    setLoadError(null);
     setSaveError(null);
   };
 
@@ -94,16 +120,29 @@ export function PlanDaySheet({ day, today, onClose, onChanged, onOpenRecipe }: P
     }
   };
 
-  // Flip the heart right away, and put it back if the request fails
+  // Flip the heart on the list and on the planned card. They are separate copies of the recipe.
+  const applyFavorite = (recipeId: string, value: boolean) => {
+    setRecipes((list) => list?.map((r) => (r.id === recipeId ? { ...r, is_favorite: value } : r)) ?? null);
+    setMeals((current) => {
+      const next = { ...current };
+      for (const key of MEAL_TYPES) {
+        const plannedRecipe = next[key];
+        if (plannedRecipe?.id === recipeId) next[key] = { ...plannedRecipe, is_favorite: value };
+      }
+      return next;
+    });
+  };
+
   const toggleFavorite = async (recipe: RecipeSummary) => {
-    const flip = (value: boolean) =>
-      setRecipes((list) => list?.map((r) => (r.id === recipe.id ? { ...r, is_favorite: value } : r)) ?? null);
-    flip(!recipe.is_favorite);
+    const next = !recipe.is_favorite;
+    applyFavorite(recipe.id, next);
+    onFavoriteChange?.(recipe.id, next);
     try {
       if (recipe.is_favorite) await recipeService.removeFavorite(recipe.id);
       else await recipeService.addFavorite(recipe.id);
     } catch {
-      flip(recipe.is_favorite);
+      applyFavorite(recipe.id, recipe.is_favorite);
+      onFavoriteChange?.(recipe.id, recipe.is_favorite);
     }
   };
 
@@ -136,7 +175,14 @@ export function PlanDaySheet({ day, today, onClose, onChanged, onOpenRecipe }: P
       return (
         <View style={styles.message}>
           <Text style={[type.body, { textAlign: 'center' }]}>{loadError}</Text>
-          <TouchableOpacity onPress={() => setReloadKey((key) => key + 1)} style={ui.smallButton}>
+          <TouchableOpacity
+            onPress={() => {
+              setRecipes(null);
+              setLoadError(null);
+              setReloadKey((key) => key + 1);
+            }}
+            style={ui.smallButton}
+          >
             <Text style={type.label}>Retry</Text>
           </TouchableOpacity>
         </View>
@@ -145,17 +191,15 @@ export function PlanDaySheet({ day, today, onClose, onChanged, onOpenRecipe }: P
     if (!recipes) {
       return <ActivityIndicator color={colors.textTertiary} style={styles.message} />;
     }
-    const choices = sortForMeal(
-      recipes.filter((r) => r.id !== planned?.id),
-      meal
-    );
-    if (choices.length === 0) {
+    const choices = recipes.filter((r) => r.id !== planned?.id);
+    if (choices.length === 0 && recipes.length >= total) {
       return (
         <View style={styles.message}>
           <Text style={[type.body, styles.secondary, { textAlign: 'center' }]}>No recipes fit your profile yet.</Text>
         </View>
       );
     }
+    const more = recipes.length < total;
     return (
       <>
         {planned ? <Text style={type.overline}>Swap for another</Text> : null}
@@ -164,11 +208,26 @@ export function PlanDaySheet({ day, today, onClose, onChanged, onOpenRecipe }: P
           keyExtractor={(recipe) => recipe.id}
           style={styles.list}
           contentContainerStyle={{ gap: 10 }}
+          initialNumToRender={8}
+          windowSize={5}
+          onEndReached={more ? loadMore : undefined}
+          onEndReachedThreshold={0.4}
           renderItem={({ item }) => (
             <View style={savingId && savingId !== item.id ? styles.dimmed : undefined}>
               <RecipeCard recipe={item} onPress={() => plan(item)} onToggleFavorite={() => toggleFavorite(item)} />
             </View>
           )}
+          ListFooterComponent={
+            more ? (
+              <TouchableOpacity onPress={loadMore} disabled={loadingMore} style={styles.more} accessibilityRole="button">
+                {loadingMore ? (
+                  <ActivityIndicator color={colors.textTertiary} />
+                ) : (
+                  <Text style={type.label}>{`Show more (${recipes.length} of ${total})`}</Text>
+                )}
+              </TouchableOpacity>
+            ) : undefined
+          }
         />
       </>
     );
@@ -181,7 +240,7 @@ export function PlanDaySheet({ day, today, onClose, onChanged, onOpenRecipe }: P
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, readOnly ? null : styles.sheetTall]}>
           <View style={styles.grabber} />
           <View style={styles.head}>
             <Text style={type.titleLarge}>{readOnly ? dayName : `Plan ${dayName}`}</Text>
@@ -235,6 +294,7 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
     gap: 16,
   },
+  sheetTall: { height: '78%' },
   grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 9999, backgroundColor: colors.borderSubtle },
   head: { gap: 4 },
   secondary: { color: colors.textSecondary },
@@ -252,7 +312,8 @@ const styles = StyleSheet.create({
   chipSelected: { backgroundColor: colors.muted, borderColor: colors.borderSubtle },
   plannedBlock: { gap: 8 },
   clear: { alignSelf: 'flex-start' },
-  list: { flexGrow: 0 },
+  list: { flexGrow: 1, flexShrink: 1 },
+  more: { alignItems: 'center', paddingVertical: 12 },
   message: { alignItems: 'center', paddingVertical: 24, gap: 8 },
   dimmed: { opacity: 0.5 },
   textButton: { height: 36, alignItems: 'center', justifyContent: 'center' },

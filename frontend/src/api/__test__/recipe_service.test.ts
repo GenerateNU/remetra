@@ -19,8 +19,8 @@ test('sample search matches titles and ingredients', async () => {
   const byTitle = await recipeService.listRecipes({ search: 'salm' });
   const byIngredient = await recipeService.listRecipes({ search: 'lentils' });
 
-  expect(byTitle.map((r) => r.id)).toEqual(['sample-lemon-salmon']);
-  expect(byIngredient.map((r) => r.id)).toEqual(['sample-coconut-lentil-curry']);
+  expect(byTitle.items.map((r) => r.id)).toEqual(['sample-lemon-salmon']);
+  expect(byIngredient.items.map((r) => r.id)).toEqual(['sample-coconut-lentil-curry']);
   expect(mockGet).not.toHaveBeenCalled();
 });
 
@@ -29,9 +29,17 @@ test('sample filters apply max time, meal type and favorites', async () => {
   const lunch = await recipeService.listRecipes({ meal_type: 'lunch' });
   const favorites = await recipeService.listRecipes({ favorites_only: true });
 
-  expect(quick.every((r) => r.total_minutes <= 20)).toBe(true);
-  expect(lunch.every((r) => r.meal_type === 'lunch')).toBe(true);
-  expect(favorites.every((r) => r.is_favorite)).toBe(true);
+  expect(quick.items.every((r) => r.total_minutes != null && r.total_minutes <= 20)).toBe(true);
+  expect(lunch.items.every((r) => r.meal_type === 'lunch')).toBe(true);
+  expect(favorites.items.every((r) => r.is_favorite)).toBe(true);
+});
+
+test('sample pages keep the filtered order', async () => {
+  const page = await recipeService.listRecipes({ limit: 1, offset: 1 });
+
+  expect(page.total).toBe(4);
+  expect(page.items).toHaveLength(1);
+  expect(page.items[0].id).toBe('sample-lemon-salmon');
 });
 
 test('sample getRecipe returns details and rejects unknown ids', async () => {
@@ -48,7 +56,9 @@ test('real listRecipes sends the filters as query params', async () => {
 
   await recipeService.listRecipes({ search: 'salm', max_minutes: 20 });
 
-  expect(mockGet).toHaveBeenCalledWith('/recipes/', { params: { search: 'salm', max_minutes: 20 } });
+  expect(mockGet).toHaveBeenCalledWith('/recipes/', {
+    params: { search: 'salm', max_minutes: 20, limit: 20, offset: 0 },
+  });
 });
 
 test('real getRecipe calls the recipe endpoint', async () => {

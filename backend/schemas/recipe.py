@@ -33,3 +33,12 @@ class RecipeDetail(RecipeListItem):
     ingredients: list[RecipeIngredientResponse] = Field(default=[])
     steps: list[str] = Field(default=[])
     source_url: Optional[str] = None
+
+
+class RecipePage(BaseModel):
+    """One page of the recipe list. `total` is the full filtered count, not the page length."""
+
+    items: list[RecipeListItem]
+    total: int
+    limit: int
+    offset: int

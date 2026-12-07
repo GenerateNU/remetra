@@ -9,8 +9,8 @@ export interface FlaggedIngredient {
 export interface RecipeSummary {
   id: string;
   title: string;
-  total_minutes: number;
-  servings: number;
+  total_minutes: number | null;
+  servings: number | null;
   meal_type: string;
   is_favorite: boolean;
   flagged_ingredients: FlaggedIngredient[];
@@ -27,11 +27,23 @@ export interface RecipeDetail extends RecipeSummary {
   source_url: string;
 }
 
+export const RECIPE_PAGE_SIZE = 20;
+
 export interface RecipeFilters {
   search?: string;
   max_minutes?: number;
   meal_type?: string;
   favorites_only?: boolean;
+  prefer_meal?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface RecipePage {
+  items: RecipeSummary[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
 export const SAMPLE_RECIPES: RecipeDetail[] = [
@@ -132,11 +144,27 @@ function filterSampleRecipes(filters: RecipeFilters): RecipeSummary[] {
     ) {
       return false;
     }
-    if (filters.max_minutes !== undefined && recipe.total_minutes > filters.max_minutes) return false;
+    if (filters.max_minutes !== undefined && (recipe.total_minutes == null || recipe.total_minutes > filters.max_minutes)) {
+      return false;
+    }
     if (filters.meal_type && recipe.meal_type !== filters.meal_type) return false;
     if (filters.favorites_only && !recipe.is_favorite) return false;
     return true;
   }).map(toSummary);
+}
+
+function orderForMeal(recipes: RecipeSummary[], meal?: string): RecipeSummary[] {
+  if (!meal) return recipes;
+  const wanted = meal.toLowerCase();
+  const rank = (recipe: RecipeSummary) => (recipe.is_favorite ? 0 : recipe.meal_type?.toLowerCase() === wanted ? 1 : 2);
+  return recipes
+    .map((recipe, index) => ({ recipe, index }))
+    .sort((a, b) => rank(a.recipe) - rank(b.recipe) || a.index - b.index)
+    .map(({ recipe }) => recipe);
+}
+
+function toPage(recipes: RecipeSummary[], limit: number, offset: number): RecipePage {
+  return { items: recipes.slice(offset, offset + limit), total: recipes.length, limit, offset };
 }
 
 function setSampleFavorite(id: string, isFavorite: boolean): void {
@@ -148,13 +176,21 @@ export const recipeService = {
   // Returns sample data until the backend endpoints exist. Set to false to call the real API.
   useSampleData: false,
 
-  // list_recipes()
-  async listRecipes(filters: RecipeFilters = {}): Promise<RecipeSummary[]> {
+  // list_recipes(): one page. The server orders favorites and `prefer_meal` ahead of the rest.
+  async listRecipes(filters: RecipeFilters = {}): Promise<RecipePage> {
+    const limit = filters.limit ?? RECIPE_PAGE_SIZE;
+    const offset = filters.offset ?? 0;
     if (recipeService.useSampleData) {
-      return filterSampleRecipes(filters);
+      return toPage(orderForMeal(filterSampleRecipes(filters), filters.prefer_meal), limit, offset);
     }
     try {
-      const { data } = await apiClient.get<RecipeSummary[]>('/recipes/', { params: filters });
+      const params: Record<string, string | number | boolean> = { limit, offset };
+      if (filters.search) params.search = filters.search;
+      if (filters.max_minutes !== undefined) params.max_minutes = filters.max_minutes;
+      if (filters.meal_type) params.meal_type = filters.meal_type;
+      if (filters.favorites_only) params.favorites_only = true;
+      if (filters.prefer_meal) params.prefer_meal = filters.prefer_meal;
+      const { data } = await apiClient.get<RecipePage>('/recipes/', { params });
       return data;
     } catch (err: any) {
       throw new ApiError(err.response?.data?.detail ?? 'Failed to load recipes');

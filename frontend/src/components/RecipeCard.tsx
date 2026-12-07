@@ -6,7 +6,12 @@ import { colors, type } from './cookbookTheme';
 import { MealArt } from './MealArt';
 
 export function formatTimeAndServings(recipe: RecipeSummary): string {
-  return `${recipe.total_minutes} min, ${recipe.servings} ${recipe.servings === 1 ? 'serving' : 'servings'}`;
+  const parts: string[] = [];
+  if (recipe.total_minutes != null) parts.push(`${recipe.total_minutes} min`);
+  if (recipe.servings != null) {
+    parts.push(`${recipe.servings} ${recipe.servings === 1 ? 'serving' : 'servings'}`);
+  }
+  return parts.join(', ');
 }
 
 export function RecipeCard({
@@ -19,13 +24,14 @@ export function RecipeCard({
   onToggleFavorite: () => void;
 }) {
   const flagged = recipe.flagged_ingredients.length > 0;
+  const meta = formatTimeAndServings(recipe);
 
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={styles.card}>
       <MealArt mealType={recipe.meal_type} width={76} height={76} radius={14} />
       <View style={styles.text}>
         <Text style={type.bodyBold} numberOfLines={2}>{recipe.title}</Text>
-        <Text style={type.bodySmall}>{formatTimeAndServings(recipe)}</Text>
+        {meta ? <Text style={type.bodySmall}>{meta}</Text> : null}
         {flagged ? (
           <View style={styles.flag}>
             <TriangleAlert size={14} color={colors.triggerText} />
