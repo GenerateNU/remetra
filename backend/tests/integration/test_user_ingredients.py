@@ -228,6 +228,57 @@ class TestOnboardingLabels:
         assert _names(response.json()["avoid"]) == ["milk"]
 
 
+class TestGetOnboardingLabels:
+    """Saved ingredients are read back as the onboarding chips they came from."""
+
+    def test_saved_labels_come_back_in_their_lists(self, test_client, authenticated_user, onboarding_taxonomy):
+        """Each list returns the chips that were saved to it."""
+        _put_labels(test_client, avoid=["Dairy"], suspect=["Gluten"], safe=["Coffee"])
+
+        response = test_client.get("/users/me/ingredients/labels")
+
+        assert response.status_code == 200, response.text
+        assert response.json() == {"avoid": ["Dairy"], "suspect": ["Gluten"], "safe": ["Coffee"]}
+
+    def test_nothing_saved_returns_empty_lists(self, test_client, authenticated_user, onboarding_taxonomy):
+        """All three keys are present when the user hasn't saved anything."""
+        body = test_client.get("/users/me/ingredients/labels").json()
+
+        assert body == {"avoid": [], "suspect": [], "safe": []}
+
+    def test_a_group_partly_taken_by_avoid_still_shows_as_safe(
+        self, test_client, authenticated_user, onboarding_taxonomy
+    ):
+        """Red meat stays a safe chip even though avoided pork took one of its ingredients."""
+        _put_labels(test_client, avoid=["Pork"], safe=["Red meat"])
+
+        body = test_client.get("/users/me/ingredients/labels").json()
+
+        assert body["avoid"] == ["Pork"]
+        assert body["safe"] == ["Red meat"]
+
+    def test_a_partly_saved_group_is_not_listed(self, test_client, authenticated_user, onboarding_taxonomy, db_session):
+        """A group only shows when every one of its ingredients is saved in that list."""
+        beef = db_session.query(Ingredient).filter_by(slug="beef").one()
+        _put(test_client, safe=[beef.id])
+
+        body = test_client.get("/users/me/ingredients/labels").json()
+
+        assert "Red meat" not in body["safe"]
+
+    def test_saving_the_returned_labels_keeps_the_same_ingredients(
+        self, test_client, authenticated_user, onboarding_taxonomy
+    ):
+        """Reading labels and saving them straight back changes nothing."""
+        _put_labels(test_client, avoid=["Pork"], suspect=["Coffee"], safe=["Red meat", "Dairy"])
+        before = test_client.get("/users/me/ingredients").json()
+
+        labels = test_client.get("/users/me/ingredients/labels").json()
+        _put_labels(test_client, **labels)
+
+        assert test_client.get("/users/me/ingredients").json() == before
+
+
 class TestOnboardingDisease:
     """Finishing onboarding writes disease, including an empty list."""
 
