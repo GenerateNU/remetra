@@ -7,7 +7,10 @@ from models.ingredient import Ingredient
 
 _AUDIO = {"file": ("meal.m4a", b"fake-audio", "audio/mp4")}
 _TAXONOMY = ["pasta", "garlic", "parmesan"]
-_PARSED = '{"transcript": "pasta with garlic and parmesan", "name": "Pasta", "ingredients": ["pasta", "garlic", "parmesan", "unicorn"]}'
+_PARSED = (
+    '{"transcript": "pasta with garlic and parmesan", "name": "Pasta", '
+    '"ingredients": ["pasta", "garlic", "parmesan", "unicorn"]}'
+)
 
 
 class TestVoiceRouter:
