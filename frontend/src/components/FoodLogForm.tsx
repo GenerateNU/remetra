@@ -9,6 +9,7 @@ import { useState, useEffect, useRef } from "react";
 import { View, Text, TouchableOpacity, TextInput, type TextInputInstance } from "react-native";
 import { ArrowLeft, Mic, ScanBarcode } from "lucide-react-native";
 import { VoiceLogSheet } from "./voice/VoiceLogSheet";
+import { useVoiceSheet } from "./voice/useVoiceSheet";
 import { LogDateTimePicker } from "./LogDateTimePicker";
 
 export type { FoodPrefill };
@@ -63,15 +64,7 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
     }
   }
   const [notes, setNotes] = useState("");
-  // The voice sheet stays mounted while it slides closed and is removed once it's gone (#228).
-  // `key` changes on every open, so each one starts fresh.
-  const [voiceSheet, setVoiceSheet] = useState<{ phase: "closed" | "open" | "closing"; key: number }>({
-    phase: "closed",
-    key: 0,
-  });
-  const openVoiceSheet = () => setVoiceSheet((v) => ({ phase: "open", key: v.key + 1 }));
-  const closeVoiceSheet = () => setVoiceSheet((v) => (v.phase === "open" ? { ...v, phase: "closing" } : v));
-  const voiceSheetGone = () => setVoiceSheet((v) => (v.phase === "closing" ? { ...v, phase: "closed" } : v));
+  const voiceSheet = useVoiceSheet();
   const searchInputRef = useRef<TextInputInstance>(null);
 
   const filtered = foods.filter((f) =>
@@ -80,7 +73,7 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
 
   // "Type it instead" from the voice sheet: back to search with the keyboard up
   const handleTypeInstead = () => {
-    closeVoiceSheet();
+    voiceSheet.close();
     setTimeout(() => searchInputRef.current?.focus(), 350);
   };
 
@@ -92,7 +85,7 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
 
   // Voice only fills in the form: the parsed meal opens as a new meal to review, edit and log
   const handleVoiceParsed = (meal: { name: string; ingredients: string[] }) => {
-    closeVoiceSheet();
+    voiceSheet.close();
     setSelectedFood(null);
     setIsCustom(true);
     setCustomName(meal.name);
@@ -185,7 +178,7 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
           <View className="flex-row gap-2 mb-4">
             <TouchableOpacity
               className="flex-1 items-center justify-center rounded-[18px] py-3 bg-remetra-line-subtle"
-              onPress={openVoiceSheet}
+              onPress={voiceSheet.open}
               activeOpacity={0.6}
               accessibilityLabel="Say it"
             >
@@ -313,14 +306,14 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
         </>
       )}
 
-      {voiceSheet.phase !== "closed" && (
+      {voiceSheet.mounted && (
         <VoiceLogSheet
           key={voiceSheet.key}
-          visible={voiceSheet.phase === "open"}
-          onClose={closeVoiceSheet}
+          visible={voiceSheet.visible}
+          onClose={voiceSheet.close}
           onTypeInstead={handleTypeInstead}
           onParsed={handleVoiceParsed}
-          onDismissed={voiceSheetGone}
+          onDismissed={voiceSheet.dismissed}
         />
       )}
     </View>

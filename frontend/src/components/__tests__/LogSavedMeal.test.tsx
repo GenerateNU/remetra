@@ -10,12 +10,26 @@ jest.mock('../../auth/clerkSession', () => ({ clerkSignIn: jest.fn(), clerkSignU
 jest.mock('../LogTimeRow', () => ({ TimeRow: () => null }));
 // expo-audio has no native module under jest, so the voice sheet is a stand-in that "hears" honey and milk
 jest.mock('../voice/VoiceLogSheet', () => {
-  const { Pressable, Text } = require('react-native');
+  const { Pressable, Text, View } = require('react-native');
   return {
-    VoiceLogSheet: ({ onParsed }: { onParsed: (meal: { name: string; ingredients: string[] }) => void }) => (
-      <Pressable onPress={() => onParsed({ name: 'Oats', ingredients: ['honey', 'Milk'] })}>
-        <Text>finish voice</Text>
-      </Pressable>
+    VoiceLogSheet: ({
+      visible,
+      onParsed,
+      onDismissed,
+    }: {
+      visible: boolean;
+      onParsed: (meal: { name: string; ingredients: string[] }) => void;
+      onDismissed: () => void;
+    }) => (
+      <View>
+        <Text>{visible ? 'voice sheet open' : 'voice sheet closing'}</Text>
+        <Pressable onPress={() => onParsed({ name: 'Oats', ingredients: ['honey', 'Milk'] })}>
+          <Text>finish voice</Text>
+        </Pressable>
+        <Pressable onPress={onDismissed}>
+          <Text>sheet gone</Text>
+        </Pressable>
+      </View>
     ),
   };
 });
@@ -140,6 +154,24 @@ test('Say it adds what was said as picked extras, skipping what is already in th
 
   expect(screen.getByRole('checkbox', { name: 'honey' }).props.accessibilityState).toEqual({ checked: true });
   expect(screen.queryByRole('checkbox', { name: 'Milk' })).toBeNull();
+});
+
+// #220/#228: pulling a Modal out while iOS is still showing it can freeze the app,
+// so the voice sheet slides closed first and is only removed once it's gone
+test('the voice sheet closes before it is removed', () => {
+  renderSheet();
+
+  fireEvent.press(screen.getByLabelText('Say it'));
+  expect(screen.getByText('voice sheet open')).toBeTruthy();
+
+  fireEvent.press(screen.getByText('finish voice'));
+  expect(screen.getByText('voice sheet closing')).toBeTruthy();
+
+  fireEvent.press(screen.getByText('sheet gone'));
+  expect(screen.queryByText('voice sheet closing')).toBeNull();
+
+  fireEvent.press(screen.getByLabelText('Say it'));
+  expect(screen.getByText('voice sheet open')).toBeTruthy();
 });
 
 describe('name', () => {

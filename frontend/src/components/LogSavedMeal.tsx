@@ -12,6 +12,7 @@ import { useUIStore } from '../store/uiStore';
 import { foodLogService } from '../api/food_log_service';
 import type { FoodItem, FoodLogEntry } from '../types/logs';
 import { VoiceLogSheet } from './voice/VoiceLogSheet';
+import { useVoiceSheet } from './voice/useVoiceSheet';
 
 const MAX_EXTRAS = 4;
 
@@ -72,7 +73,8 @@ export function LogSavedMeal({ food, initialTimestamp, initialDraft, onScan, onC
   const [name, setName] = useState(initialDraft?.name ?? food?.name ?? '');
   const [servings, setServings] = useState(initialDraft?.servings ?? '1');
   const [notes, setNotes] = useState(initialDraft?.notes ?? '');
-  const [voiceVisible, setVoiceVisible] = useState(false);
+  // Stays mounted while it slides closed, so iOS can't leave a frozen layer behind (#220, #228)
+  const voiceSheet = useVoiceSheet();
   const servingsProblem = servingsError(servings);
 
   const visible = food !== null;
@@ -102,7 +104,7 @@ export function LogSavedMeal({ food, initialTimestamp, initialDraft, onScan, onC
 
   // Said ingredients come in as extras, already picked. One that's already a chip just gets picked.
   const addSaidIngredients = (meal: { ingredients: string[] }) => {
-    setVoiceVisible(false);
+    voiceSheet.close();
     const chips = [...extraChips];
     const picked = [...selectedExtras];
     for (const raw of meal.ingredients) {
@@ -209,7 +211,7 @@ export function LogSavedMeal({ food, initialTimestamp, initialDraft, onScan, onC
               </Text>
 
               <View className="mt-4 flex-row gap-3">
-                <ActionTile Icon={Mic} label="Say it" onPress={() => setVoiceVisible(true)} />
+                <ActionTile Icon={Mic} label="Say it" onPress={voiceSheet.open} />
                 <ActionTile Icon={ScanBarcode} label="Scan" onPress={() => onScan(draft())} />
               </View>
 
@@ -311,12 +313,14 @@ export function LogSavedMeal({ food, initialTimestamp, initialDraft, onScan, onC
         </View>
       </KeyboardAvoider>
 
-      {voiceVisible && (
+      {voiceSheet.mounted && (
         <VoiceLogSheet
-          visible
-          onClose={() => setVoiceVisible(false)}
-          onTypeInstead={() => setVoiceVisible(false)}
+          key={voiceSheet.key}
+          visible={voiceSheet.visible}
+          onClose={voiceSheet.close}
+          onTypeInstead={voiceSheet.close}
           onParsed={addSaidIngredients}
+          onDismissed={voiceSheet.dismissed}
         />
       )}
     </Modal>
