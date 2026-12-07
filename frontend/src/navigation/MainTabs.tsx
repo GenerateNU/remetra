@@ -2,7 +2,7 @@ import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { TodayScreen } from '../screens/main/TodayScreen';
 import { CookbookScreen } from '../screens/main/CookbookScreen';
-import { AnalysisScreen } from '../screens/main/AnalysisScreen';
+import { WeeklyResultsScreen } from '../screens/main/WeeklyResultsScreen';
 import { ProfileScreen } from '../screens/main/ProfileScreen';
 import LogEntryModal from '../components/LogEntryModal';
 import { useOpenLogOnScan } from '../hooks/useOpenLogOnScan';
@@ -13,7 +13,7 @@ import { TodayTabBar } from './TodayTabBar';
 export type MainTabParamList = {
   Today: undefined;
   Cookbook: undefined;
-  Analysis: undefined; // shown as "Insights"
+  Insights: undefined;
   Profile: undefined;
 };
 
@@ -44,7 +44,7 @@ export function MainTabs() {
       <Tab.Navigator initialRouteName="Today" tabBar={(props) => <TodayTabBar {...props} />} screenOptions={{ headerShown: false }}>
         <Tab.Screen name="Today" component={TodayScreen} />
         <Tab.Screen name="Cookbook" component={CookbookScreen} />
-        <Tab.Screen name="Analysis" component={AnalysisScreen} />
+        <Tab.Screen name="Insights" component={WeeklyResultsScreen} />
         <Tab.Screen name="Profile" component={ProfileScreen} />
       </Tab.Navigator>
     </>

@@ -3,6 +3,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { MainTabs } from '../MainTabs';
 import { BarcodeScannerScreen } from '../../components/BarcodeScannerScreen';
 import { CorrelationsScreen } from '../../screens/main/CorrelationsScreen';
+import { SymptomsOverTimeScreen } from '../../screens/main/SymptomsOverTimeScreen';
 import { AboutScreen } from '../../screens/main/AboutScreen';
 import { EditWeightScreen } from '../../screens/main/EditWeightScreen';
 import { EditConditionsScreen } from '../../screens/main/EditConditionsScreen';
@@ -26,6 +27,7 @@ export type MainStackParamList = {
   BarcodeScanner: { onScanned?: (food: { name: string; ingredients: string[] }) => void };
   Correlations: { initialSymptomId?: string } | undefined;
   AskRemetra: { entry?: AskEntry } | undefined;
+  SymptomsOverTime: undefined;
   About: undefined;
   EditWeight: undefined;
   EditConditions: undefined;
@@ -60,6 +62,7 @@ export const MainStack = () => (
     <Stack.Screen name="FoodDetails" component={FoodDetailsScreen} options={{ gestureEnabled: true }} />
     <Stack.Screen name="Correlations" component={CorrelationsScreen} />
     <Stack.Screen name="AskRemetra" component={AskRemetraScreen} options={{ gestureEnabled: true }} />
+    <Stack.Screen name="SymptomsOverTime" component={SymptomsOverTimeScreen} options={{ gestureEnabled: true }} />
     <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen} options={{ gestureEnabled: true }} />
     <Stack.Screen name="EditFoods" component={EditFoodsScreen} options={{ gestureEnabled: true }} />
     <Stack.Screen
