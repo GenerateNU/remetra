@@ -33,8 +33,8 @@ from routers.symptom_router import router as symptom_router
 from routers.tag_router import router as tag_router
 from routers.user_ingredient_router import router as user_ingredient_router
 from routers.voice_router import router as voice_router
-from services.nightly_scheduler import nightly_loop, scheduler_enabled
 from routers.weekly_results_router import router as weekly_results_router
+from services.nightly_scheduler import nightly_loop, scheduler_enabled
 
 logger = logging.getLogger(__name__)
 
