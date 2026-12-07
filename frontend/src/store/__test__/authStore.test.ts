@@ -243,6 +243,72 @@ describe("AuthStore navigation states", () => {
   });
 });
 
+describe("isSigningIn (keeps the auth screen up while /auth/me is in flight)", () => {
+  beforeEach(() => {
+    resetStore();
+    jest.clearAllMocks();
+    mockClerkSignIn.mockResolvedValue(undefined);
+    mockClerkFinishSignUp.mockResolvedValue(undefined);
+    mockGetMe.mockResolvedValue({
+      username: "testuser",
+      email: "testuser@example.com",
+      timezone: "America/New_York",
+      disease: ["IBS"],
+    });
+  });
+
+  test("stays true after the Clerk sign-in until /auth/me answers", async () => {
+    let resolveMe: (value: unknown) => void = () => {};
+    mockGetMe.mockReturnValue(new Promise((resolve) => { resolveMe = resolve; }));
+
+    const pending = useAuthStore.getState().login({ username: "testuser", password: "password123" });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(mockClerkSignIn).toHaveBeenCalled();
+    expect(useAuthStore.getState().isSigningIn).toBe(true);
+
+    resolveMe({ username: "testuser", email: "testuser@example.com", timezone: "America/New_York", disease: ["IBS"] });
+    await pending;
+
+    expect(useAuthStore.getState().isSigningIn).toBe(false);
+    expect(useAuthStore.getState().hasCompletedOnboarding).toBe(true);
+  });
+
+  test("clears when login fails", async () => {
+    mockClerkSignIn.mockRejectedValue(new Error("Incorrect username or password"));
+
+    await expect(
+      useAuthStore.getState().login({ username: "bad", password: "wrong" })
+    ).rejects.toThrow();
+
+    expect(useAuthStore.getState().isSigningIn).toBe(false);
+  });
+
+  test("clears when /auth/me fails after Clerk signed in", async () => {
+    mockGetMe.mockRejectedValue(new Error("offline"));
+
+    await expect(
+      useAuthStore.getState().login({ username: "testuser", password: "password123" })
+    ).rejects.toThrow("offline");
+
+    expect(useAuthStore.getState().isSigningIn).toBe(false);
+  });
+
+  test("is set during finishSignUp and cleared after", async () => {
+    let resolveMe: (value: unknown) => void = () => {};
+    mockGetMe.mockReturnValue(new Promise((resolve) => { resolveMe = resolve; }));
+
+    const pending = useAuthStore.getState().finishSignUp();
+    expect(useAuthStore.getState().isSigningIn).toBe(true);
+
+    resolveMe({ username: "testuser", email: "testuser@example.com", timezone: "America/New_York" });
+    await pending;
+
+    expect(useAuthStore.getState().isSigningIn).toBe(false);
+  });
+});
+
 describe("timezone at sign-in", () => {
   const me = { username: "testuser", email: "testuser@example.com" };
 

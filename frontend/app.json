@@ -40,7 +40,8 @@
       "expo-secure-store",
       "expo-web-browser",
       "expo-sharing",
-      "expo-notifications"
+      "expo-notifications",
+      "expo-audio"
     ],
     "extra": {
       "eas": {

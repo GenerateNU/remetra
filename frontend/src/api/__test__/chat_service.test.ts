@@ -36,6 +36,49 @@ describe('chatService (live POST /chat)', () => {
     expect(reply.blocks).toEqual([{ type: 'text', text: 'I can’t say whether that food is a trigger.' }]);
   });
 
+  it('maps answer, then cards, then suggestions, and skips unknown cards', async () => {
+    mockPost.mockResolvedValue({
+      data: {
+        answer: 'Onion & garlic family showed up in your week 3 update.',
+        kind: 'answer',
+        cards: [
+          { type: 'recipe', title: 'Skip me' },
+          { type: 'insight', title: 'Onion & garlic family', evidence: ['Tue · pasta'] },
+          {
+            type: 'draft_food',
+            food: 'Turkey sandwich',
+            meal: 'Lunch',
+            loggedAt: '2026-10-20T17:00:00.000Z',
+            ingredients: ['turkey', 'bread'],
+          },
+          {
+            type: 'symptom_entry',
+            feeling: 'Bloating',
+            where: 'Stomach',
+            intensity: 4,
+            startedAt: '2026-10-20T18:00:00.000Z',
+            status: 'saved',
+          },
+        ],
+        suggestions: ['Why might this happen?', 'What can I do next?'],
+      },
+    });
+
+    const reply = await chatService.createSession().send('Explain my latest insight');
+
+    expect(reply.blocks.map((block) => block.type)).toEqual(['text', 'card', 'card', 'card', 'suggestions']);
+    expect(reply.blocks[1]).toMatchObject({ type: 'card', card: { type: 'insight', title: 'Onion & garlic family' } });
+    expect(reply.blocks[2]).toMatchObject({
+      type: 'card',
+      card: { type: 'draft_food', ingredients: ['turkey', 'bread'], status: 'draft' },
+    });
+    expect(reply.blocks[3]).toMatchObject({ type: 'card', card: { type: 'symptom_entry', status: 'draft' } });
+    expect(reply.blocks[4]).toEqual({
+      type: 'suggestions',
+      items: ['Why might this happen?', 'What can I do next?'],
+    });
+  });
+
   it('shows emergency replies in the safety banner with the backend text', async () => {
     mockPost.mockResolvedValue({ data: { answer: 'Please call 911 now.', kind: 'emergency' } });
 

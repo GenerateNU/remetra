@@ -1,6 +1,6 @@
 import { apiClient, ApiError } from './client';
 import { createMockChatEngine, SAFETY_CARD } from './mock_chat_engine';
-import type { ChatReply } from '../types/chat';
+import type { ChatCard, ChatReply, ReplyBlock } from '../types/chat';
 
 // Ask Remetra talks to POST /chat. In dev builds only, EXPO_PUBLIC_CHAT_MOCK=true swaps in the local mock,
 // which walks through every Ask Remetra design (cards, drafts, recipes) with demo data. Release builds
@@ -19,17 +19,104 @@ const ERROR_MESSAGES = {
 interface ChatApiResponse {
   answer: string;
   kind: 'answer' | 'emergency' | 'refused';
+  cards?: unknown[];
+  suggestions?: unknown;
 }
 
 export interface ChatSession {
   send: (message: string) => Promise<ChatReply>;
 }
 
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function count(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/** Cards the live /chat reply can render. Anything else is skipped. */
+function parseCard(raw: unknown): ChatCard | null {
+  if (!isRecord(raw) || typeof raw.type !== 'string') return null;
+
+  switch (raw.type) {
+    case 'insight':
+      if (typeof raw.title !== 'string') return null;
+      return { type: 'insight', title: raw.title, evidence: stringList(raw.evidence) };
+    case 'summary': {
+      if (typeof raw.eyebrow !== 'string' || typeof raw.title !== 'string' || typeof raw.disclaimer !== 'string') {
+        return null;
+      }
+      if (!Array.isArray(raw.sections)) return null;
+      const sections = raw.sections.flatMap((item) => {
+        if (!isRecord(item) || typeof item.title !== 'string' || typeof item.body !== 'string') return [];
+        return [{ title: item.title, body: item.body }];
+      });
+      return { type: 'summary', eyebrow: raw.eyebrow, title: raw.title, sections, disclaimer: raw.disclaimer };
+    }
+    case 'weekly_update': {
+      if (typeof raw.eyebrow !== 'string' || typeof raw.title !== 'string' || !isRecord(raw.counts)) return null;
+      const likelyTrigger = count(raw.counts.likelyTrigger);
+      const looksFine = count(raw.counts.looksFine);
+      const stillLearning = count(raw.counts.stillLearning);
+      if (likelyTrigger == null || looksFine == null || stillLearning == null) return null;
+      return {
+        type: 'weekly_update',
+        eyebrow: raw.eyebrow,
+        title: raw.title,
+        counts: { likelyTrigger, looksFine, stillLearning },
+      };
+    }
+    case 'next_update':
+      if (typeof raw.label !== 'string' || typeof raw.when !== 'string') return null;
+      return { type: 'next_update', label: raw.label, when: raw.when };
+    case 'likely_trigger_tag':
+      return { type: 'likely_trigger_tag' };
+    case 'draft_food': {
+      if (typeof raw.food !== 'string' || typeof raw.meal !== 'string' || typeof raw.loggedAt !== 'string') return null;
+      const ingredients = raw.ingredients == null ? undefined : stringList(raw.ingredients);
+      return { type: 'draft_food', food: raw.food, meal: raw.meal, loggedAt: raw.loggedAt, ingredients, status: 'draft' };
+    }
+    case 'symptom_entry':
+      if (
+        typeof raw.feeling !== 'string' ||
+        typeof raw.where !== 'string' ||
+        typeof raw.intensity !== 'number' ||
+        typeof raw.startedAt !== 'string'
+      ) {
+        return null;
+      }
+      return {
+        type: 'symptom_entry',
+        feeling: raw.feeling,
+        where: raw.where,
+        intensity: raw.intensity,
+        startedAt: raw.startedAt,
+        status: 'draft',
+      };
+    default:
+      return null;
+  }
+}
+
 export function toChatReply(data: ChatApiResponse): ChatReply {
   if (data.kind === 'emergency') {
     return { kind: 'emergency', blocks: [{ type: 'card', card: { ...SAFETY_CARD, body: data.answer } }] };
   }
-  return { kind: data.kind, blocks: [{ type: 'text', text: data.answer }] };
+
+  const blocks: ReplyBlock[] = [{ type: 'text', text: data.answer }];
+  for (const raw of data.cards ?? []) {
+    const card = parseCard(raw);
+    if (card) blocks.push({ type: 'card', card });
+  }
+  const suggestions = stringList(data.suggestions);
+  if (suggestions.length > 0) blocks.push({ type: 'suggestions', items: suggestions });
+  return { kind: data.kind, blocks };
 }
 
 function toChatError(err: any): ApiError {

@@ -5,7 +5,7 @@ import { useUIStore } from '../../store/uiStore';
 
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
 
-const routes = ['Today', 'Cookbook', 'Analysis', 'Profile'].map((name) => ({ key: `${name}-key`, name, params: undefined }));
+const routes = ['Today', 'Cookbook', 'Insights', 'Profile'].map((name) => ({ key: `${name}-key`, name, params: undefined }));
 
 function renderBar(index: number) {
   const navigation = { emit: jest.fn(() => ({ defaultPrevented: false })), navigate: jest.fn() };
@@ -37,7 +37,7 @@ test('pressing another tab navigates to it', () => {
 
   fireEvent.press(screen.getByLabelText('Insights'));
 
-  expect(navigation.navigate).toHaveBeenCalledWith('Analysis', undefined);
+  expect(navigation.navigate).toHaveBeenCalledWith('Insights', undefined);
 });
 
 test('floats over the screens and reports its height, so they can pad for it', () => {

@@ -29,30 +29,60 @@ describe('AskRemetraScreen with the chat API (POST /chat, client mocked)', () =>
     useAuthStore.setState((state) => ({ user: { ...state.user, name: 'Nicole' } }));
   });
 
-  it('offers starters the backend can answer instead of the demo flows', () => {
+  it('offers the same suggestion chips in live mode', () => {
     render(<AskRemetraScreen />);
 
-    expect(screen.getByText('What do my logs show about triggers so far?')).toBeTruthy();
-    expect(screen.getByText('Check my logging')).toBeTruthy();
+    expect(screen.getByText('Explain my latest insight')).toBeTruthy();
+    expect(screen.getByText('Summarize my week')).toBeTruthy();
     expect(screen.queryByText('I had a turkey sandwich around 1')).toBeNull();
-    expect(screen.queryByText('What could I order at a Thai place?')).toBeNull();
+    expect(screen.queryByText('Understand my insights')).toBeNull();
   });
 
-  it('sends a starter to POST /chat and shows the answer', async () => {
+  it('sends a suggestion to POST /chat and shows the answer', async () => {
     mockPost.mockResolvedValue({
       data: { answer: 'Okay so, your logs don’t show any triggers yet. Keep logging, you’ve got this.', kind: 'answer' },
     });
     render(<AskRemetraScreen />);
 
-    fireEvent.press(screen.getByText('Understand my insights'));
+    fireEvent.press(screen.getByText('Explain my latest insight'));
 
     expect(await screen.findByText(/your logs don’t show any triggers yet/)).toBeTruthy();
     expect(screen.getByText('From your insights')).toBeTruthy();
     expect(mockPost).toHaveBeenCalledWith(
       '/chat',
-      { question: 'What do my logs show about triggers so far?' },
+      { question: 'Explain my latest insight' },
       expect.anything()
     );
+  });
+
+  it('renders insight and draft cards from a live reply', async () => {
+    mockPost.mockResolvedValue({
+      data: {
+        answer: 'Here’s the entry. Check it and save.',
+        kind: 'answer',
+        cards: [
+          {
+            type: 'symptom_entry',
+            feeling: 'Bloating',
+            where: 'Stomach',
+            intensity: 4,
+            startedAt: '2026-10-20T18:00:00.000Z',
+            status: 'draft',
+          },
+        ],
+        suggestions: ['What can I do next?'],
+      },
+    });
+    render(<AskRemetraScreen />);
+
+    fireEvent.changeText(screen.getByLabelText('Message Remetra'), 'Felt bloated');
+    fireEvent.press(screen.getByLabelText('Send'));
+
+    expect(await screen.findByText('Symptom entry')).toBeTruthy();
+    expect(screen.getByText('Bloating')).toBeTruthy();
+    expect(screen.getByText('Save to log')).toBeTruthy();
+    expect(screen.getByText('What can I do next?')).toBeTruthy();
+    expect(screen.queryByText('Saved to today’s log')).toBeNull();
   });
 
   it('shows a readable message when the chatbot is unavailable', async () => {

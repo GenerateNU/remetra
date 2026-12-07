@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Platform, Share, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -49,8 +49,14 @@ export function SummaryCard({ card, onCopied }: { card: SummaryCardData; onCopie
     setError(null);
     try {
       const { uri } = await Print.printToFileAsync({ html: summaryToHtml(card) });
-      if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing unavailable');
-      await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: card.title });
+      if (Platform.OS === 'ios') {
+        // expo-sharing anchors the sheet even on iPhone, which iOS 26 shows as a small popover in the corner.
+        // React Native's Share leaves the anchor off on iPhone, so the share sheet opens full width.
+        await Share.share({ url: uri, title: card.title });
+      } else {
+        if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing unavailable');
+        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: card.title });
+      }
     } catch {
       setError('Couldn’t create the PDF. Try copying the text instead.');
     } finally {

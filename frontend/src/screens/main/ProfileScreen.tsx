@@ -178,8 +178,19 @@ export function ProfileScreen() {
               right={{ kind: 'value', text: user.weight != null ? `${user.weight} lbs` : '—' }}
               onPress={() => navigation.navigate('EditWeight')}
             />
-            <ListRow Icon={Cake} title="Date of birth" right={{ kind: 'value', text: formatDob(user.dob) || '—' }} />
-            <ListRow Icon={User} title="Gender" right={{ kind: 'value', text: user.gender ?? '—' }} last />
+            <ListRow
+              Icon={Cake}
+              title="Date of birth"
+              right={{ kind: 'value', text: formatDob(user.dob) || '—' }}
+              onPress={() => navigation.navigate('EditDob')}
+            />
+            <ListRow
+              Icon={User}
+              title="Gender"
+              right={{ kind: 'value', text: user.gender ?? '—' }}
+              onPress={() => navigation.navigate('EditGender')}
+              last
+            />
           </Card>
         </View>
 
