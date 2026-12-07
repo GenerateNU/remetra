@@ -2,8 +2,8 @@
  * Building blocks for the bottom-sheet logging flows (Figma "Logging / …" frames):
  * the sheet itself, heading, pill buttons, solid chips, the time row and the mic badges.
  */
-import { ReactNode } from 'react';
-import { ActivityIndicator, Modal, Pressable, Text, View } from 'react-native';
+import { ReactNode, useCallback, useEffect, useRef } from 'react';
+import { ActivityIndicator, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import { Prata_400Regular } from '@expo-google-fonts/prata';
 import { Figtree_400Regular, Figtree_600SemiBold } from '@expo-google-fonts/figtree';
@@ -12,6 +12,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LogDateTimePicker } from '../LogDateTimePicker';
 
 const TEXT_PRIMARY = '#3b2a24';
+
+// When to give up waiting for the Modal's onDismiss. iOS reports it when the slide-out ends, so
+// that's only a safety net there; elsewhere it's a little longer than the slide-out itself.
+const DISMISS_FALLBACK_MS = Platform.OS === 'ios' ? 1500 : 450;
 
 const BUTTON_SHADOW = {
   shadowColor: '#63311F',
@@ -26,19 +30,56 @@ export function BottomSheet({
   onClose,
   children,
   fullHeight = false,
+  onDismissed,
 }: {
   visible: boolean;
   onClose: () => void;
   children: ReactNode;
   /** Voice sheets fill the screen below the status bar; others size to their content */
   fullHeight?: boolean;
+  /**
+   * Called once the sheet has finished closing after `visible` turns false. Unmount the sheet
+   * here rather than straight away: removing a Modal that iOS is still showing (especially one
+   * stacked on another Modal) can leave an invisible layer that blocks every touch (#220).
+   */
+  onDismissed?: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const dismissed = useRef(onDismissed);
+  // Starts true so a sheet that mounts hidden doesn't report a close it never had
+  const reported = useRef(true);
+  useEffect(() => {
+    dismissed.current = onDismissed;
+  }, [onDismissed]);
+
+  // Once per close, whichever comes first: iOS's onDismiss or the fallback timer
+  const reportDismissed = useCallback(() => {
+    if (reported.current) return;
+    reported.current = true;
+    dismissed.current?.();
+  }, []);
+
+  // Start the fallback when the sheet starts closing
+  useEffect(() => {
+    if (visible) {
+      reported.current = false;
+      return;
+    }
+    const timer = setTimeout(reportDismissed, DISMISS_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [visible, reportDismissed]);
+
   // Cached by expo-font, so this is free once any screen has loaded them
   const [fontsLoaded, fontError] = useFonts({ Prata_400Regular, Figtree_400Regular, Figtree_600SemiBold });
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      onDismiss={reportDismissed}
+    >
       <View className="flex-1 justify-end bg-black/30">
         <Pressable className="flex-1" accessibilityLabel="Close" onPress={onClose} />
         <View

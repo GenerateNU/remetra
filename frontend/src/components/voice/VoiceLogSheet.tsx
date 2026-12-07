@@ -42,9 +42,11 @@ interface Props {
   onTypeInstead: () => void;
   /** The recording was understood: hand the meal to the food form, prefilled */
   onParsed: (meal: { name: string; ingredients: string[] }) => void;
+  /** The sheet has finished closing: safe to unmount it now (see BottomSheet) */
+  onDismissed?: () => void;
 }
 
-export function VoiceLogSheet({ visible, onClose, onTypeInstead, onParsed }: Props) {
+export function VoiceLogSheet({ visible, onClose, onTypeInstead, onParsed, onDismissed }: Props) {
   const recorder = useAudioRecorder(RECORDING_OPTIONS);
   const [step, setStep] = useState<VoiceStep>('checking');
   const [errorText, setErrorText] = useState(DIDNT_CATCH_SUBTITLE);
@@ -52,7 +54,14 @@ export function VoiceLogSheet({ visible, onClose, onTypeInstead, onParsed }: Pro
   // Bumped on cancel/close so a parse that finishes late is ignored
   const attempt = useRef(0);
 
+  // The sheet stays mounted while it slides closed; nothing may start the mic then
+  const open = useRef(visible);
+  useEffect(() => {
+    open.current = visible;
+  }, [visible]);
+
   const startListening = useCallback(async () => {
+    if (!open.current) return;
     try {
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
@@ -77,7 +86,7 @@ export function VoiceLogSheet({ visible, onClose, onTypeInstead, onParsed }: Pro
     [applyPermission]
   );
 
-  // The parent mounts this sheet each time it opens, so state starts fresh
+  // The parent mounts a fresh sheet each time it opens, so state starts fresh
   useEffect(() => {
     let active = true;
     getRecordingPermissionsAsync().then((permission) => {
@@ -116,6 +125,18 @@ export function VoiceLogSheet({ visible, onClose, onTypeInstead, onParsed }: Pro
     }, 120);
     return () => clearInterval(timer);
   }, [step, recorder]);
+
+  // Never leave the mic on, however the sheet goes away
+  useEffect(
+    () => () => {
+      try {
+        if (recorder.isRecording) recorder.stop().catch(() => {});
+      } catch {
+        // already stopped or released
+      }
+    },
+    [recorder]
+  );
 
   const stopIfRecording = async () => {
     if (recorder.isRecording) {
@@ -177,7 +198,7 @@ export function VoiceLogSheet({ visible, onClose, onTypeInstead, onParsed }: Pro
   };
 
   return (
-    <BottomSheet visible={visible} onClose={close} fullHeight>
+    <BottomSheet visible={visible} onClose={close} onDismissed={onDismissed} fullHeight>
       {step === 'permission' && (
         <Screen
           title="Log meals by voice"

@@ -11,7 +11,7 @@ import { useUIStore } from '../store/uiStore';
 const TABS: Record<string, { label: string; Icon: LucideIcon }> = {
   Today: { label: 'Today', Icon: Sun },
   Cookbook: { label: 'Cookbook', Icon: ChefHat },
-  Analysis: { label: 'Insights', Icon: Sprout },
+  Insights: { label: 'Insights', Icon: Sprout },
   Profile: { label: 'Profile', Icon: User },
 };
 
