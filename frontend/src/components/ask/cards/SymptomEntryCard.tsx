@@ -1,6 +1,9 @@
 import { Text, View } from 'react-native';
-import { ButtonRow, CardShell, ErrorNote, Eyebrow, FieldRow, FieldValue, SavedBanner } from './CardParts';
-import { PillButton } from '../PillButton';
+import { Droplet } from 'lucide-react-native';
+import { ButtonRow, ErrorNote, SavedBanner } from './CardParts';
+import { InsightBody, InsightTitle } from '../../weekly/InsightParts';
+import { SmallButton } from '../../today/TodayParts';
+import { colors } from '../../../theme/palette';
 import { formatClockTime } from '../../../utils/time';
 import type { ChatCard } from '../../../types/chat';
 
@@ -12,14 +15,17 @@ function IntensityBars({ value }: { value: number }) {
       {Array.from({ length: MAX_INTENSITY }, (_, index) => (
         <View
           key={index}
-          className={`h-2.5 w-1.5 rounded-sm ${index < value ? 'bg-remetra-primary' : 'bg-remetra-intensity-off'}`}
+          className={`h-2.5 w-1.5 rounded-sm ${index < value ? 'bg-remetra-plum' : 'bg-remetra-plum-wash'}`}
         />
       ))}
     </View>
   );
 }
 
-/** Figma "Ask / Symptom entry". Stays a draft until the user saves or edits it. */
+/**
+ * Ask symptom entry. Figma has no frame for it, so it follows the Ask "Insight card" (node 7305:846) for layout and
+ * the Today "Log entry row" for colour: symptoms are plum with a drop. Stays a draft until the user saves or edits it.
+ */
 export function SymptomEntryCard({
   card,
   onSave,
@@ -32,41 +38,53 @@ export function SymptomEntryCard({
   const saving = card.status === 'saving';
   const saved = card.status === 'saved';
   return (
-    <CardShell strongBorder>
+    <View className="w-full gap-[12px] rounded-[24px] border-[0.5px] border-remetra-chip-line bg-white p-[20px]">
       <View className="flex-row items-center justify-between">
-        <Eyebrow>Symptom entry</Eyebrow>
+        <View className="flex-row items-center gap-[8px] rounded-full bg-remetra-plum-wash px-[12px] py-[4px]">
+          <Droplet size={14} color={colors['remetra-plum']} strokeWidth={1.5} />
+          <Text className="font-figtree-semibold text-[12px] leading-[16px] tracking-[0.12px] text-remetra-plum">
+            Symptom entry
+          </Text>
+        </View>
         {!saved && (
-          <View className="rounded-full bg-remetra-line-subtle px-2.5 py-1">
-            <Text className="font-figtree-semibold text-[12px] text-remetra-text-secondary">Not saved yet</Text>
-          </View>
+          <Text className="font-figtree text-[12px] leading-[16px] text-remetra-text-tertiary">Not saved yet</Text>
         )}
       </View>
-      <FieldRow first label="Feeling">
-        <FieldValue>{card.feeling}</FieldValue>
-      </FieldRow>
-      <FieldRow first={false} label="Where">
-        <FieldValue>{card.where}</FieldValue>
-      </FieldRow>
+
+      <View className="gap-[4px]">
+        <InsightTitle>{card.feeling}</InsightTitle>
+        <InsightBody>{`${card.where} · started ${formatClockTime(card.startedAt)}`}</InsightBody>
+      </View>
+
       <View
         accessible
         accessibilityLabel={`How strong: ${card.intensity} of ${MAX_INTENSITY}`}
-        className="flex-row items-center border-t border-remetra-line-subtle pt-[7px]"
+        className="flex-row items-center justify-between"
       >
-        <Text className="font-figtree text-[13px] text-remetra-text-tertiary">How strong</Text>
-        <IntensityBars value={card.intensity} />
-        <FieldValue>{`${card.intensity} of ${MAX_INTENSITY}`}</FieldValue>
+        <Text className="font-figtree text-[14px] leading-[20px] text-remetra-text-secondary">How strong</Text>
+        <View className="flex-row items-center gap-[8px]">
+          <IntensityBars value={card.intensity} />
+          <Text className="font-figtree-semibold text-[14px] leading-[20px] text-remetra-plum">
+            {`${card.intensity} of ${MAX_INTENSITY}`}
+          </Text>
+        </View>
       </View>
-      <FieldRow first={false} label="Started">
-        <FieldValue>{formatClockTime(card.startedAt)}</FieldValue>
-      </FieldRow>
+
       {saved && <SavedBanner text="Saved to today’s log" />}
       {card.status === 'error' && <ErrorNote>Couldn’t save that entry. Please try again.</ErrorNote>}
       {!saved && (
         <ButtonRow>
-          <PillButton label={saving ? 'Saving…' : 'Save to log'} onPress={onSave} disabled={saving} fill />
-          <PillButton label="Edit" onPress={onEdit} variant="ghost" disabled={saving} fill />
+          {/* Figma Button, Small: the size for actions inside cards. */}
+          <SmallButton
+            type="primary"
+            label={saving ? 'Saving…' : 'Save to log'}
+            onPress={onSave}
+            disabled={saving}
+            className="flex-1"
+          />
+          <SmallButton type="ghost" label="Edit" onPress={onEdit} disabled={saving} className="flex-1" />
         </ButtonRow>
       )}
-    </CardShell>
+    </View>
   );
 }

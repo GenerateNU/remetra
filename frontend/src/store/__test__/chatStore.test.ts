@@ -40,7 +40,7 @@ describe('useChatStore', () => {
     useAuthStore.setState((state) => ({ user: { ...state.user, name: 'nicole' } }));
     useBankStore.setState({
       foods: [{ id: 'food-1', name: 'Turkey sandwich, gluten-free bread', ingredients: [] }],
-      symptoms: [{ id: 'symptom-1', name: 'Bloating', location: 'Stomach', sensation: 'Bloating' }],
+      symptoms: [{ id: 'symptom-1', name: 'Bloating — Stomach', location: 'Stomach', sensation: 'Bloating' }],
     } as Partial<ReturnType<typeof useBankStore.getState>>);
     useChatStore.getState().start();
   });
@@ -126,6 +126,32 @@ describe('useChatStore', () => {
     );
     expect(lastCard().card).toMatchObject({ type: 'symptom_entry', status: 'saved' });
     expect(useChatStore.getState().toast?.message).toBe(SAVED_TOAST);
+  });
+
+  it('saves a symptom in a new place as a new symptom named like the symptom form does', async () => {
+    const addSymptom = jest.fn().mockResolvedValue('symptom-2');
+    useBankStore.setState({ addSymptom } as Partial<ReturnType<typeof useBankStore.getState>>);
+    useChatStore.setState({
+      items: [
+        {
+          id: 'sym-new',
+          type: 'card',
+          card: {
+            type: 'symptom_entry',
+            status: 'draft',
+            feeling: 'Bloating',
+            where: 'Head',
+            intensity: 3,
+            startedAt: '2026-06-15T14:00:00.000Z',
+          },
+        } as ThreadItem,
+      ],
+    });
+
+    await useChatStore.getState().saveSymptom('sym-new');
+
+    expect(addSymptom).toHaveBeenCalledWith('Bloating — Head', 'Head', 'Bloating');
+    expect(mockCreateSymptomLog).toHaveBeenCalledWith(expect.objectContaining({ symptom_id: 'symptom-2' }));
   });
 
   it('refreshes a symptom card with the values saved from Edit', () => {

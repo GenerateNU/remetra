@@ -70,14 +70,13 @@ async function saveSymptomLog(card: Extract<ChatCard, { type: 'symptom_entry' }>
   const bank = useBankStore.getState();
   if (bank.symptoms.length === 0) await bank.fetchSymptoms();
 
+  // Same as the symptom form: reuse a symptom with this sensation and location, or create "<sensation> — <location>".
+  const norm = (value: string | null | undefined) => (value ?? '').trim().toLowerCase();
   const existing = useBankStore
     .getState()
-    .symptoms.find(
-      (item) =>
-        item.name.toLowerCase() === card.feeling.toLowerCase() &&
-        item.location.toLowerCase() === card.where.toLowerCase()
-    );
-  const symptomId = existing?.id ?? (await bank.addSymptom(card.feeling, card.where, card.feeling));
+    .symptoms.find((item) => norm(item.sensation) === norm(card.feeling) && norm(item.location) === norm(card.where));
+  const symptomId =
+    existing?.id ?? (await bank.addSymptom(`${card.feeling} — ${card.where}`, card.where, card.feeling));
   if (!symptomId) throw new Error('Could not create symptom');
 
   await symptomLogService.createSymptomLog({
