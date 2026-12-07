@@ -15,6 +15,7 @@ from auth_context import current_username, system_access
 from local_day import parse_timezone
 from repositories.user_model_run_repository import UserModelRunRepository
 from repositories.user_repository import UserRepository
+from services.meal_choice_service import MealChoiceService
 from services.nightly_update_service import NightlyUpdateService
 from services.onboarding_service import OnboardingService
 
@@ -79,6 +80,7 @@ class NightlyRunnerService:
         self.run_repo = UserModelRunRepository()
         self.onboarding = OnboardingService()
         self.nightly = NightlyUpdateService()
+        self.meals = MealChoiceService()
 
     def run_all_users(self, db: Session, now: datetime) -> NightlyRunSummary:
         """One pass over every user, at time `now`.
@@ -117,12 +119,27 @@ class NightlyRunnerService:
         """Apply each night that ended at a local midnight in `zone` since the user's last run, oldest first.
 
         Seeds a new user first, so their first night starts at sign-up. Each night is its own run_user_night call
-        and commits on its own: that gives exactly what running every night would have. Returns how many nights
-        were applied. Callers must wrap it in auth_context.system_access().
+        and commits on its own: that gives exactly what running every night would have. After those nights, one
+        meal is chosen from the latest midnight. A failure there is logged and does not undo the nights.
+        Returns how many nights were applied. Callers must wrap it in auth_context.system_access().
         """
         self.onboarding.initialize_user_state(db, username)
         last_update = self.run_repo.get(db, username).last_update  # no lock: run_user_night re-reads it locked
         nights = local_midnights(last_update, now, zone)
         for night in nights:
             self.nightly.run_user_night(db, username, night)
+        if nights:
+            self._choose_meal(db, username, nights[-1])
         return len(nights)
+
+    def _choose_meal(self, db: Session, username: str, as_of: datetime) -> None:
+        """Log a recipe for the night that just finished. The model update is already committed."""
+        try:
+            suggestion = self.meals.suggest(db, username, as_of)
+        except Exception:
+            db.rollback()  # a failed read leaves the transaction aborted; committed nights stay committed
+            logger.exception("meal choice failed for %s", username)
+            return
+        title = suggestion.recipe.title if suggestion.recipe is not None else "no recipe"
+        slugs = ", ".join(chosen.component.slug for chosen in suggestion.selection.components) or "none"
+        logger.info("meal for %s: %s [%s] %s", username, suggestion.selection.meal_type.value, slugs, title)
