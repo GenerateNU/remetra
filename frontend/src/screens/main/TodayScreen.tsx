@@ -162,7 +162,7 @@ export function TodayScreen() {
   const logFood = (food: FoodItem) => openLogModal('food', undefined, { food });
   // Your meals re-logs in the same sheet as the food log's saved meals
   const relog = useSavedMealSheet();
-  const seeAllMeals = () => openLogModal('food');
+  const viewHistory = () => navigation.navigate('LogHistory');
   const newMeal = (mealName: string) => openLogModal('food', undefined, { prefill: { name: mealName, ingredients: [] } });
   const addSymptom = () => openLogModal('symptom');
   // Change keeps the old check-in listed until a new pick replaces it
@@ -217,7 +217,7 @@ export function TodayScreen() {
           onScan={() => navigation.navigate('BarcodeScanner', { returnTo: 'log' })}
         />
 
-        <YourMeals foods={foods} onLog={relog.open} onSeeAll={seeAllMeals} />
+        <YourMeals foods={foods} onLog={relog.open} onViewHistory={viewHistory} />
 
         <WeekStrip
           days={week}

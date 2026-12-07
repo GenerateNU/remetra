@@ -13,9 +13,9 @@ const EMPTY_COPY: Partial<Record<HubState, string>> = {
 
 /**
  * Figma's Log entry row: food is oat with a fork and knife under its meal (Breakfast, Lunch...), a symptom is plum
- * with a drop and its intensity.
+ * with a drop and its intensity. Also used by History.
  */
-function EntryRow({ entry, onPress }: { entry: TimelineEntry; onPress?: () => void }) {
+export function EntryRow({ entry, onPress }: { entry: TimelineEntry; onPress?: () => void }) {
   const isFood = entry.type === 'food';
   const Icon = isFood ? Utensils : Droplet;
   const subtitle = isFood ? mealOfDay(entry.timestamp) : entry.location;
