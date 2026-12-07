@@ -13,3 +13,7 @@ jest.mock("expo-audio", () => ({
   useAudioRecorder: jest.fn(() => ({ prepareToRecordAsync: jest.fn(), record: jest.fn(), stop: jest.fn(), uri: null })),
   RecordingPresets: { HIGH_QUALITY: {} },
 }));
+// Native module isn't linked under Jest; use the library's official mock.
+jest.mock("react-native-keyboard-controller", () =>
+  require("react-native-keyboard-controller/jest")
+);

@@ -2,10 +2,6 @@
  * LogDateTimePicker
  *
  * A consistent date+time picker used across log creation and editing.
- *
- * iOS:  tapping the button reveals an inline spinner that stays open.
- *       A "Done" bar confirms the selection.
- * Android: tapping opens the native date dialog followed by the time dialog.
  */
 
 import React, { useState } from 'react';
@@ -17,7 +13,6 @@ interface LogDateTimePickerProps {
   onChange: (date: Date) => void;
   /** Defaults to now (can't log in the future) */
   maximumDate?: Date;
-  /** Tint colour for the trigger button label and Done bar */
   accentColor?: string;
   /** Replaces the default trigger button; call `open` to show the picker */
   renderTrigger?: (open: () => void) => React.ReactNode;
@@ -86,57 +81,6 @@ function IOSPicker({
   );
 }
 
-// ─── Android two-step picker ──────────────────────────────────────────────────
-
-function AndroidPicker({
-  value,
-  maximumDate,
-  onDone,
-  onCancel,
-}: {
-  value: Date;
-  maximumDate: Date;
-  onDone: (date: Date) => void;
-  onCancel: () => void;
-}) {
-  const [step, setStep] = useState<'date' | 'time'>('date');
-  const [dateDraft, setDateDraft] = useState(value);
-
-  const handleDateChange = (_: DateTimePickerEvent, selected?: Date) => {
-    if (!selected) { onCancel(); return; }
-    setDateDraft(selected);
-    setStep('time');
-  };
-
-  const handleTimeChange = (_: DateTimePickerEvent, selected?: Date) => {
-    if (!selected) { onCancel(); return; }
-    const combined = new Date(dateDraft);
-    combined.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
-    onDone(combined);
-  };
-
-  if (step === 'date') {
-    return (
-      <DateTimePicker
-        value={dateDraft}
-        mode="date"
-        display="default"
-        maximumDate={maximumDate}
-        onChange={handleDateChange}
-      />
-    );
-  }
-
-  return (
-    <DateTimePicker
-      value={dateDraft}
-      mode="time"
-      display="default"
-      onChange={handleTimeChange}
-    />
-  );
-}
-
 // ─── public component ─────────────────────────────────────────────────────────
 
 export function LogDateTimePicker({
@@ -178,15 +122,6 @@ export function LogDateTimePicker({
           onDone={handleDone}
           onCancel={handleCancel}
           accentColor={accentColor}
-        />
-      )}
-
-      {open && Platform.OS === 'android' && (
-        <AndroidPicker
-          value={value}
-          maximumDate={maxDate}
-          onDone={handleDone}
-          onCancel={handleCancel}
         />
       )}
     </>
