@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, type ViewStyle } from 'react-native';
-import { type RouteProp, useIsFocused, useRoute } from '@react-navigation/native';
+import { type RouteProp, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, Heart, Mic, ScanBarcode, Search, X, type LucideIcon } from 'lucide-react-native';
 
@@ -14,7 +14,8 @@ import { KeyboardAvoider } from '../../components/KeyboardAvoider';
 import { LogWash } from '../../components/LogBackground';
 import { TimeRow } from '../../components/LogTimeRow';
 import { MealSlotPicker, slotForDate, type MealSlot } from '../../components/MealSlotPicker';
-import { LogSavedMeal, type SavedMealDraft } from '../../components/LogSavedMeal';
+import { LogSavedMeal } from '../../components/LogSavedMeal';
+import { useSavedMealSheet } from '../../hooks/useSavedMealSheet';
 
 
 const MEALS_PREVIEW = 3;
@@ -66,8 +67,7 @@ export function AddFoodScreen() {
   const route = useRoute<RouteProp<MainStackParamList, 'AddFood'>>();
   const insets = useSafeAreaInsets();
   const fontsReady = useAskFonts();
-  const isFocused = useIsFocused();
-  const { foods, scannedFood, setScannedFood } = useBankStore();
+  const foods = useBankStore((s) => s.foods);
 
   const [timestamp, setTimestamp] = useState(() =>
     route.params?.initialTimestamp ? new Date(route.params.initialTimestamp) : new Date()
@@ -76,9 +76,6 @@ export function AddFoodScreen() {
   const [query, setQuery] = useState('');
   const [showAllMeals, setShowAllMeals] = useState(false);
   const [recent, setRecent] = useState<RecentFood[]>([]);
-  const [relogFood, setRelogFood] = useState<FoodItem | null>(null);
-  const [relogDraft, setRelogDraft] = useState<SavedMealDraft | undefined>(undefined);
-  const relogScan = useRef<{ food: FoodItem; draft: SavedMealDraft } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,50 +99,15 @@ export function AddFoodScreen() {
       slot,
     });
 
-  // BarcodeScanner puts its result in the bank store and goes back here.
-  useEffect(() => {
-    if (!isFocused) return;
-
-    const pending = relogScan.current;
-    if (pending) {
-      relogScan.current = null;
-      const name = scannedFood?.name.trim();
-      setScannedFood(null);
-      setRelogDraft(
-        name
-          ? {
-              ...pending.draft,
-              customExtras: [...pending.draft.customExtras, name],
-              selectedExtras: [...pending.draft.selectedExtras, name],
-            }
-          : pending.draft
-      );
-      setRelogFood(pending.food);
-      return;
-    }
-
-    if (scannedFood) {
-      setScannedFood(null);
-      navigation.navigate('FoodDetails', {
-        name: scannedFood.name,
-        ingredients: scannedFood.ingredients,
-        initialTimestamp: timestamp.toISOString(),
-        slot,
-      });
-    }
-  }, [isFocused, scannedFood, setScannedFood, navigation, timestamp, slot]);
-
-  const openSavedMeal = (food: FoodItem) => {
-    setRelogDraft(undefined);
-    setRelogFood(food);
-  };
-
-  const scanFromSavedMeal = (draft: SavedMealDraft) => {
-    if (!relogFood) return;
-    relogScan.current = { food: relogFood, draft };
-    setRelogFood(null);
-    setTimeout(() => navigation.navigate('BarcodeScanner', {}), 300);
-  };
+  // The Scan tile here starts a new food from what was scanned
+  const relog = useSavedMealSheet((scanned) =>
+    navigation.navigate('FoodDetails', {
+      name: scanned.name,
+      ingredients: scanned.ingredients,
+      initialTimestamp: timestamp.toISOString(),
+      slot,
+    })
+  );
 
   if (!fontsReady) return <View className="flex-1 bg-white" />;
 
@@ -256,7 +218,7 @@ export function AddFoodScreen() {
                       title={food.name}
                       subtitle={food.ingredients.join(', ')}
                       action="Log"
-                      onPress={() => openSavedMeal(food)}
+                      onPress={() => relog.open(food)}
                       last={i === meals.length - 1}
                     />
                   ))}
@@ -273,7 +235,7 @@ export function AddFoodScreen() {
                         title={food.name}
                         subtitle={recentLabel(loggedAt)}
                         action="Log"
-                        onPress={() => openSavedMeal(food)}
+                        onPress={() => relog.open(food)}
                         last={i === recent.length - 1}
                       />
                     ))}
@@ -288,14 +250,14 @@ export function AddFoodScreen() {
       </KeyboardAvoider>
 
       <LogSavedMeal
-        key={relogFood?.id ?? 'closed'}
-        food={relogFood}
+        key={relog.food?.id ?? 'closed'}
+        food={relog.food}
         initialTimestamp={timestamp}
-        initialDraft={relogDraft}
-        onScan={scanFromSavedMeal}
-        onClose={() => setRelogFood(null)}
+        initialDraft={relog.draft}
+        onScan={relog.scan}
+        onClose={relog.close}
         onLogged={() => {
-          setRelogFood(null);
+          relog.close();
           navigation.popToTop();
         }}
       />

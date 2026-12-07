@@ -11,7 +11,7 @@ export interface CreateFoodLogPayload {
 export interface UpdateFoodLogPayload {
   quantity?: string;
   timestamp?: string;
-  notes?: string;
+  notes?: string | null; // null clears them
 }
 
 export interface FoodLogResponse {

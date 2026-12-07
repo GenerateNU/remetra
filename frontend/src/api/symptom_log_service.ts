@@ -13,7 +13,7 @@ export interface UpdateSymptomLogPayload {
   intensity?: number;
   timestamp?: string;
   duration?: number;
-  notes?: string;
+  notes?: string | null; // null clears them
 }
 
 export interface SymptomLogResponse {

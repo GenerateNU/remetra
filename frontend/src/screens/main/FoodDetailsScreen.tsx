@@ -16,7 +16,6 @@ import { LogWash } from '../../components/LogBackground';
 import { TimeRow } from '../../components/LogTimeRow';
 import { MealSlotPicker, slotForDate, type MealSlot } from '../../components/MealSlotPicker';
 import { IngredientSheet } from '../../components/IngredientSheet';
-import { variationName } from '../../components/LogSavedMeal';
 
 const softShadow: ViewStyle = {
   shadowColor: '#3b2a24', // remetra-text-primary
@@ -46,8 +45,7 @@ export function FoodDetailsScreen() {
 
   const [customName, setCustomName] = useState<string | null>(null);
   const [ingredients, setIngredients] = useState<string[]>(params.ingredients);
-  const name =
-    customName ?? (params.foodId ? variationName(params.name, params.ingredients, ingredients) : params.name);
+  const name = customName ?? params.name;
   const [addingIngredient, setAddingIngredient] = useState(false);
   const scanRequested = useRef(false);
   const isFocused = useIsFocused();

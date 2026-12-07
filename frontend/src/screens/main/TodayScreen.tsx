@@ -5,7 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bell, Sparkles } from 'lucide-react-native';
 import { useAskFonts } from '../../components/ask/useAskFonts';
 import { CheckInCard, type CheckIn } from '../../components/today/CheckInCard';
+import { EditLogSheet, isLocked } from '../../components/today/EditLogSheet';
 import { LogMealCard } from '../../components/today/LogMealCard';
+import { LogSavedMeal } from '../../components/LogSavedMeal';
 import { TodaySoFar } from '../../components/today/TodaySoFar';
 import { InfoNote, SMALL_SHADOW, TODAY_COLORS } from '../../components/today/TodayParts';
 import { TodaySky } from '../../components/today/TodaySky';
@@ -14,6 +16,7 @@ import { WeekStrip } from '../../components/today/WeekStrip';
 import { YourMeals } from '../../components/today/YourMeals';
 import { foodLogService } from '../../api/food_log_service';
 import { symptomLogService } from '../../api/symptom_log_service';
+import { useSavedMealSheet } from '../../hooks/useSavedMealSheet';
 import { useToday } from '../../hooks/useToday';
 import { useAppNavigation, useTabBarClearance } from '../../navigation/hooks';
 import { TAB_BAR_TOP_SPACE } from '../../navigation/TodayTabBar';
@@ -22,6 +25,7 @@ import { useCalendarStore } from '../../store/calendarStore';
 import { useUIStore } from '../../store/uiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import type { FoodItem, LogEntry } from '../../types/logs';
+import type { TimelineEntry } from '../../types/timeline';
 import { toDayKey } from '../../utils/dayKey';
 import { greeting, hasLoggedBefore, hubState, mealOfDay, monthsOf, weekLabel, weekOf } from '../../utils/todayHub';
 import { toTimelineEntries } from '../../utils/timelineEntries';
@@ -38,9 +42,11 @@ interface Toast {
   undoable?: LogEntry; // the entry Undo deletes
 }
 
-function toastFor(entry: LogEntry): Toast {
+/** Undo deletes the log, which the backend refuses once the nightly model has read it (e.g. a backdated meal). */
+function toastFor(entry: LogEntry, lockedBefore?: string | null): Toast {
   const message = entry.type === 'food' ? `${mealOfDay(entry.timestamp)} logged` : 'Symptom logged';
-  return { message, undoable: entry.logId ? entry : undefined };
+  const undoable = entry.logId && !isLocked(entry.timestamp, lockedBefore) ? entry : undefined;
+  return { message, undoable };
 }
 
 function deleteLog(entry: LogEntry & { logId: string }): Promise<unknown> {
@@ -75,12 +81,14 @@ export function TodayScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const dismissToast = useCallback(() => setToast(null), []);
+  const [editing, setEditing] = useState<TimelineEntry | null>(null);
+  const lockedBefore = days[today]?.locked_before;
 
   // Confirm a submitted log, but only if it happened while Today was on screen
   const [seenEntry, setSeenEntry] = useState(lastLoggedEntry);
   if (lastLoggedEntry !== seenEntry) {
     setSeenEntry(lastLoggedEntry);
-    if (lastLoggedEntry && isFocused) setToast(toastFor(lastLoggedEntry));
+    if (lastLoggedEntry && isFocused) setToast(toastFor(lastLoggedEntry, lockedBefore));
   }
 
   // Delete the log just made, then refetch everything that shows logs (notifyLogCreated bumps logVersion)
@@ -152,6 +160,8 @@ export function TodayScreen() {
   const state = dayData && weekLoaded ? hubState(loggedBefore, entries) : null;
 
   const logFood = (food: FoodItem) => openLogModal('food', undefined, { food });
+  // Your meals re-logs in the same sheet as the food log's saved meals
+  const relog = useSavedMealSheet();
   const seeAllMeals = () => openLogModal('food');
   const newMeal = (mealName: string) => openLogModal('food', undefined, { prefill: { name: mealName, ingredients: [] } });
   const addSymptom = () => openLogModal('symptom');
@@ -207,7 +217,7 @@ export function TodayScreen() {
           onScan={() => navigation.navigate('BarcodeScanner', {})}
         />
 
-        <YourMeals foods={foods} onLog={logFood} onSeeAll={seeAllMeals} />
+        <YourMeals foods={foods} onLog={relog.open} onSeeAll={seeAllMeals} />
 
         <WeekStrip
           days={week}
@@ -219,7 +229,7 @@ export function TodayScreen() {
 
         {error && <InfoNote>Couldn&apos;t load your logs. Pull down to try again.</InfoNote>}
 
-        <TodaySoFar state={state} entries={entries} checkIn={todaysCheckIn} />
+        <TodaySoFar state={state} entries={entries} checkIn={todaysCheckIn} onSelect={setEditing} />
       </ScrollView>
 
       {/* Ask Remetra entry point */}
@@ -234,6 +244,23 @@ export function TodayScreen() {
         <Sparkles size={22} color="white" strokeWidth={1.5} />
         <Text className="font-figtree-semibold text-[16px] leading-[20px] tracking-[0.16px] text-white">Ask Remetra</Text>
       </TouchableOpacity>
+
+      {editing && (
+        <EditLogSheet key={editing.id} entry={editing} lockedBefore={lockedBefore} onClose={() => setEditing(null)} />
+      )}
+
+      <LogSavedMeal
+        key={relog.food?.id ?? 'closed'}
+        food={relog.food}
+        initialTimestamp={new Date()}
+        initialDraft={relog.draft}
+        onScan={relog.scan}
+        onClose={relog.close}
+        onLogged={(entry) => {
+          relog.close();
+          setToast(toastFor(entry, lockedBefore));
+        }}
+      />
 
       {toast && (
         <TodayToast
