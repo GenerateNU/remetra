@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, Modal, Platform, Pressable, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
-import { Check, ChevronDown, ChevronUp, Mic, ScanBarcode, type LucideIcon } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronUp, Mic, type LucideIcon } from 'lucide-react-native';
 
 import type { SymptomLogEntry } from '../types/logs';
 import type { SymptomTimelineEntry } from '../types/timeline';
@@ -19,22 +19,39 @@ const COMMON_LOCATIONS = ['Abdomen', 'Head', 'Skin', 'Joints (Multiple)', 'Whole
 
 const norm = (s: string) => s.trim().toLowerCase();
 
+export interface SymptomPrefill {
+  feeling: string;
+  location: string;
+  intensity: number;
+  timestamp: Date;
+}
+
 interface SymptomLogFormProps {
   onSubmit: (entry: SymptomLogEntry) => void;
   onCancel: () => void;
   initialTimestamp?: Date;
+  /** Opens the form already filled in, the way a chat symptom draft does. */
+  prefill?: SymptomPrefill;
   /** An existing log to edit. Its feeling and place are locked: the backend can't change a log's symptom. */
   editing?: SymptomTimelineEntry | null;
 }
 
-export const SymptomLogForm: React.FC<SymptomLogFormProps> = ({ onSubmit, onCancel, initialTimestamp, editing }) => {
+export const SymptomLogForm: React.FC<SymptomLogFormProps> = ({
+  onSubmit,
+  onCancel,
+  initialTimestamp,
+  prefill,
+  editing,
+}) => {
   const username = useAuthStore((s) => s.user.name) ?? '';
   const { symptoms, addSymptom } = useBankStore();
 
-  const [sensation, setSensation] = useState<string | null>(editing?.sensation ?? null);
-  const [location, setLocation] = useState<string | null>(editing?.location ?? null);
-  const [intensity, setIntensity] = useState(editing?.intensity ?? 5);
-  const [timestamp, setTimestamp] = useState(() => editing?.timestamp ?? initialTimestamp ?? new Date());
+  const [sensation, setSensation] = useState<string | null>(editing?.sensation ?? prefill?.feeling ?? null);
+  const [location, setLocation] = useState<string | null>(editing?.location ?? prefill?.location ?? null);
+  const [intensity, setIntensity] = useState(editing?.intensity ?? prefill?.intensity ?? 5);
+  const [timestamp, setTimestamp] = useState(
+    () => editing?.timestamp ?? prefill?.timestamp ?? initialTimestamp ?? new Date()
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,7 +59,7 @@ export const SymptomLogForm: React.FC<SymptomLogFormProps> = ({ onSubmit, onCanc
   const [prevInitialTimestamp, setPrevInitialTimestamp] = useState(initialTimestamp);
   if (initialTimestamp !== prevInitialTimestamp) {
     setPrevInitialTimestamp(initialTimestamp);
-    if (initialTimestamp && !editing) setTimestamp(initialTimestamp);
+    if (initialTimestamp && !editing && !prefill) setTimestamp(initialTimestamp);
   }
 
   // Safety message from the backend for red-flag / allergy-like symptoms; blocks until the user taps OK
@@ -161,9 +178,8 @@ export const SymptomLogForm: React.FC<SymptomLogFormProps> = ({ onSubmit, onCanc
             Log anything you noticed, even if it was mild.
           </Text>
           <View className="mt-4 flex-row gap-3">
-            {/* Not wired up yet: no voice on the frontend, and nothing to scan for a symptom. */}
+            {/* Not wired up yet: no voice for symptoms on the frontend. No Scan: there's nothing to scan for a symptom (#227). */}
             <ActionTile Icon={Mic} label="Say it" />
-            <ActionTile Icon={ScanBarcode} label="Scan" />
           </View>
         </>
       )}

@@ -63,7 +63,15 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
     }
   }
   const [notes, setNotes] = useState("");
-  const [voiceSheetVisible, setVoiceSheetVisible] = useState(false);
+  // The voice sheet stays mounted while it slides closed and is removed once it's gone (#228).
+  // `key` changes on every open, so each one starts fresh.
+  const [voiceSheet, setVoiceSheet] = useState<{ phase: "closed" | "open" | "closing"; key: number }>({
+    phase: "closed",
+    key: 0,
+  });
+  const openVoiceSheet = () => setVoiceSheet((v) => ({ phase: "open", key: v.key + 1 }));
+  const closeVoiceSheet = () => setVoiceSheet((v) => (v.phase === "open" ? { ...v, phase: "closing" } : v));
+  const voiceSheetGone = () => setVoiceSheet((v) => (v.phase === "closing" ? { ...v, phase: "closed" } : v));
   const searchInputRef = useRef<TextInputInstance>(null);
 
   const filtered = foods.filter((f) =>
@@ -72,7 +80,7 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
 
   // "Type it instead" from the voice sheet: back to search with the keyboard up
   const handleTypeInstead = () => {
-    setVoiceSheetVisible(false);
+    closeVoiceSheet();
     setTimeout(() => searchInputRef.current?.focus(), 350);
   };
 
@@ -84,7 +92,7 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
 
   // Voice only fills in the form: the parsed meal opens as a new meal to review, edit and log
   const handleVoiceParsed = (meal: { name: string; ingredients: string[] }) => {
-    setVoiceSheetVisible(false);
+    closeVoiceSheet();
     setSelectedFood(null);
     setIsCustom(true);
     setCustomName(meal.name);
@@ -177,7 +185,7 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
           <View className="flex-row gap-2 mb-4">
             <TouchableOpacity
               className="flex-1 items-center justify-center rounded-[18px] py-3 bg-remetra-line-subtle"
-              onPress={() => setVoiceSheetVisible(true)}
+              onPress={openVoiceSheet}
               activeOpacity={0.6}
               accessibilityLabel="Say it"
             >
@@ -305,13 +313,15 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
         </>
       )}
 
-      {voiceSheetVisible && (
-      <VoiceLogSheet
-        visible
-        onClose={() => setVoiceSheetVisible(false)}
-        onTypeInstead={handleTypeInstead}
-        onParsed={handleVoiceParsed}
-      />
+      {voiceSheet.phase !== "closed" && (
+        <VoiceLogSheet
+          key={voiceSheet.key}
+          visible={voiceSheet.phase === "open"}
+          onClose={closeVoiceSheet}
+          onTypeInstead={handleTypeInstead}
+          onParsed={handleVoiceParsed}
+          onDismissed={voiceSheetGone}
+        />
       )}
     </View>
   );

@@ -1,25 +1,29 @@
 import { create } from 'zustand';
 import { CHAT_USES_MOCK, chatService, ChatSession } from '../api/chat_service';
 import { ApiError } from '../api/client';
-import { WEEKLY_UPDATE_BLOCKS } from '../api/mock_chat_engine';
+import { weeklyResultsService } from '../api/weekly_results_service';
 import { foodLogService } from '../api/food_log_service';
 import { symptomLogService } from '../api/symptom_log_service';
 import { useAuthStore } from './useAuthStore';
 import { useBankStore } from './bankStore';
 import { useUIStore } from './uiStore';
+import { mockWeeklyResults, weeklyAskOpening } from '../utils/weeklyAsk';
 import { formatClockTime, formatDayLabel } from '../utils/time';
 import type { AskEntry, CardItem, ChatCard, ReplyBlock, ThreadItem, ThreadMarker } from '../types/chat';
 
 export const SAVED_TOAST = 'Saved to today’s log';
 const ERROR_REPLY = 'Sorry, I couldn’t answer just now. Please try again in a moment.';
 
-// The mock uses the design's demo data; the live chat only knows the user's own logs.
 export const ASK_MARKERS = {
-  insights: { kind: 'context', label: CHAT_USES_MOCK ? 'From your week 3 update' : 'From your insights' },
-  recipe: { kind: 'context', label: 'About: Lemon herb salmon' },
-  log: { kind: 'context', label: CHAT_USES_MOCK ? 'From today’s log' : 'From your logs' },
+  insights: { kind: 'context', label: 'From your insights' },
+  log: { kind: 'context', label: 'From your logs' },
   newConversation: { kind: 'day', label: 'New conversation' },
 } satisfies Record<string, ThreadMarker>;
+
+function entryMarker(entry: AskEntry | null): ThreadMarker | undefined {
+  if (entry === 'insights' || entry === 'log') return ASK_MARKERS[entry];
+  return undefined;
+}
 
 let idCounter = 0;
 const newId = () => `ask-${Date.now()}-${idCounter++}`;
@@ -32,19 +36,24 @@ export function ingredientsFrom(food: string): string[] {
     .filter(Boolean);
 }
 
+/** Ingredients sent with a draft, or a split of the food name when the list is missing. */
+export function draftIngredients(food: string, ingredients?: string[]): string[] {
+  return ingredients && ingredients.length > 0 ? ingredients : ingredientsFrom(food);
+}
+
 function requireUsername(): string {
   const username = useAuthStore.getState().user.name;
   if (!username) throw new Error('Not signed in');
   return username;
 }
 
-async function saveFoodLog(food: string, loggedAt: Date): Promise<void> {
+async function saveFoodLog(food: string, loggedAt: Date, ingredients?: string[]): Promise<void> {
   const username = requireUsername();
   const bank = useBankStore.getState();
   if (bank.foods.length === 0) await bank.fetchFoods();
 
   const existing = useBankStore.getState().foods.find((item) => item.name.toLowerCase() === food.toLowerCase());
-  const foodId = existing?.id ?? (await bank.addFood(food, ingredientsFrom(food)));
+  const foodId = existing?.id ?? (await bank.addFood(food, draftIngredients(food, ingredients)));
   if (!foodId) throw new Error('Could not create food');
 
   await foodLogService.createFoodLog({
@@ -61,14 +70,13 @@ async function saveSymptomLog(card: Extract<ChatCard, { type: 'symptom_entry' }>
   const bank = useBankStore.getState();
   if (bank.symptoms.length === 0) await bank.fetchSymptoms();
 
+  // Same as the symptom form: reuse a symptom with this sensation and location, or create "<sensation> — <location>".
+  const norm = (value: string | null | undefined) => (value ?? '').trim().toLowerCase();
   const existing = useBankStore
     .getState()
-    .symptoms.find(
-      (item) =>
-        item.name.toLowerCase() === card.feeling.toLowerCase() &&
-        item.location.toLowerCase() === card.where.toLowerCase()
-    );
-  const symptomId = existing?.id ?? (await bank.addSymptom(card.feeling, card.where, card.feeling));
+    .symptoms.find((item) => norm(item.sensation) === norm(card.feeling) && norm(item.location) === norm(card.where));
+  const symptomId =
+    existing?.id ?? (await bank.addSymptom(`${card.feeling} — ${card.where}`, card.where, card.feeling));
   if (!symptomId) throw new Error('Could not create symptom');
 
   await symptomLogService.createSymptomLog({
@@ -91,6 +99,10 @@ interface ChatState {
   saveDraft: (id: string) => Promise<void>;
   markDraftSaved: (id: string, food: string, loggedAt: Date) => void;
   saveSymptom: (id: string) => Promise<void>;
+  markSymptomSaved: (
+    id: string,
+    logged?: { feeling: string; where: string; intensity: number; startedAt: string }
+  ) => void;
   decideRecipe: (id: string, decision: 'used' | 'kept') => void;
   showToast: (message: string) => void;
   dismissToast: () => void;
@@ -113,7 +125,31 @@ export const useChatStore = create<ChatState>((set, get) => {
       ),
     }));
 
-  const appendReply = (blocks: ReplyBlock[]) => set((state) => ({ items: [...state.items, ...toItems(blocks)] }));
+  const openingItems = (blocks: ReplyBlock[], at: Date): ThreadItem[] => [
+    { id: newId(), type: 'marker', marker: { kind: 'day', label: formatDayLabel(at) } },
+    ...toItems(blocks),
+  ];
+
+  const loadWeeklyOpening = async (session: ChatSession) => {
+    try {
+      const results = await weeklyResultsService.getWeekly();
+      if (get().session !== session) return;
+      const opening = weeklyAskOpening(results);
+      set({ items: openingItems(opening.blocks, opening.at), isReplying: false });
+    } catch {
+      if (get().session !== session) return;
+      set({
+        items: [
+          {
+            id: newId(),
+            type: 'text',
+            text: 'I couldn’t load your weekly update. Please try again in a moment.',
+          },
+        ],
+        isReplying: false,
+      });
+    }
+  };
 
   return {
     entry: null,
@@ -123,14 +159,24 @@ export const useChatStore = create<ChatState>((set, get) => {
     session: chatService.createSession(),
 
     start: (entry) => {
-      const items: ThreadItem[] =
-        entry === 'weekly_update' && CHAT_USES_MOCK
-          ? [
-              { id: newId(), type: 'marker', marker: { kind: 'day', label: formatDayLabel(new Date()) } },
-              ...toItems(WEEKLY_UPDATE_BLOCKS),
-            ]
-          : [];
-      set({ entry: entry ?? null, items, isReplying: false, toast: null, session: chatService.createSession() });
+      const session = chatService.createSession();
+      if (entry === 'weekly_update') {
+        if (CHAT_USES_MOCK) {
+          const opening = weeklyAskOpening(mockWeeklyResults());
+          set({
+            entry,
+            items: openingItems(opening.blocks, opening.at),
+            isReplying: false,
+            toast: null,
+            session,
+          });
+          return;
+        }
+        set({ entry, items: [], isReplying: true, toast: null, session });
+        void loadWeeklyOpening(session);
+        return;
+      }
+      set({ entry: entry ?? null, items: [], isReplying: false, toast: null, session });
     },
 
     send: async (text, marker) => {
@@ -140,7 +186,7 @@ export const useChatStore = create<ChatState>((set, get) => {
 
       const additions: ThreadItem[] = [];
       if (items.length === 0) {
-        const opening = marker ?? (entry && entry !== 'weekly_update' ? ASK_MARKERS[entry] : undefined);
+        const opening = marker ?? entryMarker(entry);
         if (opening) additions.push({ id: newId(), type: 'marker', marker: opening });
       }
       additions.push({ id: newId(), type: 'user', text: message });
@@ -149,11 +195,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       try {
         const reply = await session.send(message);
         if (get().session !== session) return;
-        const replyItems = toItems(reply.blocks);
-        set((state) => ({ items: [...state.items, ...replyItems], isReplying: false }));
-        replyItems
-          .filter((item) => item.type === 'card' && item.card.type === 'symptom_entry')
-          .forEach((item) => void get().saveSymptom(item.id));
+        set((state) => ({ items: [...state.items, ...toItems(reply.blocks)], isReplying: false }));
       } catch (err) {
         if (get().session !== session) return;
         const text = err instanceof ApiError ? err.message : ERROR_REPLY;
@@ -169,7 +211,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       if (!draft || draft.status === 'saving') return;
       patchCard(id, { status: 'saving' });
       try {
-        await saveFoodLog(draft.food, new Date(draft.loggedAt));
+        await saveFoodLog(draft.food, new Date(draft.loggedAt), draft.ingredients);
         get().markDraftSaved(id, draft.food, new Date(draft.loggedAt));
       } catch {
         patchCard(id, { status: 'error' });
@@ -187,7 +229,7 @@ export const useChatStore = create<ChatState>((set, get) => {
 
     saveSymptom: async (id) => {
       const entry = findCard(id, 'symptom_entry');
-      if (!entry) return;
+      if (!entry || entry.status === 'saving' || entry.status === 'saved') return;
       patchCard(id, { status: 'saving' });
       try {
         await saveSymptomLog(entry);
@@ -198,18 +240,15 @@ export const useChatStore = create<ChatState>((set, get) => {
       }
     },
 
+    markSymptomSaved: (id, logged) => {
+      if (!findCard(id, 'symptom_entry')) return;
+      patchCard(id, { status: 'saved', ...logged });
+      get().showToast(SAVED_TOAST);
+    },
+
     decideRecipe: (id, decision) => {
       if (!findCard(id, 'recipe')) return;
       patchCard(id, { decision });
-      appendReply([
-        {
-          type: 'text',
-          text:
-            decision === 'used'
-              ? 'Done. Tonight’s dinner is now the 20-minute version.'
-              : 'No problem. Tonight’s dinner stays as planned.',
-        },
-      ]);
     },
 
     showToast: (message) => set({ toast: { id: idCounter++, message } }),
