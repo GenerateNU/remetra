@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Check, ChevronLeft, Heart, Search, X } from 'lucide-react-native';
 import type { PlannedDay } from '../../api/meal_plan_service';
-import { RecipeSummary, recipeService } from '../../api/recipe_service';
+import { RECIPE_PAGE_SIZE, RecipeSummary, recipeService } from '../../api/recipe_service';
 import { useAskFonts } from '../../components/ask/useAskFonts';
 import { colors, shadow, type, ui } from '../../components/cookbookTheme';
 import { CookbookSky } from '../../components/MealArt';
@@ -35,9 +35,12 @@ export function CookbookScreen() {
   const [tab, setTab] = useState<Tab>('library');
   const [chip, setChip] = useState<Chip>(CHIPS[0]);
   const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const request = useRef(0);
   const weekPlan = useWeekPlan();
   const [planningDay, setPlanningDay] = useState<PlannedDay | null>(null);
 
@@ -47,55 +50,91 @@ export function CookbookScreen() {
   const mealType = !searching && tab === 'library' ? chip.meal_type : undefined;
   const favoritesOnly = !searching && tab === 'favorites' ? true : undefined;
 
+  const listFilters = useMemo(
+    () => ({
+      search: searching ? query : undefined,
+      max_minutes: maxMinutes,
+      meal_type: mealType,
+      favorites_only: favoritesOnly || undefined,
+      limit: RECIPE_PAGE_SIZE,
+    }),
+    [searching, query, maxMinutes, mealType, favoritesOnly]
+  );
+
+  const resetList = () => {
+    setLoading(true);
+    setRecipes([]);
+    setTotal(0);
+    setError(null);
+  };
+
   // State is only set once the request settles, like HistoryScreen
   useEffect(() => {
-    let cancelled = false;
-    recipeService
-      .listRecipes({
-        search: searching ? query : undefined,
-        max_minutes: maxMinutes,
-        meal_type: mealType,
-        favorites_only: favoritesOnly,
-      })
-      .then(
-        (data) => {
-          if (cancelled) return;
-          setRecipes(data);
-          setError(null);
-          setLoading(false);
-        },
-        (e) => {
-          if (cancelled) return;
-          setError(e instanceof Error ? e.message : 'Failed to load recipes.');
-          setLoading(false);
-        }
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [searching, query, maxMinutes, mealType, favoritesOnly, reloadKey]);
+    const id = ++request.current;
+    recipeService.listRecipes({ ...listFilters, offset: 0 }).then(
+      (page) => {
+        if (request.current !== id) return;
+        setRecipes(page.items);
+        setTotal(page.total);
+        setError(null);
+        setLoading(false);
+        setLoadingMore(false);
+      },
+      (e) => {
+        if (request.current !== id) return;
+        setError(e instanceof Error ? e.message : 'Failed to load recipes.');
+        setLoading(false);
+      }
+    );
+  }, [listFilters, reloadKey]);
+
+  const loadMore = () => {
+    if (loading || loadingMore || recipes.length >= total) return;
+    const id = request.current;
+    const offset = recipes.length;
+    setLoadingMore(true);
+    recipeService.listRecipes({ ...listFilters, offset }).then(
+      (page) => {
+        if (request.current !== id) return;
+        setRecipes((current) => {
+          const seen = new Set(current.map((recipe) => recipe.id));
+          return [...current, ...page.items.filter((recipe) => !seen.has(recipe.id))];
+        });
+        setTotal(page.total);
+        setLoadingMore(false);
+      },
+      () => {
+        if (request.current === id) setLoadingMore(false);
+      }
+    );
+  };
 
   const retry = () => {
-    setError(null);
-    setLoading(true);
+    resetList();
     setReloadKey((key) => key + 1);
   };
 
   const toggleFavorite = async (recipe: RecipeSummary) => {
+    const next = !recipe.is_favorite;
     try {
-      if (recipe.is_favorite) {
-        await recipeService.removeFavorite(recipe.id);
-      } else {
-        await recipeService.addFavorite(recipe.id);
-      }
-      setReloadKey((key) => key + 1);
+      if (recipe.is_favorite) await recipeService.removeFavorite(recipe.id);
+      else await recipeService.addFavorite(recipe.id);
+      setRecipes((list) => {
+        if (favoritesOnly && !next) return list.filter((item) => item.id !== recipe.id);
+        return list.map((item) => (item.id === recipe.id ? { ...item, is_favorite: next } : item));
+      });
+      if (favoritesOnly && !next) setTotal((count) => Math.max(0, count - 1));
     } catch {
       setError('Failed to update favorite.');
     }
   };
 
-  const renderBody = () => {
-    if (loading && recipes.length === 0) {
+  const patchFavorite = (recipeId: string, isFavorite: boolean) => {
+    setRecipes((list) => list.map((item) => (item.id === recipeId ? { ...item, is_favorite: isFavorite } : item)));
+  };
+
+  const renderEmpty = () => {
+    if (loading) {
       return <ActivityIndicator size="large" color={colors.textTertiary} style={{ marginTop: 40 }} />;
     }
     if (error) {
@@ -108,56 +147,50 @@ export function CookbookScreen() {
         </View>
       );
     }
-    if (recipes.length === 0) {
-      if (searching) {
-        return (
-          <View style={styles.empty}>
-            <Text style={[type.titleMedium, { textAlign: 'center' }]}>Nothing for “{query}”</Text>
-            <Text style={[type.body, styles.emptyText]}>
-              Nothing that fits your profile matches. Try an ingredient instead.
-            </Text>
-          </View>
-        );
-      }
-      if (tab === 'favorites') {
-        return (
-          <View style={styles.empty}>
-            <View style={ui.emptyIcon}>
-              <Heart size={22} color={colors.textSecondary} />
-            </View>
-            <Text style={[type.titleMedium, { textAlign: 'center' }]}>No favorites yet</Text>
-            <Text style={[type.body, styles.emptyText]}>Tap the heart on any recipe to keep it here.</Text>
-            <TouchableOpacity onPress={() => setTab('library')} style={ui.smallButton}>
-              <Text style={type.label}>Browse recipes</Text>
-            </TouchableOpacity>
-          </View>
-        );
-      }
+    if (searching) {
       return (
         <View style={styles.empty}>
-          <Text style={[type.body, styles.emptyText]}>No recipes match these filters.</Text>
+          <Text style={[type.titleMedium, { textAlign: 'center' }]}>Nothing for “{query}”</Text>
+          <Text style={[type.body, styles.emptyText]}>
+            Nothing that fits your profile matches. Try an ingredient instead.
+          </Text>
+        </View>
+      );
+    }
+    if (tab === 'favorites') {
+      return (
+        <View style={styles.empty}>
+          <View style={ui.emptyIcon}>
+            <Heart size={22} color={colors.textSecondary} />
+          </View>
+          <Text style={[type.titleMedium, { textAlign: 'center' }]}>No favorites yet</Text>
+          <Text style={[type.body, styles.emptyText]}>Tap the heart on any recipe to keep it here.</Text>
+          <TouchableOpacity
+            onPress={() => {
+              resetList();
+              setTab('library');
+            }}
+            style={ui.smallButton}
+          >
+            <Text style={type.label}>Browse recipes</Text>
+          </TouchableOpacity>
         </View>
       );
     }
     return (
-      <View style={{ gap: 12 }}>
-        {recipes.map((recipe) => (
-          <RecipeCard
-            key={recipe.id}
-            recipe={recipe}
-            onPress={() => navigation.navigate('RecipeDetail', { recipeId: recipe.id })}
-            onToggleFavorite={() => toggleFavorite(recipe)}
-          />
-        ))}
+      <View style={styles.empty}>
+        <Text style={[type.body, styles.emptyText]}>No recipes match these filters.</Text>
       </View>
     );
   };
 
+  const more = recipes.length < total;
+
   return (
     <View style={styles.screen}>
       <CookbookSky />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-                {/* Temporary: the Cookbook opens from History until the nav bar's Cookbook tab lands. Remove with the History button. */}
+      <View style={styles.header}>
+        {/* Temporary: the Cookbook opens from History until the nav bar's Cookbook tab lands. Remove with the History button. */}
         <TouchableOpacity
           onPress={() => navigation.goBack()}
           accessibilityLabel="Back"
@@ -166,31 +199,38 @@ export function CookbookScreen() {
           <ChevronLeft size={20} color={colors.textPrimary} />
         </TouchableOpacity>
 
-        {/* Top bar */}
         <View style={styles.topBar}>
           <Text style={type.overline}>Recipes that fit your profile</Text>
           <Text style={type.titleLarge}>Cookbook</Text>
         </View>
 
-        {/* Search */}
         <View style={styles.search}>
           <Search size={20} color={colors.textTertiary} />
           <TextInput
             value={search}
-            onChangeText={setSearch}
+                onChangeText={(value) => {
+                  resetList();
+                  setSearch(value);
+                }}
             placeholder="Search recipes or ingredients"
             placeholderTextColor={colors.textTertiary}
             style={[type.bodyLarge, styles.searchInput]}
             returnKeyType="search"
           />
           {searching ? (
-            <TouchableOpacity onPress={() => setSearch('')} accessibilityLabel="Clear search" hitSlop={8}>
+            <TouchableOpacity
+              onPress={() => {
+                resetList();
+                setSearch('');
+              }}
+              accessibilityLabel="Clear search"
+              hitSlop={8}
+            >
               <X size={18} color={colors.textTertiary} />
             </TouchableOpacity>
           ) : null}
         </View>
 
-        {/* Library / Favorites and filters, hidden while searching as in the Figma */}
         {!searching ? (
           <View style={styles.segmented}>
             {(['library', 'favorites'] as Tab[]).map((value) => {
@@ -198,7 +238,10 @@ export function CookbookScreen() {
               return (
                 <TouchableOpacity
                   key={value}
-                  onPress={() => setTab(value)}
+                  onPress={() => {
+                    resetList();
+                    setTab(value);
+                  }}
                   style={[styles.segment, selected && styles.segmentSelected]}
                 >
                   <Text style={[type.label, { color: selected ? colors.textPrimary : colors.textSecondary }]}>
@@ -217,7 +260,10 @@ export function CookbookScreen() {
               return (
                 <TouchableOpacity
                   key={option.label}
-                  onPress={() => setChip(option)}
+                  onPress={() => {
+                    resetList();
+                    setChip(option);
+                  }}
                   style={[styles.chip, selected ? styles.chipSelected : styles.chipDefault]}
                 >
                   {selected ? <Check size={16} color={colors.textPrimary} /> : null}
@@ -237,18 +283,47 @@ export function CookbookScreen() {
           />
         ) : null}
 
-        {renderBody()}
-      </ScrollView>
+        {error && recipes.length > 0 ? <Text style={[type.bodySmall, { textAlign: 'center' }]}>{error}</Text> : null}
+      </View>
+      <FlatList
+        data={loading && recipes.length === 0 ? [] : recipes}
+        keyExtractor={(recipe) => recipe.id}
+        style={styles.list}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        initialNumToRender={8}
+        windowSize={5}
+        onEndReached={more ? loadMore : undefined}
+        onEndReachedThreshold={0.4}
+        ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+        ListEmptyComponent={renderEmpty}
+        ListFooterComponent={
+          more ? (
+            <TouchableOpacity onPress={loadMore} disabled={loadingMore} style={styles.more} accessibilityRole="button">
+              {loadingMore ? (
+                <ActivityIndicator color={colors.textTertiary} />
+              ) : (
+                <Text style={type.label}>{`Show more (${recipes.length} of ${total})`}</Text>
+              )}
+            </TouchableOpacity>
+          ) : undefined
+        }
+        renderItem={({ item }) => (
+          <RecipeCard
+            recipe={item}
+            onPress={() => navigation.navigate('RecipeDetail', { recipeId: item.id })}
+            onToggleFavorite={() => toggleFavorite(item)}
+          />
+        )}
+      />
 
       {planningDay && weekPlan.week ? (
         <PlanDaySheet
           day={planningDay}
           today={weekPlan.week.today}
-          onClose={() => {
-            setPlanningDay(null);
-            setReloadKey((key) => key + 1); // favorites may have changed in the sheet
-          }}
+          onClose={() => setPlanningDay(null)}
           onChanged={weekPlan.reload}
+          onFavoriteChange={patchFavorite}
           onOpenRecipe={(recipeId) => {
             setPlanningDay(null);
             navigation.navigate('RecipeDetail', { recipeId });
@@ -261,7 +336,10 @@ export function CookbookScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
-  content: { paddingTop: 54, paddingHorizontal: 16, paddingBottom: 140, gap: 16 },
+  list: { flex: 1 },
+  content: { paddingHorizontal: 16, paddingBottom: 140 },
+  header: { paddingTop: 54, paddingHorizontal: 16, gap: 16, marginBottom: 16 },
+  more: { alignItems: 'center', paddingTop: 16 },
   topBar: { paddingHorizontal: 8, paddingVertical: 12, gap: 4 },
   back: { alignSelf: 'flex-start', marginLeft: 8 },
   search: {

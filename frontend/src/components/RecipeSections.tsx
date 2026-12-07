@@ -4,19 +4,30 @@ import { Check, Clock, Utensils } from 'lucide-react-native';
 import { RecipeIngredient } from '../api/recipe_service';
 import { colors, type, ui } from './cookbookTheme';
 
-export function RecipeMeta({ totalMinutes, servings }: { totalMinutes: number; servings: number }) {
+export function RecipeMeta({
+  totalMinutes,
+  servings,
+}: {
+  totalMinutes: number | null;
+  servings: number | null;
+}) {
+  if (totalMinutes == null && servings == null) return null;
   return (
     <View style={styles.meta}>
-      <View style={styles.metaItem}>
-        <Clock size={18} color={colors.textSecondary} />
-        <Text style={[type.body, { color: colors.textSecondary }]}>{totalMinutes} min</Text>
-      </View>
-      <View style={styles.metaItem}>
-        <Utensils size={18} color={colors.textSecondary} />
-        <Text style={[type.body, { color: colors.textSecondary }]}>
-          {servings} {servings === 1 ? 'serving' : 'servings'}
-        </Text>
-      </View>
+      {totalMinutes != null ? (
+        <View style={styles.metaItem}>
+          <Clock size={18} color={colors.textSecondary} />
+          <Text style={[type.body, { color: colors.textSecondary }]}>{totalMinutes} min</Text>
+        </View>
+      ) : null}
+      {servings != null ? (
+        <View style={styles.metaItem}>
+          <Utensils size={18} color={colors.textSecondary} />
+          <Text style={[type.body, { color: colors.textSecondary }]}>
+            {servings} {servings === 1 ? 'serving' : 'servings'}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 }

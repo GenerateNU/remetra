@@ -12,7 +12,7 @@ from models.recipe_ingredient import RecipeIngredient
 from models.user_component_confidence import FAMILY_COLUMNS, UserComponentConfidence
 from models.user_ingredient import IngredientPreference, UserIngredient
 from repositories.recipe_repository import RecipeRepository
-from schemas.recipe import RecipeDetail, RecipeIngredientResponse, RecipeListItem
+from schemas.recipe import RecipeDetail, RecipeIngredientResponse, RecipeListItem, RecipePage
 
 RECHECK_THRESHOLD = 0.60
 
@@ -30,7 +30,15 @@ class RecipeService:
         max_minutes: Optional[int] = None,
         meal_type: Optional[str] = None,
         favorites_only: bool = False,
-    ) -> list[RecipeListItem]:
+        prefer_meal: Optional[str] = None,
+        limit: Optional[int] = None,
+        offset: int = 0,
+    ) -> RecipePage:
+        """Filtered recipes, favorites and the requested meal first when `prefer_meal` is set.
+
+        `limit` None returns every match. The page is taken after AVOID filtering, so a page is
+        never short because a hidden recipe used up a slot.
+        """
         recipes = self.repo.get_all(db, search=search, max_minutes=max_minutes, meal_type=meal_type)
         favorite_ids = set(self.repo.get_favorites(db, username))
         avoid_ids = self._get_avoid_ingredient_ids(db, username)
@@ -60,7 +68,23 @@ class RecipeService:
                 flagged_ingredients=flagged,
             ))
 
-        return results
+        if prefer_meal:
+            wanted = prefer_meal.lower()
+
+            def rank(item: RecipeListItem) -> int:
+                if item.is_favorite:
+                    return 0
+                if (item.meal_type or "").lower() == wanted:
+                    return 1
+                return 2
+
+            results.sort(key=rank)
+
+        total = len(results)
+        page = results[max(offset, 0) :]
+        if limit is not None:
+            page = page[:limit]
+        return RecipePage(items=page, total=total, limit=limit if limit is not None else total, offset=offset)
 
     def get_recipe(self, db: Session, username: str, recipe_id: UUID) -> Optional[RecipeDetail]:
         recipe = self.repo.get_by_id(db, recipe_id)
