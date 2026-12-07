@@ -16,7 +16,7 @@ import { symptomCounts, type SymptomCount } from '../../utils/symptomStats';
 const TEXT_PRIMARY = '#3b2a24'; // remetra-text-primary
 
 /**
- * Figma spec "05 Symptoms over time" (Remetra Design, node 7143:1054): kept from the Analysis tab, symptoms only.
+ * Figma spec "05 Symptoms over time" (Remetra Design, node 7143:1054): kept from the old Analysis screen, symptoms only.
  * A weekly stacked chart by symptom, then each symptom's count and average severity. Pushed from Insights.
  */
 export function SymptomsOverTimeScreen() {
