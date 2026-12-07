@@ -126,3 +126,13 @@ test('Timezone opens the timezone editor', async () => {
 
   expect(mockNavigate).toHaveBeenCalledWith('EditTimezone');
 });
+
+test('Date of birth and Gender open their editors', async () => {
+  render(<ProfileScreen />);
+
+  fireEvent.press(await screen.findByText('Date of birth'));
+  fireEvent.press(screen.getByText('Gender'));
+
+  expect(mockNavigate).toHaveBeenCalledWith('EditDob');
+  expect(mockNavigate).toHaveBeenCalledWith('EditGender');
+});

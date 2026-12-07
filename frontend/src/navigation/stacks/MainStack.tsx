@@ -12,6 +12,8 @@ import { NotificationSettingsScreen } from '../../screens/main/NotificationSetti
 import { EditFoodsScreen, type FoodListKind } from '../../screens/main/EditFoodsScreen';
 import type { AskEntry } from '../../types/chat';
 import { EditTimezoneScreen } from '../../screens/main/EditTimezoneScreen';
+import { EditDobScreen } from '../../screens/main/EditDobScreen';
+import { EditGenderScreen } from '../../screens/main/EditGenderScreen';
 
 export type MainStackParamList = {
   Tabs: undefined;
@@ -23,6 +25,8 @@ export type MainStackParamList = {
   EditConditions: undefined;
   EditMedications: undefined;
   EditTimezone: undefined;
+  EditDob: undefined;
+  EditGender: undefined;
   NotificationSettings: undefined;
   EditFoods: { kind: FoodListKind };
 };
@@ -61,6 +65,16 @@ export const MainStack = () => (
       name="EditTimezone"
       component={EditTimezoneScreen}
       options={{ headerShown: true, headerBackTitle: 'Back', title: 'Edit Timezone', gestureEnabled: true }}
+    />
+    <Stack.Screen
+      name="EditDob"
+      component={EditDobScreen}
+      options={{ headerShown: true, headerBackTitle: 'Back', title: 'Edit Date of Birth', gestureEnabled: true }}
+    />
+    <Stack.Screen
+      name="EditGender"
+      component={EditGenderScreen}
+      options={{ headerShown: true, headerBackTitle: 'Back', title: 'Edit Gender', gestureEnabled: true }}
     />
   </Stack.Navigator>
 );

@@ -29,7 +29,8 @@ export function SignOutSheet({
           <View className="items-center">
             <View className="h-[5px] w-10 rounded-full bg-remetra-line-subtle" />
           </View>
-          <Text accessibilityRole="header" className="font-prata text-[32px] leading-10 text-remetra-text-primary">
+          {/* Prata's caps and "?" are taller than a 40px line, so give them room or iOS clips the top */}
+          <Text accessibilityRole="header" className="font-prata text-[32px] leading-[48px] text-remetra-text-primary">
             Sign out?
           </Text>
           <Text className="font-figtree text-[14px] leading-5 text-remetra-text-secondary">
