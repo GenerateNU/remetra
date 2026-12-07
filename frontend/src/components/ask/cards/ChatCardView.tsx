@@ -10,7 +10,15 @@ import { SymptomEntryCard } from './SymptomEntryCard';
 import { useChatStore } from '../../../store/useChatStore';
 import type { CardItem } from '../../../types/chat';
 
-export function ChatCardView({ item, onEditDraft }: { item: CardItem; onEditDraft: (id: string) => void }) {
+export function ChatCardView({
+  item,
+  onEditDraft,
+  onEditSymptom,
+}: {
+  item: CardItem;
+  onEditDraft: (id: string) => void;
+  onEditSymptom: (id: string) => void;
+}) {
   const saveDraft = useChatStore((state) => state.saveDraft);
   const saveSymptom = useChatStore((state) => state.saveSymptom);
   const decideRecipe = useChatStore((state) => state.decideRecipe);
@@ -37,7 +45,13 @@ export function ChatCardView({ item, onEditDraft }: { item: CardItem; onEditDraf
     case 'saved':
       return <SavedBanner text={card.text} />;
     case 'symptom_entry':
-      return <SymptomEntryCard card={card} onRetry={() => void saveSymptom(item.id)} />;
+      return (
+        <SymptomEntryCard
+          card={card}
+          onSave={() => void saveSymptom(item.id)}
+          onEdit={() => onEditSymptom(item.id)}
+        />
+      );
     case 'summary':
       return <SummaryCard card={card} onCopied={() => showToast('Copied to clipboard')} />;
     case 'next_update':

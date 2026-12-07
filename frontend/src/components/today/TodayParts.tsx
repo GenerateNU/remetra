@@ -93,21 +93,25 @@ export function SmallButton({
   type = 'secondary',
   accessibilityLabel,
   className = '',
+  disabled = false,
 }: {
   label: string;
   onPress: () => void;
   type?: ButtonType;
   accessibilityLabel?: string;
   className?: string;
+  disabled?: boolean;
 }) {
   return (
     <TouchableOpacity
       activeOpacity={0.7}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={onPress}
       className={`h-9 items-center justify-center rounded-full px-4 ${BUTTON_FILL[type]} ${className}`}
-      style={type === 'text' ? undefined : SMALL_SHADOW}
+      style={[type === 'text' ? undefined : SMALL_SHADOW, disabled ? { opacity: 0.5 } : undefined]}
     >
       <Text
         className={`font-figtree-semibold text-[14px] leading-[20px] tracking-[0.14px] ${

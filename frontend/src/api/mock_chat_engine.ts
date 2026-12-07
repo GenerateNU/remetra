@@ -143,7 +143,7 @@ export const WEEKLY_UPDATE_BLOCKS: ReplyBlock[] = [
 
 const FALLBACK_REPLY = answer(
   text('I can help with your own logs, insights and meal ideas. Try asking about your symptoms, a meal, or how things have changed.'),
-  suggestions('Have my symptoms improved?', 'I only have 20 minutes', 'I had a turkey sandwich around 1')
+  suggestions('Explain my latest insight', 'What can I eat tonight?', 'Summarize my week')
 );
 
 type PendingStep =
@@ -236,7 +236,7 @@ export function createMockChatEngine() {
         where: 'Stomach',
         intensity: step.intensity,
         startedAt: startedAt.toISOString(),
-        status: 'saving',
+        status: 'draft',
       })
     );
   }
@@ -269,7 +269,11 @@ export function createMockChatEngine() {
       );
     }
 
-    if (/walk me through/.test(lower) || (/onion|garlic/.test(lower) && /trigger|why/.test(lower))) {
+    if (
+      /explain my latest insight/.test(lower) ||
+      /walk me through/.test(lower) ||
+      (/onion|garlic/.test(lower) && /trigger|why/.test(lower))
+    ) {
       return INSIGHT_REPLY;
     }
 

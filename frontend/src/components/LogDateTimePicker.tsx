@@ -63,12 +63,16 @@ function IOSPicker({
           </TouchableOpacity>
         </View>
 
-        {/* Spinner */}
+        {/* Spinner. The sheet is always white, so the spinner must always use its light look: if the phone is in
+            dark mode it would otherwise draw light text, invisible on white (#225). */}
         <View className="bg-white pb-8">
           <DateTimePicker
+            testID="log-date-time-picker"
             value={draft}
             mode="datetime"
             display="spinner"
+            themeVariant="light"
+            textColor="#3B2A24" /* remetra-text-primary */
             maximumDate={maximumDate}
             onChange={(_: DateTimePickerEvent, selected?: Date) => {
               if (selected) setDraft(selected);

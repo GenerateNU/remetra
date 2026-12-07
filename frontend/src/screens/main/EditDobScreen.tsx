@@ -59,6 +59,7 @@ export function EditDobScreen() {
       maximumDate={new Date()}
       minimumDate={EARLIEST_DOB}
       onChange={onChange}
+      themeVariant="light"
       textColor="#3B2A24"
     />
   );
