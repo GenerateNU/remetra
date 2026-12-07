@@ -182,6 +182,17 @@ export function HistoryScreen() {
           />
         </View>
 
+        {/* Temporary entry point to the Cookbook until the nav bar's Cookbook tab comes in */}
+        <View className="px-5 mb-4">
+          <TouchableOpacity
+            onPress={() => navigation.navigate('Cookbook')}
+            accessibilityRole="button"
+            className="bg-white rounded-full py-3 items-center"
+          >
+            <Text className="text-sm text-remetra-burgundy font-semibold">Open Cookbook</Text>
+          </TouchableOpacity>
+        </View>
+
         {loading && !monthData ? (
           <View className="flex-1 justify-center items-center">
             <ActivityIndicator size="large" color="#b2939b" /* remetra-mauve */ />
