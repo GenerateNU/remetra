@@ -4,6 +4,7 @@ import Slider from '@react-native-community/slider';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Lock } from 'lucide-react-native';
 
+import { ApiError } from '../../api/client';
 import { foodLogService } from '../../api/food_log_service';
 import { symptomLogService } from '../../api/symptom_log_service';
 import { useUIStore } from '../../store/uiStore';
@@ -42,7 +43,8 @@ export function EditLogSheet({ entry, lockedBefore, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const notifyLogCreated = useUIStore((s) => s.notifyLogCreated);
 
-  const [servings, setServings] = useState(entry?.type === 'food' ? servingsFrom(entry.quantity) : '1');
+  const savedServings = entry?.type === 'food' ? servingsFrom(entry.quantity) : '1';
+  const [servings, setServings] = useState(savedServings);
   const [intensity, setIntensity] = useState(entry?.type === 'symptom' ? entry.intensity : 5);
   const [timestamp, setTimestamp] = useState(entry?.timestamp ?? new Date());
   const [notes, setNotes] = useState(entry?.notes ?? '');
@@ -53,15 +55,24 @@ export function EditLogSheet({ entry, lockedBefore, onClose }: Props) {
 
   const isFood = entry.type === 'food';
   const locked = isLocked(entry.timestamp, lockedBefore);
-  const servingsProblem = isFood ? servingsError(servings) : null;
+  // Only checked once changed: older logs can have a quantity like "1 cup", and that shouldn't block editing notes
+  const servingsChanged = servings.trim() !== savedServings;
+  const servingsProblem = isFood && servingsChanged ? servingsError(servings) : null;
   const timeProblem = isLocked(timestamp, lockedBefore) ? EARLY_TIME_ERROR : null;
   const canSave = !saving && !servingsProblem && !timeProblem;
   const subtitle = isFood ? mealOfDay(entry.timestamp) : [entry.location, entry.sensation].filter(Boolean).join(' · ');
 
   const fail = (fallback: string) => (err: unknown) => {
     console.error(fallback, err);
-    // The backend's 409 explains a lock in words the user can act on
-    setError(err instanceof Error && err.message ? err.message : fallback);
+    if (err instanceof ApiError && err.status === 409) {
+      // The log was locked since Today loaded (the nightly run read it). The backend says why in words the user
+      // can act on, and refreshing Today picks up the new lock so the sheet shows it as read-only next time.
+      setError(err.message || LOCKED_NOTE);
+      notifyLogCreated();
+    } else {
+      // Anything else could be a raw server message, so keep it in the log and show something friendly
+      setError(fallback);
+    }
     setSaving(false);
   };
 
@@ -77,7 +88,11 @@ export function EditLogSheet({ entry, lockedBefore, onClose }: Props) {
     const changes = { timestamp: timestamp.toISOString(), notes: notes.trim() || null };
     try {
       if (isFood) {
-        await foodLogService.updateFoodLog(entry.id, { ...changes, quantity: `${Number(servings.trim())} serving(s)` });
+        await foodLogService.updateFoodLog(
+          entry.id,
+          // Left as stored unless changed, so an older quantity like "1 cup" isn't rewritten
+          servingsChanged ? { ...changes, quantity: `${Number(servings.trim())} serving(s)` } : changes
+        );
       } else {
         await symptomLogService.updateSymptomLog(entry.id, { ...changes, intensity });
       }

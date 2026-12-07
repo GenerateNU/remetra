@@ -134,14 +134,49 @@ describe('a food log', () => {
     expect(screen.getByRole('button', { name: 'Save changes' }).props.accessibilityState).toEqual({ disabled: true });
   });
 
-  test('shows the backend’s reason when a save is refused', async () => {
-    updateFoodLog.mockRejectedValueOnce(new ApiError("This log is already part of your results, so it can't be changed or deleted."));
+  test('a log locked since Today loaded shows the backend’s reason and refreshes Today', async () => {
+    updateFoodLog.mockRejectedValueOnce(
+      new ApiError("This log is already part of your results, so it can't be changed or deleted.", 409)
+    );
     const onClose = open(oats);
 
     fireEvent.press(screen.getByText('Save changes'));
 
     expect(await screen.findByText("This log is already part of your results, so it can't be changed or deleted.")).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
+    expect(useUIStore.getState().logVersion).toBe(1);
+  });
+
+  test('any other failed save shows a friendly message, not the raw server one', async () => {
+    updateFoodLog.mockRejectedValueOnce(new ApiError('Failed to update food log fl1', 500));
+    open(oats);
+
+    fireEvent.press(screen.getByText('Save changes'));
+
+    expect(await screen.findByText("Couldn't save your changes. Try again.")).toBeTruthy();
+    expect(screen.queryByText('Failed to update food log fl1')).toBeNull();
+    expect(useUIStore.getState().logVersion).toBe(0);
+  });
+
+  test('leaves the servings alone when they were not changed', async () => {
+    const onClose = open(oats);
+
+    fireEvent.changeText(screen.getByLabelText('Notes'), 'felt full');
+    fireEvent.press(screen.getByText('Save changes'));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(updateFoodLog).toHaveBeenCalledWith('fl1', { timestamp: at.toISOString(), notes: 'felt full' });
+  });
+
+  test('an older quantity like "1 cup" does not block editing the notes, and is kept', async () => {
+    const onClose = open({ ...oats, quantity: '1 cup' });
+
+    expect(screen.queryByText('Servings must be a whole number, like 1 or 2.')).toBeNull();
+    fireEvent.changeText(screen.getByLabelText('Notes'), 'felt full');
+    fireEvent.press(screen.getByText('Save changes'));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(updateFoodLog).toHaveBeenCalledWith('fl1', expect.not.objectContaining({ quantity: expect.anything() }));
   });
 
   test('Delete asks first, then deletes', async () => {
@@ -158,13 +193,24 @@ describe('a food log', () => {
   });
 
   test('a failed delete says so', async () => {
-    deleteFoodLog.mockRejectedValueOnce(new Error(''));
+    deleteFoodLog.mockRejectedValueOnce(new ApiError('Failed to delete food log fl1', 500));
     open(oats);
 
     fireEvent.press(screen.getByText('Delete this log'));
     confirmAlert();
 
     expect(await screen.findByText("Couldn't delete this log. Try again.")).toBeTruthy();
+  });
+
+  test('a delete refused because the log is locked says why', async () => {
+    deleteSymptomLog.mockRejectedValueOnce(new ApiError('', 409));
+    open(bloating);
+
+    fireEvent.press(screen.getByText('Delete this log'));
+    confirmAlert();
+
+    expect(await screen.findByText(LOCKED_NOTE)).toBeTruthy();
+    expect(useUIStore.getState().logVersion).toBe(1);
   });
 
   test('Cancel closes without saving', () => {

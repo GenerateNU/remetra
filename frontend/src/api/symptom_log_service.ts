@@ -59,7 +59,7 @@ export const symptomLogService = {
       const { data } = await apiClient.put<SymptomLogResponse>(`/symptom-logs/${logId}`, payload);
       return data;
     } catch (err: any) {
-      throw new ApiError(err.response?.data?.detail ?? `Failed to update symptom log ${logId}`);
+      throw new ApiError(err.response?.data?.detail ?? `Failed to update symptom log ${logId}`, err.response?.status);
     }
   },
 
@@ -78,7 +78,7 @@ export const symptomLogService = {
     try {
       await apiClient.delete(`/symptom-logs/${logId}`);
     } catch (err: any) {
-      throw new ApiError(err.response?.data?.detail ?? `Failed to delete symptom log ${logId}`);
+      throw new ApiError(err.response?.data?.detail ?? `Failed to delete symptom log ${logId}`, err.response?.status);
     }
   },
 };
