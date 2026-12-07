@@ -152,7 +152,7 @@ export function TodayScreen() {
   const state = dayData && weekLoaded ? hubState(loggedBefore, entries) : null;
 
   const logFood = (food: FoodItem) => openLogModal('food', undefined, { food });
-  const seeAllMeals = () => openLogModal('food');
+  const viewHistory = () => navigation.navigate('LogHistory');
   const newMeal = (mealName: string) => openLogModal('food', undefined, { prefill: { name: mealName, ingredients: [] } });
   const addSymptom = () => openLogModal('symptom');
   // Change keeps the old check-in listed until a new pick replaces it
@@ -207,7 +207,7 @@ export function TodayScreen() {
           onScan={() => navigation.navigate('BarcodeScanner', {})}
         />
 
-        <YourMeals foods={foods} onLog={logFood} onSeeAll={seeAllMeals} />
+        <YourMeals foods={foods} onLog={logFood} onViewHistory={viewHistory} />
 
         <WeekStrip
           days={week}
