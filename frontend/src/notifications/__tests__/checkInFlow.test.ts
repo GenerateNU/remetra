@@ -29,7 +29,13 @@ jest.mock('../../api/check_in_service', () => ({
   checkInService: { createCheckIn: jest.fn(), getMealFollowUp: jest.fn() },
 }));
 jest.mock('../../api/client', () => ({
-  ApiError: class ApiError extends Error {},
+  ApiError: class ApiError extends Error {
+    status?: number;
+    constructor(message: string, status?: number) {
+      super(message);
+      this.status = status;
+    }
+  },
   apiClient: { post: jest.fn() },
 }));
 
@@ -109,7 +115,7 @@ describe('flushPendingCheckIns', () => {
     await enqueueCheckIn(entry('server-error'));
     await enqueueCheckIn(entry('bad'));
     createCheckIn
-      .mockRejectedValueOnce(new CheckInSaveError('offline', null))
+      .mockRejectedValueOnce(new CheckInSaveError('offline'))
       .mockRejectedValueOnce(new CheckInSaveError('oops', 500))
       .mockRejectedValueOnce(new CheckInSaveError('nope', 422));
 

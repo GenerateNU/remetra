@@ -11,7 +11,7 @@ export interface CreateFoodLogPayload {
 export interface UpdateFoodLogPayload {
   quantity?: string;
   timestamp?: string;
-  notes?: string;
+  notes?: string | null; // null clears them
 }
 
 export interface FoodLogResponse {
@@ -65,7 +65,7 @@ export const foodLogService = {
       const { data } = await apiClient.put<FoodLogResponse>(`/food-log/${foodLogId}`, payload);
       return data;
     } catch (err: any) {
-      throw new ApiError(err.response?.data?.detail ?? `Failed to update food log ${foodLogId}`);
+      throw new ApiError(err.response?.data?.detail ?? `Failed to update food log ${foodLogId}`, err.response?.status);
     }
   },
 
@@ -85,7 +85,7 @@ export const foodLogService = {
       const { data } = await apiClient.delete<FoodLogResponse>(`/food-log/${foodLogId}`);
       return data;
     } catch (err: any) {
-      throw new ApiError(err.response?.data?.detail ?? `Failed to delete food log ${foodLogId}`);
+      throw new ApiError(err.response?.data?.detail ?? `Failed to delete food log ${foodLogId}`, err.response?.status);
     }
   },
 };

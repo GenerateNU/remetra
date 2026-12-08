@@ -3,20 +3,36 @@
 "Now" is frozen inside chatbot.context_builder so window boundaries are exact.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 
+from analysis.weekly_labels import Label
 from auth_context import current_username
-from chatbot.context_builder import FOOD_LOG_FIELDS, SYMPTOM_LOG_FIELDS, ContextBuilder
+from chatbot.context_builder import (
+    FOOD_LOG_FIELDS,
+    SYMPTOM_LOG_FIELDS,
+    ContextBuilder,
+    _meal_for,
+    _next_sunday,
+    _update_week,
+)
+from models.ingredient import Ingredient
+from models.user import User
+from models.user_ingredient import IngredientPreference
 from repositories.symptom_repository import SymptomRepository
+from repositories.user_ingredient_repository import UserIngredientRepository
 from repositories.user_repository import UserRepository
 from schemas.food_log import FoodLogCreate
 from schemas.symptom import SymptomCreate
 from schemas.symptom_log import SymptomLogCreate
+from schemas.user import UserUpdate
+from schemas.weekly_results import LabelMember, WeeklyLabelItem, WeeklyResultsResponse
 from services.food_log_service import FoodLogService
 from services.symptom_log_service import SymptomLogService
+from tests.integration import test_weekly_results as weekly_data
 
 FROZEN_NOW = datetime(2026, 6, 15, 12, 0, 0, tzinfo=timezone.utc)
 ONE_MICROSECOND = timedelta(microseconds=1)
@@ -527,6 +543,226 @@ class TestGetTrends:
 
 
 # --------------------------------------------------------------------------- #
+# get_revealed_insights
+# --------------------------------------------------------------------------- #
+
+
+def _member(slug, name, category="fodmap", definition=None):
+    return LabelMember(slug=slug, display_name=name, category=category, definition=definition)
+
+
+def _item(item_id, name, label, members):
+    return WeeklyLabelItem(
+        id=item_id,
+        display_name=name,
+        is_group=len(members) > 1,
+        member_slugs=[m.slug for m in members],
+        members=members,
+        label=label,
+    )
+
+
+DAIRY = _item(
+    "dairy",
+    "Dairy (lactose or milk protein)",
+    Label.LIKELY_TRIGGER,
+    [
+        _member("lactose", "Milk sugar (lactose)", definition="The milk sugar lactose."),
+        _member("milk_protein", "Milk protein", category="protein_allergen"),
+    ],
+)
+
+
+def _weekly(first_meal_days_ago, likely=(), learning=(), fine=()):
+    first_meal = None if first_meal_days_ago is None else FROZEN_NOW - timedelta(days=first_meal_days_ago)
+    return WeeklyResultsResponse(
+        likely_trigger=list(likely), still_learning=list(learning), looks_fine=list(fine), first_meal_at=first_meal
+    )
+
+
+@pytest.fixture
+def weekly(monkeypatch, builder):
+    """Stub the weekly results (tested on their own) and record how they were asked for."""
+    calls = []
+
+    def use(response):
+        def fake(db, username, now=None):
+            calls.append((username, now))
+            return response
+
+        monkeypatch.setattr(builder.weekly_results_service, "get_weekly_results", fake)
+        return calls
+
+    return use
+
+
+def test_revealed_insights_are_the_likely_triggers_with_members(db_session, authenticated_user, builder, weekly):
+    calls = weekly(_weekly(10, likely=[DAIRY]))
+
+    insights = builder.get_revealed_insights(db_session)
+
+    assert insights == [
+        {
+            "id": "dairy",
+            "label": "Dairy (lactose or milk protein)",
+            "is_group": True,
+            "members": [
+                {
+                    "slug": "lactose",
+                    "name": "Milk sugar (lactose)",
+                    "category": "fodmap",
+                    "definition": "The milk sugar lactose.",
+                },
+                {"slug": "milk_protein", "name": "Milk protein", "category": "protein_allergen", "definition": None},
+            ],
+        }
+    ]
+    assert calls == [(authenticated_user["username"], FROZEN_NOW)]
+
+
+def test_still_learning_and_looks_fine_are_never_revealed(db_session, authenticated_user, builder, weekly):
+    egg = _item("egg", "Egg", Label.LOOKS_FINE, [_member("egg", "Egg")])
+    chili = _item("chili", "Chili peppers", Label.STILL_LEARNING, [_member("capsaicin", "Chili heat")])
+    weekly(_weekly(10, learning=[chili], fine=[egg]))
+
+    assert builder.get_revealed_insights(db_session) == []
+
+
+@pytest.mark.parametrize("first_meal_days_ago", [None, 0, 6], ids=["no meals", "day 0", "day 6"])
+def test_nothing_is_revealed_before_day_7(db_session, authenticated_user, builder, weekly, first_meal_days_ago):
+    weekly(_weekly(first_meal_days_ago, likely=[DAIRY]))
+
+    assert builder.get_revealed_insights(db_session) == []
+
+
+def test_revealed_from_day_7(db_session, authenticated_user, builder, weekly):
+    weekly(_weekly(7, likely=[DAIRY]))
+
+    assert [i["label"] for i in builder.get_revealed_insights(db_session)] == ["Dairy (lactose or milk protein)"]
+
+
+def test_overview_lists_every_label_once_revealed(db_session, authenticated_user, builder, weekly):
+    egg = _item("egg", "Egg", Label.LOOKS_FINE, [_member("egg", "Egg")])
+    chili = _item("chili", "Chili peppers", Label.STILL_LEARNING, [_member("capsaicin", "Chili heat")])
+    weekly(_weekly(10, likely=[DAIRY], learning=[chili], fine=[egg]))
+
+    overview = builder.get_insight_overview(db_session)
+
+    assert overview["revealed"] is True
+    assert overview["results_from"] is None
+    assert [i["label"] for i in overview["likely_triggers"]] == ["Dairy (lactose or milk protein)"]
+    assert overview["still_learning"] == ["Chili peppers"]
+    assert overview["looks_fine"] == ["Egg"]
+
+
+def test_overview_before_day_7_hides_every_label(db_session, authenticated_user, builder, weekly):
+    egg = _item("egg", "Egg", Label.LOOKS_FINE, [_member("egg", "Egg")])
+    weekly(_weekly(3, likely=[DAIRY], fine=[egg]))
+
+    overview = builder.get_insight_overview(db_session)
+
+    assert overview["revealed"] is False
+    assert overview["likely_triggers"] == overview["still_learning"] == overview["looks_fine"] == []
+    # first meal 3 days before FROZEN_NOW (Mon Jun 15) -> Jun 12, labels from 7 days later
+    assert overview["results_from"] == date(2026, 6, 19)
+
+
+def test_overview_with_no_meals_has_no_start_date(db_session, authenticated_user, builder, weekly):
+    weekly(_weekly(None))
+
+    overview = builder.get_insight_overview(db_session)
+
+    assert overview["revealed"] is False
+    assert overview["results_from"] is None
+
+
+def test_next_weekly_update_is_the_coming_sunday(db_session, authenticated_user, builder, weekly):
+    weekly(_weekly(10))
+
+    # FROZEN_NOW is Monday June 15, 2026
+    assert builder.get_insight_overview(db_session)["next_weekly_update"] == date(2026, 6, 21)
+
+
+@pytest.mark.parametrize(
+    ("today", "next_sunday"),
+    [
+        (date(2026, 6, 20), date(2026, 6, 21)),  # Saturday -> tomorrow
+        (date(2026, 6, 21), date(2026, 6, 28)),  # Sunday -> a week later, like the app's "next update"
+    ],
+)
+def test_next_sunday(today, next_sunday):
+    assert _next_sunday(today) == next_sunday
+
+
+@pytest.mark.parametrize(("first_meal_days_ago", "week"), [(None, None), (0, 1), (10, 2), (24, 4)])
+def test_overview_week_number(db_session, authenticated_user, builder, weekly, first_meal_days_ago, week):
+    weekly(_weekly(first_meal_days_ago))
+
+    # FROZEN_NOW is Monday June 15, so the latest update was Sunday June 14
+    assert builder.get_insight_overview(db_session)["week"] == week
+
+
+@pytest.mark.parametrize(
+    ("first_meal", "today", "week"),
+    [
+        (date(2026, 6, 1), date(2026, 6, 7), 1),  # first Sunday
+        (date(2026, 6, 1), date(2026, 6, 13), 1),  # Saturday before the second update
+        (date(2026, 6, 1), date(2026, 6, 14), 2),  # Sunday: today is the update
+        (date(2026, 6, 7), date(2026, 6, 8), 1),  # first meal on a Sunday
+    ],
+)
+def test_update_week(first_meal, today, week):
+    assert _update_week(first_meal, today) == week
+
+
+@pytest.mark.parametrize(
+    ("hour", "meal"),
+    [
+        (0, "Snack"),
+        (4, "Snack"),
+        (5, "Breakfast"),
+        (10, "Breakfast"),
+        (11, "Lunch"),
+        (15, "Lunch"),
+        (16, "Dinner"),
+        (20, "Dinner"),
+        (21, "Snack"),
+        (23, "Snack"),
+    ],
+)
+def test_meal_for_matches_the_apps_meal_windows(hour, meal):
+    assert _meal_for(hour) == meal
+
+
+# The weekly results tests' small taxonomy (onion, egg, wheat and dairy groups), reused for a real-data check
+weekly_taxonomy = weekly_data.taxonomy
+
+
+def test_revealed_insights_from_real_weekly_results(db_session, authenticated_user, builder, weekly_taxonomy):
+    """No stubs: confidence rows and meals in the database, read through the real weekly results."""
+    username = authenticated_user["username"]
+    weekly_data._set_confidence(db_session, username, weekly_taxonomy, "fructans_allium", 0.95)
+    weekly_data._set_confidence(db_session, username, weekly_taxonomy, "egg_protein", 0.01)
+    for days_ago in (12, 11, 10):
+        weekly_data._log_meal(db_session, username, ["onion", "eggs"], FROZEN_NOW - timedelta(days=days_ago))
+    db_session.flush()
+
+    insights = builder.get_revealed_insights(db_session)
+
+    assert [(i["id"], i["label"]) for i in insights] == [("fructans_allium", "Onion & garlic")]
+    assert insights[0]["members"] == [
+        {"slug": "fructans_allium", "name": "Onion & garlic", "category": "test", "definition": None}
+    ]
+
+
+def test_revealed_insights_need_a_signed_in_user(db_session, builder, weekly):
+    weekly(_weekly(10, likely=[DAIRY]))
+
+    with pytest.raises(ValueError):
+        builder.get_revealed_insights(db_session)
+
+
+# --------------------------------------------------------------------------- #
 # Not yet implemented
 # --------------------------------------------------------------------------- #
 
@@ -534,17 +770,267 @@ class TestGetTrends:
 @pytest.mark.parametrize(
     "call",
     [
-        pytest.param(lambda b, db: b.get_revealed_insights(db, uuid4()), id="get_revealed_insights"),
         pytest.param(lambda b, db: b.get_meal_ideas(db, uuid4(), FROZEN_NOW.date()), id="get_meal_ideas"),
         pytest.param(lambda b, db: b.adapt_recipe(db, uuid4(), {}, "make it dairy free"), id="adapt_recipe"),
         pytest.param(lambda b, db: b.get_profile_constraints(db, uuid4()), id="get_profile_constraints"),
-        pytest.param(lambda b, db: b.draft_log_entry(db, uuid4(), "had pizza"), id="draft_log_entry"),
-        pytest.param(
-            lambda b, db: b.create_summary(db, uuid4(), FROZEN_NOW.date(), FROZEN_NOW.date()),
-            id="create_summary",
-        ),
     ],
 )
 def test_unimplemented_tools_raise(db_session, builder, call):
     with pytest.raises(NotImplementedError):
         call(builder, db_session)
+
+
+def test_draft_food_uses_the_saved_name_ingredients_and_timezone(db_session, authenticated_user, builder, created_food):
+    user = db_session.get(User, authenticated_user["username"])
+    user.timezone = "America/New_York"
+    db_session.flush()
+
+    draft = builder.draft_log_entry(
+        db_session,
+        "food",
+        {"food": "Test Pizza", "ingredients": ["basil", "flour"], "hour": 13, "minute": 30, "days_ago": 1},
+    )
+
+    zone = ZoneInfo("America/New_York")
+    assert draft["food"] == created_food.name
+    assert draft["meal"] == "Lunch"
+    assert draft["ingredients"][:3] == list(created_food.ingredients)
+    assert draft["ingredients"][-1] == "basil"
+    local = draft["logged_at"].astimezone(zone)
+    assert (local.hour, local.minute) == (13, 30)
+    assert local.date() == FROZEN_NOW.astimezone(zone).date() - timedelta(days=1)
+
+
+def test_draft_food_without_a_match_keeps_extracted_ingredients(db_session, authenticated_user, builder):
+    draft = builder.draft_log_entry(db_session, "food", {"food": "Soup", "ingredients": ["carrot", "carrot", " "]})
+
+    assert draft["food"] == "Soup"
+    assert draft["ingredients"] == ["carrot"]
+    assert draft["logged_at"].utcoffset() == timedelta(0)
+    assert builder.draft_log_entry(db_session, "food", {"food": "  "}) is None
+
+
+def test_draft_symptom_uses_the_saved_symptom_and_rejects_a_bad_intensity(
+    db_session, authenticated_user, builder, symptom
+):
+    draft = builder.draft_log_entry(
+        db_session, "symptom", {"feeling": "Headache", "where": "Head", "intensity": 4, "hour": 9}
+    )
+
+    assert draft["feeling"] == symptom.sensation
+    assert draft["where"] == symptom.location
+    assert draft["intensity"] == 4
+    assert draft["started_at"].hour == 9
+    rejected = builder.draft_log_entry(db_session, "symptom", {"feeling": "Headache", "intensity": 11, "where": "head"})
+    assert rejected is None
+    assert builder.draft_log_entry(db_session, "symptom", {"feeling": "Itch", "intensity": 3}) is None
+
+
+def test_draft_symptom_matches_a_symptom_logged_from_the_app(db_session, authenticated_user, builder):
+    SymptomRepository().create_symptom(
+        db_session, SymptomCreate(name="Bloating — Abdomen", location="Abdomen", sensation="Bloating")
+    )
+
+    with_place = builder.draft_log_entry(
+        db_session, "symptom", {"feeling": "bloating", "where": "abdomen", "intensity": 6}
+    )
+    no_place = builder.draft_log_entry(db_session, "symptom", {"feeling": "bloating", "intensity": 6})
+
+    assert (with_place["feeling"], with_place["where"]) == ("Bloating", "Abdomen")
+    assert (no_place["feeling"], no_place["where"]) == ("Bloating", "Abdomen")
+
+
+def test_draft_symptom_in_a_new_place_is_a_new_symptom(db_session, authenticated_user, builder, symptom):
+    draft = builder.draft_log_entry(db_session, "symptom", {"feeling": "Headache", "where": "arm", "intensity": 4})
+
+    assert (draft["feeling"], draft["where"]) == ("Headache", "arm")
+
+
+def test_draft_symptom_uses_the_apps_words(db_session, authenticated_user, builder):
+    draft = builder.draft_log_entry(
+        db_session, "symptom", {"feeling": "cramping", "where": "lower back", "intensity": 5}
+    )
+
+    assert (draft["feeling"], draft["where"]) == ("Cramping", "Lower Back")
+
+
+def test_draft_time_later_than_now_without_a_day_is_yesterday(db_session, authenticated_user, builder):
+    today = FROZEN_NOW.date()  # 12:00 UTC, the user's clock
+
+    tonight = builder.draft_log_entry(db_session, "food", {"food": "Pizza", "hour": 21})
+    this_morning = builder.draft_log_entry(db_session, "food", {"food": "Pizza", "hour": 9})
+    said_today = builder.draft_log_entry(db_session, "food", {"food": "Pizza", "hour": 21, "days_ago": 0})
+
+    assert tonight["logged_at"].date() == today - timedelta(days=1)
+    assert this_morning["logged_at"].date() == today
+    assert said_today["logged_at"].date() == today
+
+
+def test_trigger_evidence_from_real_logs(db_session, authenticated_user, builder, weekly_taxonomy, symptom):
+    """No stubs: onion meals with a symptom 3 h later become evidence lines on the onion card."""
+    username = authenticated_user["username"]
+    eaten = FROZEN_NOW - timedelta(days=2)
+    weekly_data._log_meal(db_session, username, ["onion"], eaten)
+    weekly_data._log_meal(db_session, username, ["eggs"], eaten - timedelta(days=1))
+    log_symptom(db_session, symptom.id, eaten + timedelta(hours=3))
+    insight = {"id": "fructans_allium", "label": "Onion & garlic", "members": [{"slug": "fructans_allium"}]}
+
+    evidence = builder.get_trigger_evidence(db_session, [insight])
+
+    meal_name = evidence["fructans_allium"][0].split(" · ")[1].split(",")[0]
+    assert evidence["fructans_allium"] == [
+        f"{eaten:%a} {eaten:%b} {eaten.day} · {meal_name}, {symptom.name.lower()} 3 h later"
+    ]
+
+
+def test_trigger_evidence_for_nothing_reads_nothing(db_session, authenticated_user, builder):
+    assert builder.get_trigger_evidence(db_session, []) == {}
+
+
+def test_trigger_evidence_needs_a_signed_in_user(db_session, builder):
+    with pytest.raises(ValueError):
+        builder.get_trigger_evidence(db_session, [{"id": "x", "members": []}])
+
+
+# --------------------------------------------------------------------------- #
+# create_summary
+# --------------------------------------------------------------------------- #
+
+WEEK_START = FROZEN_NOW.date() - timedelta(days=6)
+NOTHING_REVEALED = {
+    "revealed": False, "results_from": None, "today": FROZEN_NOW.date(), "next_weekly_update": FROZEN_NOW.date(),
+    "week": None,
+    "likely_triggers": [], "still_learning": [], "looks_fine": [],
+}  # fmt: skip
+
+
+def test_summary_counts_the_week(db_session, authenticated_user, builder, created_food, symptom, second_symptom):
+    log_food(db_session, created_food.id, FROZEN_NOW - timedelta(days=1))
+    log_food(db_session, created_food.id, FROZEN_NOW - timedelta(days=1, hours=4))
+    log_food(db_session, created_food.id, FROZEN_NOW - timedelta(days=10))  # before the range
+    log_symptom(db_session, symptom.id, FROZEN_NOW - timedelta(days=2), intensity=4)
+    log_symptom(db_session, symptom.id, FROZEN_NOW - timedelta(days=1), intensity=5)
+    log_symptom(db_session, second_symptom.id, FROZEN_NOW - timedelta(days=3), intensity=3)
+
+    data = builder.create_summary(db_session, WEEK_START, FROZEN_NOW.date(), overview=NOTHING_REVEALED)
+
+    assert (data["start"], data["end"], data["days"]) == (WEEK_START, FROZEN_NOW.date(), 7)
+    assert (data["meals"], data["symptom_logs"]) == (2, 3)
+    assert data["days_logged"] == 3  # days 1, 2 and 3 before FROZEN_NOW
+    assert data["symptom_days"] == 3
+    assert data["top_symptoms"] == [
+        {"name": symptom.name, "count": 2, "avg_intensity": 4.5},
+        {"name": second_symptom.name, "count": 1, "avg_intensity": 3.0},
+    ]
+    assert data["insights"] is NOTHING_REVEALED
+
+
+def test_summary_keeps_the_three_most_logged_symptoms(db_session, authenticated_user, builder):
+    for name, times in (("Bloating", 4), ("Cramps", 3), ("Headache", 2), ("Rash", 1)):
+        created = SymptomRepository().create_symptom(
+            db_session, SymptomCreate(name=name, location=name.lower(), sensation="ache")
+        )
+        for hour in range(times):
+            log_symptom(db_session, created.id, FROZEN_NOW - timedelta(hours=hour + 1))
+
+    data = builder.create_summary(db_session, WEEK_START, FROZEN_NOW.date(), overview=NOTHING_REVEALED)
+
+    assert [s["name"] for s in data["top_symptoms"]] == ["Bloating", "Cramps", "Headache"]
+
+
+def test_summary_includes_conditions_and_foods_avoided(db_session, authenticated_user, builder, created_food):
+    username = authenticated_user["username"]
+    UserRepository().update_user(db_session, username, UserUpdate(disease=["Celiac disease"]))
+    shellfish = Ingredient(slug="shellfish_test", canonical_name="Shellfish", aliases=[])
+    db_session.add(shellfish)
+    db_session.flush()
+    UserIngredientRepository().replace_for_user(db_session, username, {shellfish.id: IngredientPreference.AVOID})
+    log_food(db_session, created_food.id, FROZEN_NOW - timedelta(hours=2))
+
+    data = builder.create_summary(db_session, WEEK_START, FROZEN_NOW.date(), overview=NOTHING_REVEALED)
+
+    assert data["conditions"] == ["Celiac disease"]
+    assert data["avoided"] == ["Shellfish"]
+
+
+def test_summary_is_none_for_an_empty_week(db_session, authenticated_user, builder, created_food):
+    log_food(db_session, created_food.id, FROZEN_NOW - timedelta(days=20))
+
+    assert builder.create_summary(db_session, WEEK_START, FROZEN_NOW.date(), overview=NOTHING_REVEALED) is None
+
+
+def test_summary_computes_the_overview_when_not_given(db_session, authenticated_user, builder, created_food, weekly):
+    weekly(_weekly(None))
+    log_food(db_session, created_food.id, FROZEN_NOW - timedelta(hours=2))
+
+    data = builder.create_summary(db_session, WEEK_START, FROZEN_NOW.date())
+
+    assert data["insights"]["revealed"] is False
+
+
+def test_summary_needs_a_signed_in_user(db_session, builder):
+    with pytest.raises(ValueError):
+        builder.create_summary(db_session, WEEK_START, FROZEN_NOW.date())
+
+
+# --------------------------------------------------------------------------- #
+# The user's timezone (users.timezone, PR #188)
+# --------------------------------------------------------------------------- #
+
+
+def _set_timezone(db, username, name):
+    db.query(User).filter(User.username == username).update({"timezone": name})
+    db.flush()
+
+
+def test_overview_days_are_on_the_users_clock(db_session, authenticated_user, builder, weekly):
+    _set_timezone(db_session, authenticated_user["username"], "America/Los_Angeles")
+    # First meal Fri Jun 12 02:00 UTC is Thu Jun 11 in LA; "now" Sun Jun 21 03:00 UTC is still Sat Jun 20 there
+    weekly(WeeklyResultsResponse(first_meal_at=datetime(2026, 6, 12, 2, tzinfo=timezone.utc)))
+    now = datetime(2026, 6, 21, 3, tzinfo=timezone.utc)
+
+    overview = builder.get_insight_overview(db_session, now=now)
+
+    assert overview["today"] == date(2026, 6, 20)
+    assert overview["next_weekly_update"] == date(2026, 6, 21)  # tomorrow in LA, not a week out
+    assert overview["week"] == 1  # latest LA Sunday is Jun 14, 3 days after the first meal
+
+
+def test_results_from_counts_from_the_first_meals_local_day(db_session, authenticated_user, builder, weekly):
+    _set_timezone(db_session, authenticated_user["username"], "America/Los_Angeles")
+    weekly(WeeklyResultsResponse(first_meal_at=datetime(2026, 6, 12, 2, tzinfo=timezone.utc)))
+
+    overview = builder.get_insight_overview(db_session, now=datetime(2026, 6, 15, 12, tzinfo=timezone.utc))
+
+    assert overview["results_from"] == date(2026, 6, 18)  # Jun 11 in LA + 7, a day earlier than in UTC
+
+
+@pytest.mark.parametrize("name", [None, "", "Not/AZone"])
+def test_missing_or_unknown_timezone_is_utc(db_session, authenticated_user, builder, name):
+    _set_timezone(db_session, authenticated_user["username"], name)
+
+    assert builder.user_timezone(db_session) == timezone.utc
+
+
+def test_set_timezone_is_used(db_session, authenticated_user, builder):
+    _set_timezone(db_session, authenticated_user["username"], "Asia/Tokyo")
+
+    assert str(builder.user_timezone(db_session)) == "Asia/Tokyo"
+
+
+def test_user_timezone_needs_a_signed_in_user(db_session, builder):
+    with pytest.raises(ValueError, match="Authenticated username is required"):
+        builder.user_timezone(db_session)
+
+
+def test_summary_days_are_on_the_users_clock(db_session, authenticated_user, builder, created_food):
+    # Sunday Jun 14, 8pm in LA is Monday Jun 15 in UTC
+    log_food(db_session, created_food.id, datetime(2026, 6, 15, 3, tzinfo=timezone.utc))
+    week = (date(2026, 6, 8), date(2026, 6, 14))
+
+    assert builder.create_summary(db_session, *week, overview=NOTHING_REVEALED) is None  # UTC: Jun 15, outside
+
+    _set_timezone(db_session, authenticated_user["username"], "America/Los_Angeles")
+    data = builder.create_summary(db_session, *week, overview=NOTHING_REVEALED)
+
+    assert (data["meals"], data["days_logged"]) == (1, 1)

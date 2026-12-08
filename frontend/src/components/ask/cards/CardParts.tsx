@@ -36,21 +36,6 @@ export function ListRow({ first, children, className = '' }: { first: boolean; c
   );
 }
 
-export function FieldRow({ first, label, children }: { first: boolean; label: string; children: ReactNode }) {
-  return (
-    <ListRow first={first} className="items-center justify-between">
-      <Text className="font-figtree text-[13px] text-remetra-text-tertiary">{label}</Text>
-      {children}
-    </ListRow>
-  );
-}
-
-export function FieldValue({ children }: { children: string }) {
-  return (
-    <Text className="flex-1 pl-3 text-right font-figtree-semibold text-[13px] text-remetra-text-primary">{children}</Text>
-  );
-}
-
 export function ButtonRow({ children }: { children: ReactNode }) {
   return <View className="w-full flex-row gap-2">{children}</View>;
 }

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
@@ -25,3 +25,8 @@ class CalendarDayResponse(BaseModel):
     date: date
     food_logs: list[FoodLogResponse]
     symptom_logs: list[SymptomLogResponse]
+    locked_before: datetime | None = Field(
+        None,
+        description="Logs at or before this time are already in the user's results and can't be changed or deleted. "
+        "Null until the nightly model first runs.",
+    )

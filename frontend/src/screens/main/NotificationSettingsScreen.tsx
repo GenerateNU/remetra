@@ -178,6 +178,7 @@ export function NotificationSettingsScreen() {
                 mode="time"
                 display="spinner"
                 onChange={(_, selected) => selected && setDraft(selected)}
+                themeVariant="light"
                 textColor="#3B2A24"
               />
               <PillButton label="Save" onPress={() => save(draft)} />

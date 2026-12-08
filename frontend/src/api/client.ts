@@ -29,9 +29,13 @@ export const setOnUnauthenticated = (callback: () => void) => {
 };
 
 export class ApiError extends Error {
-  constructor(message: string) {
+  /** The HTTP status, when the request got a response (e.g. 409 for a log that's locked). */
+  status?: number;
+
+  constructor(message: string, status?: number) {
     super(message);
     this.name = 'ApiError';
+    this.status = status;
   }
 }
 

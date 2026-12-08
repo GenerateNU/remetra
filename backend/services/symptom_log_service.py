@@ -16,6 +16,7 @@ from schemas.symptom_log import (
     SymptomRouteType,
     WashoutStatus,
 )
+from services.log_lock_service import LogLockService
 from services.symptom_routing import route_symptom
 
 WASHOUT_INTENSITY = 7  # a model-routed symptom at or above this starts a washout
@@ -71,6 +72,7 @@ class SymptomLogService:
     def __init__(self):
         self.repo = SymptomLogRepository()
         self.symptom_repo = SymptomRepository()
+        self.log_lock = LogLockService()
 
     def get_symptom_log(self, db: Session, log_id: UUID) -> Optional[SymptomLogResponse]:
         log = self.repo.get_by_id(db, log_id)
@@ -91,12 +93,22 @@ class SymptomLogService:
         return [to_symptom_log_response(log) for log in logs]
 
     def update_symptom_log(self, db: Session, log_id: UUID, data: SymptomLogUpdate) -> Optional[SymptomLogResponse]:
+        """Update a log, or None if it's missing. Raises LogLockedError if the nightly model has already read it."""
+        log = self.repo.get_by_id(db, log_id)
+        if not log:
+            return None
+        self.log_lock.ensure_changeable(db, log.username, log.timestamp, data.timestamp)
         updated = self.repo.update(db, log_id, data)
         if not updated:
             return None
         return to_symptom_log_response(updated)
 
     def delete_symptom_log(self, db: Session, log_id: UUID) -> bool:
+        """Delete a log, or False if it's missing. Raises LogLockedError if the nightly model has already read it."""
+        log = self.repo.get_by_id(db, log_id)
+        if not log:
+            return False
+        self.log_lock.ensure_changeable(db, log.username, log.timestamp)
         return self.repo.delete(db, log_id)
 
     def get_washout_status(self, db: Session, now: datetime) -> WashoutStatus:

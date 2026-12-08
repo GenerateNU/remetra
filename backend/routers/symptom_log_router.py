@@ -13,6 +13,7 @@ from database import get_db
 from routers.auth import get_current_user
 from schemas.symptom_log import SymptomLogCreate, SymptomLogResponse, SymptomLogUpdate
 from schemas.user import UserResponse
+from services.log_lock_service import LogLockedError
 from services.symptom_log_service import SymptomLogService
 
 router = APIRouter(prefix="/symptom-logs", tags=["Symptom Logs"], dependencies=[Depends(get_current_user)])
@@ -76,7 +77,10 @@ async def update_symptom_log(
 ) -> SymptomLogResponse:
     """Update a symptom log."""
     service = SymptomLogService()
-    updated = service.update_symptom_log(db, log_id, payload)
+    try:
+        updated = service.update_symptom_log(db, log_id, payload)
+    except LogLockedError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     if not updated:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -92,7 +96,10 @@ async def update_symptom_log(
 async def delete_symptom_log(log_id: UUID, db: Session = Depends(get_db)):
     """Delete a symptom log."""
     service = SymptomLogService()
-    deleted = service.delete_symptom_log(db, log_id)
+    try:
+        deleted = service.delete_symptom_log(db, log_id)
+    except LogLockedError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     if not deleted:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

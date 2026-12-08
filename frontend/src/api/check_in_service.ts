@@ -26,15 +26,8 @@ export interface MealFollowUpResponse {
   data: { log_type: 'symptom'; food_log_id: string };
 }
 
-/** An error that also says whether retrying could help (network or server trouble) or not. */
-export class CheckInSaveError extends ApiError {
-  constructor(
-    message: string,
-    public status: number | null
-  ) {
-    super(message);
-  }
-}
+/** An error that also says whether retrying could help: no `status` means the server wasn't reached. */
+export class CheckInSaveError extends ApiError {}
 
 export const checkInService = {
   // create_check_in()
@@ -43,7 +36,7 @@ export const checkInService = {
       const { data } = await apiClient.post<CheckInResponse>('/check-ins', payload);
       return data;
     } catch (err: any) {
-      throw new CheckInSaveError(err.response?.data?.detail ?? 'Failed to save check-in', err.response?.status ?? null);
+      throw new CheckInSaveError(err.response?.data?.detail ?? 'Failed to save check-in', err.response?.status);
     }
   },
 

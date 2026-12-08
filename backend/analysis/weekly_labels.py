@@ -4,6 +4,7 @@ import enum
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 
@@ -25,6 +26,9 @@ MEANINGFUL_EXPOSURE = 0.34
 # ... and it only counts toward n_c once its 48 h window has passed
 EXPOSURE_SETTLE_HOURS = 48
 MAX_CONCENTRATION_LEVEL = 3
+# Labels are revealed (to Insights and the chatbot) only from 7 days after the first meal.
+# The frontend mirrors this in WeeklyResultsScreen (FIRST_RESULTS_DAY); keep the two in step.
+FIRST_RESULTS_DAYS = 7
 
 
 class Label(enum.StrEnum):
@@ -101,3 +105,12 @@ def is_no_clear_pattern(labelled: list[tuple[float, Label]]) -> bool:
         return False
     fine = sum(1 for _, label in labelled if label == Label.LOOKS_FINE)
     return fine / len(labelled) >= NO_PATTERN_FINE_SHARE and all(q < NO_PATTERN_MAX for q, _ in labelled)
+
+
+def results_revealed(first_meal_at: datetime | None, now: datetime) -> bool:
+    """True once labels can be shown: at least FIRST_RESULTS_DAYS since the first meal. No meals means no."""
+    if first_meal_at is None:
+        return False
+    if first_meal_at.tzinfo is None:  # stored times are UTC
+        first_meal_at = first_meal_at.replace(tzinfo=timezone.utc)
+    return now - first_meal_at >= timedelta(days=FIRST_RESULTS_DAYS)

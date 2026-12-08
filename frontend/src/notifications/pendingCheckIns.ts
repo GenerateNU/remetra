@@ -80,11 +80,11 @@ async function save(entry: PendingCheckIn, withMeal = true): Promise<'saved' | '
     });
     return 'saved';
   } catch (e) {
-    const status = e instanceof CheckInSaveError ? e.status : null;
+    const status = e instanceof CheckInSaveError ? e.status : undefined;
     // The meal was deleted since: keep the answer, just without the link
     if (status === 404 && withMeal && entry.foodLogId) return save(entry, false);
     // No answer from the server, signed out, or a server error: try again later
-    if (status === null || status === 401 || status >= 500) return 'retry';
+    if (status === undefined || status === 401 || status >= 500) return 'retry';
     return 'dropped';
   }
 }

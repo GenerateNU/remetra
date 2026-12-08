@@ -6,26 +6,25 @@ interface Props {
   foods: FoodItem[];
   /** Log starts a food log with that meal selected. */
   onLog: (food: FoodItem) => void;
-  /** See all opens the food log's full list of saved meals. */
-  onSeeAll: () => void;
+  /** View History opens the list of everything logged so far. */
+  onViewHistory: () => void;
 }
 
-/** How many saved meals the row shows; See all opens the full list. */
+/** How many saved meals the row shows. */
 export const MAX_MEALS = 5;
 
 /** Saved meals (the user's foods), newest first: the order GET /food/ returns and addFood keeps. */
-export function YourMeals({ foods, onLog, onSeeAll }: Props) {
+export function YourMeals({ foods, onLog, onViewHistory }: Props) {
   return (
     <View className="gap-3">
       <View className="flex-row items-center justify-between">
         <SectionTitle>Your meals</SectionTitle>
-        {foods.length > 0 && (
-          <Pressable accessibilityRole="button" accessibilityLabel="See all meals" onPress={onSeeAll} hitSlop={8}>
-            <Text className="font-figtree-semibold text-[14px] leading-[20px] tracking-[0.14px] text-remetra-text-primary">
-              See all
-            </Text>
-          </Pressable>
-        )}
+        {/* Shown even with no saved meals: history also has symptoms and one-off meals */}
+        <Pressable accessibilityRole="button" accessibilityLabel="View History" onPress={onViewHistory} hitSlop={8}>
+          <Text className="font-figtree-semibold text-[14px] leading-[20px] tracking-[0.14px] text-remetra-text-primary">
+            View History
+          </Text>
+        </Pressable>
       </View>
       {foods.length === 0 ? (
         <InfoNote>Save meals you eat often, then log them again in one tap.</InfoNote>

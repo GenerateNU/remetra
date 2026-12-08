@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, Modal, Platform, Pressable, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
-import { Check, ChevronDown, ChevronUp, Mic, ScanBarcode, type LucideIcon } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronUp, Mic, type LucideIcon } from 'lucide-react-native';
 
 import type { SymptomLogEntry } from '../types/logs';
 import type { SymptomTimelineEntry } from '../types/timeline';
@@ -178,9 +178,8 @@ export const SymptomLogForm: React.FC<SymptomLogFormProps> = ({
             Log anything you noticed, even if it was mild.
           </Text>
           <View className="mt-4 flex-row gap-3">
-            {/* Not wired up yet: no voice on the frontend, and nothing to scan for a symptom. */}
+            {/* Not wired up yet: no voice for symptoms on the frontend. No Scan: there's nothing to scan for a symptom (#227). */}
             <ActionTile Icon={Mic} label="Say it" />
-            <ActionTile Icon={ScanBarcode} label="Scan" />
           </View>
         </>
       )}

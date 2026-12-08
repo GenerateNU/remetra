@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, Mic, ScanBarcode, X, type LucideIcon } from 'lucide-react-native';
@@ -10,20 +10,21 @@ import { useBankStore } from '../store/bankStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useUIStore } from '../store/uiStore';
 import { foodLogService } from '../api/food_log_service';
-import type { FoodItem } from '../types/logs';
+import type { FoodItem, FoodLogEntry } from '../types/logs';
+import { VoiceLogSheet } from './voice/VoiceLogSheet';
+import { useVoiceSheet } from './voice/useVoiceSheet';
 
 const MAX_EXTRAS = 4;
 
 const norm = (s: string) => s.trim().toLowerCase();
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => norm(x) === norm(b[i]));
 
-export function variationName(base: string, original: string[], current: string[]): string {
-  const added = current.filter((i) => !original.some((o) => norm(o) === norm(i)));
-  const removed = original.filter((o) => !current.some((i) => norm(i) === norm(o)));
-  const parts: string[] = [];
-  if (added.length) parts.push(`+ ${added.join(', ')}`);
-  if (removed.length) parts.push(`- ${removed.join(', ')}`);
-  return parts.length ? `${base} ${parts.join(' ')}` : base;
+/** Why a servings value can't be logged, or null if it's a whole number of at least 1. */
+export function servingsError(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return 'Enter how many servings you had.';
+  if (!/^\d+$/.test(trimmed) || Number(trimmed) < 1) return 'Servings must be a whole number, like 1 or 2.';
+  return null;
 }
 
 export type SavedMealDraft = {
@@ -31,7 +32,9 @@ export type SavedMealDraft = {
   customExtras: string[];
   selectedExtras: string[];
   timestamp: Date;
-  name?: string | null;
+  name?: string;
+  servings?: string;
+  notes?: string;
 };
 
 /** The user's most-used ingredients from other saved meals that aren't already in this one. */
@@ -51,7 +54,8 @@ interface LogSavedMealProps {
   initialDraft?: SavedMealDraft;
   onScan: (draft: SavedMealDraft) => void;
   onClose: () => void;
-  onLogged: () => void;
+  /** The log was saved; entry carries its id so the caller can offer Undo. */
+  onLogged: (entry: FoodLogEntry) => void;
 }
 
 export function LogSavedMeal({ food, initialTimestamp, initialDraft, onScan, onClose, onLogged }: LogSavedMealProps) {
@@ -61,12 +65,17 @@ export function LogSavedMeal({ food, initialTimestamp, initialDraft, onScan, onC
   const addFood = useBankStore((s) => s.addFood);
 
   const [ingredients, setIngredients] = useState<string[]>(initialDraft?.ingredients ?? food?.ingredients ?? []);
-  const [customExtras] = useState<string[]>(initialDraft?.customExtras ?? []);
+  const [customExtras, setCustomExtras] = useState<string[]>(initialDraft?.customExtras ?? []);
   const [selectedExtras, setSelectedExtras] = useState<string[]>(initialDraft?.selectedExtras ?? []);
   const [timestamp, setTimestamp] = useState(initialDraft?.timestamp ?? initialTimestamp);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [customName, setCustomName] = useState<string | null>(initialDraft?.name ?? null);
+  const [name, setName] = useState(initialDraft?.name ?? food?.name ?? '');
+  const [servings, setServings] = useState(initialDraft?.servings ?? '1');
+  const [notes, setNotes] = useState(initialDraft?.notes ?? '');
+  // Stays mounted while it slides closed, so iOS can't leave a frozen layer behind (#220, #228)
+  const voiceSheet = useVoiceSheet();
+  const servingsProblem = servingsError(servings);
 
   const visible = food !== null;
   const extraChips = useMemo(() => {
@@ -93,45 +102,82 @@ export function LogSavedMeal({ food, initialTimestamp, initialDraft, onScan, onC
   const toggleExtra = (extra: string) =>
     setSelectedExtras((prev) => (prev.includes(extra) ? prev.filter((e) => e !== extra) : [...prev, extra]));
 
-    const finalIngredients = [
-        ...ingredients,
-        ...selectedExtras.filter((e) => !ingredients.some((i) => norm(i) === norm(e))),
-    ];
-    const changed = food ? !sameList(finalIngredients, food.ingredients) : false;
-    const versionName = food ? customName ?? variationName(food.name, food.ingredients, finalIngredients) : '';
+  // Said ingredients come in as extras, already picked. One that's already a chip just gets picked.
+  const addSaidIngredients = (meal: { ingredients: string[] }) => {
+    voiceSheet.close();
+    const chips = [...extraChips];
+    const picked = [...selectedExtras];
+    for (const raw of meal.ingredients) {
+      const said = raw.trim();
+      if (!said || ingredients.some((i) => norm(i) === norm(said))) continue;
+      let chip = chips.find((c) => norm(c) === norm(said));
+      if (!chip) {
+        chip = said;
+        chips.push(said);
+      }
+      if (!picked.includes(chip)) picked.push(chip);
+    }
+    setCustomExtras((prev) => [...prev, ...chips.slice(extraChips.length)]);
+    setSelectedExtras(picked);
+  };
 
-  // Unchanged → log the saved meal. Changed → log a new food under its own name; the saved meal isn't edited.
+  const draft = (): SavedMealDraft => ({
+    ingredients,
+    customExtras,
+    selectedExtras,
+    timestamp,
+    name,
+    servings,
+    notes,
+  });
+
+  const finalIngredients = [
+    ...ingredients,
+    ...selectedExtras.filter((e) => !ingredients.some((i) => norm(i) === norm(e))),
+  ];
+  // Names are unique per user, so a name already used by a meal with other ingredients can't be logged
+  const trimmedName = name.trim();
+  const sameName = foods.find((f) => norm(f.name) === norm(trimmedName));
+  const nameProblem = !trimmedName
+    ? 'Give this meal a name.'
+    : sameName && !sameList(sameName.ingredients, finalIngredients)
+      ? `You already have a meal called “${sameName.name}”. Give this version its own name.`
+      : null;
+  const canLog = !saving && !servingsProblem && !nameProblem;
+
+  // Same name and ingredients as a saved meal → log that meal. Anything else → save it as a new meal and log
+  // that; the saved meal this started from isn't edited.
   const handleLog = async () => {
-    if (!food) return;
+    if (!food || !canLog) return;
     setSaving(true);
     setError(null);
 
-    let foodId: string | null = food.id;
-    if (changed) {
-      const name = versionName.trim();
-      const existing = foods.find((f) => norm(f.name) === norm(name));
-      if (existing && !sameList(existing.ingredients, finalIngredients)) {
-        setError(`You already have a meal called “${existing.name}”. Change the name to save this version.`);
-        setSaving(false);
-        return;
-      }
-      foodId = existing ? existing.id : await addFood(name, finalIngredients);
-    }
+    const foodId = sameName ? sameName.id : await addFood(trimmedName, finalIngredients);
     if (!foodId) {
       setError("Couldn't save this food. Try again.");
       setSaving(false);
       return;
     }
 
+    const count = Number(servings.trim());
     try {
-      await foodLogService.createFoodLog({
+      const created = await foodLogService.createFoodLog({
         food_id: foodId,
-        quantity: '1 serving(s)',
+        quantity: `${count} serving(s)`,
         timestamp: timestamp.toISOString(),
+        notes: notes.trim() || undefined,
         username,
       });
       useUIStore.getState().notifyLogCreated();
-      onLogged();
+      onLogged({
+        type: 'food',
+        foodId,
+        name: trimmedName,
+        ingredients: finalIngredients,
+        servings: count,
+        timestamp,
+        logId: created.id,
+      });
     } catch (err) {
       console.error('Failed to create food log entry:', err);
       setError("Couldn't log this. Try again.");
@@ -165,13 +211,8 @@ export function LogSavedMeal({ food, initialTimestamp, initialDraft, onScan, onC
               </Text>
 
               <View className="mt-4 flex-row gap-3">
-                {/* No voice on the frontend yet, so Say it does nothing for now. */}
-                <ActionTile Icon={Mic} label="Say it" />
-                <ActionTile
-                  Icon={ScanBarcode}
-                  label="Scan"
-                  onPress={() => onScan({ ingredients, customExtras, selectedExtras, timestamp, name: customName })}
-                />
+                <ActionTile Icon={Mic} label="Say it" onPress={voiceSheet.open} />
+                <ActionTile Icon={ScanBarcode} label="Scan" onPress={() => onScan(draft())} />
               </View>
 
               <SectionTitle className="mt-6">What’s in it</SectionTitle>
@@ -201,33 +242,66 @@ export function LogSavedMeal({ food, initialTimestamp, initialDraft, onScan, onC
                 </>
               )}
 
-              {changed && (
-                <>
-                  <Text className="mt-6 font-figtree-semibold text-[15px] text-remetra-text-primary">
-                    Save this version as
-                  </Text>
-                  <TextInput
-                    value={versionName}
-                    onChangeText={setCustomName}
-                    accessibilityLabel="Save this version as"
-                    className="mt-2 rounded-2xl border border-remetra-line-subtle bg-white px-4 py-3 font-figtree text-[16px] text-remetra-text-primary"
-                  />
-                </>
+              <SectionTitle className="mt-6">Name</SectionTitle>
+              <TextInput
+                value={name}
+                onChangeText={setName}
+                placeholder="e.g. Turkey sandwich"
+                placeholderTextColor="#7a7068" // remetra-text-tertiary
+                accessibilityLabel="Name"
+                className={`mt-3 rounded-2xl border bg-white px-4 py-3 font-figtree text-[16px] text-remetra-text-primary ${
+                  nameProblem ? 'border-remetra-ember' : 'border-remetra-line-subtle'
+                }`}
+              />
+              {nameProblem && (
+                <Text accessibilityRole="alert" className="mt-2 font-figtree text-[14px] text-remetra-ember">
+                  {nameProblem}
+                </Text>
+              )}
+
+              <SectionTitle className="mt-6">How many servings?</SectionTitle>
+              <TextInput
+                value={servings}
+                onChangeText={setServings}
+                keyboardType="number-pad"
+                placeholder="1"
+                placeholderTextColor="#7a7068" // remetra-text-tertiary
+                accessibilityLabel="Servings"
+                className={`mt-3 rounded-2xl border bg-white px-4 py-3 font-figtree text-[16px] text-remetra-text-primary ${
+                  servingsProblem ? 'border-remetra-ember' : 'border-remetra-line-subtle'
+                }`}
+              />
+              {servingsProblem && (
+                <Text accessibilityRole="alert" className="mt-2 font-figtree text-[14px] text-remetra-ember">
+                  {servingsProblem}
+                </Text>
               )}
 
               <View className="mt-6">
                 <TimeRow value={timestamp} onChange={setTimestamp} />
               </View>
 
+              <SectionTitle className="mt-6">Notes</SectionTitle>
+              <TextInput
+                value={notes}
+                onChangeText={setNotes}
+                multiline
+                placeholder="Anything else about this meal (optional)"
+                placeholderTextColor="#7a7068" // remetra-text-tertiary
+                accessibilityLabel="Notes"
+                className="mt-3 min-h-[88px] rounded-2xl border border-remetra-line-subtle bg-white px-4 py-3 font-figtree text-[16px] text-remetra-text-primary"
+                style={{ textAlignVertical: 'top' }}
+              />
+
               {error && <Text className="mt-4 text-center font-figtree text-[14px] text-remetra-ember">{error}</Text>}
 
               <Pressable
                 onPress={handleLog}
-                disabled={saving}
+                disabled={!canLog}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: saving }}
+                accessibilityState={{ disabled: !canLog }}
                 className="mt-6 items-center rounded-full bg-remetra-emergency py-4"
-                style={{ opacity: saving ? 0.4 : 1 }}
+                style={{ opacity: canLog ? 1 : 0.4 }}
               >
                 <Text className="font-figtree-semibold text-[17px] text-white">{saving ? 'Logging…' : 'Log it'}</Text>
               </Pressable>
@@ -238,6 +312,17 @@ export function LogSavedMeal({ food, initialTimestamp, initialDraft, onScan, onC
           </Animated.View>
         </View>
       </KeyboardAvoider>
+
+      {voiceSheet.mounted && (
+        <VoiceLogSheet
+          key={voiceSheet.key}
+          visible={voiceSheet.visible}
+          onClose={voiceSheet.close}
+          onTypeInstead={voiceSheet.close}
+          onParsed={addSaidIngredients}
+          onDismissed={voiceSheet.dismissed}
+        />
+      )}
     </Modal>
   );
 }
