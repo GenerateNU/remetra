@@ -1,9 +1,9 @@
 import { apiClient, ApiError } from './client';
 
 /**
- * Tonight's dinner, as the meal recommender (#192) will return it: a recipe with quantities and steps.
- * `total_minutes`, `effort`, `fit_note` and `swaps` are what the Figma screens show beyond #192's
- * output; each is optional and hidden when missing.
+ * Tonight's dinner from GET /dinner/tonight: the recipe the nightly meal choice wrote for the user's day,
+ * with quantities, steps and the kitchen swaps that apply to its ingredients. Each optional field is
+ * hidden when missing; the backend doesn't send `fit_note` yet.
  */
 export interface DinnerIngredient {
   name: string;
@@ -28,51 +28,27 @@ export interface DinnerRecipe {
   swaps?: KitchenSwap[];
 }
 
-export interface TonightsDinner {
+/** Why there's no recipe: nothing fits today (excluded), or it isn't written yet (not_ready). */
+export type NoDinnerReason = 'excluded' | 'not_ready';
+
+/** What GET /dinner/tonight returns. `recipe` is null exactly when `reason` is set. */
+export interface TonightsDinnerResponse {
   date: string; // YYYY-MM-DD in the user's timezone
+  recipe: DinnerRecipe | null;
+  reason: NoDinnerReason | null;
+}
+
+/** A day that has its dinner. */
+export interface TonightsDinner {
+  date: string;
   recipe: DinnerRecipe;
 }
 
-// Figma's sample dinner ("07 Meal details", "06 Swap sheet")
-export const SAMPLE_RECIPE: DinnerRecipe = {
-  title: 'Lemon herb salmon with jasmine rice',
-  total_minutes: 35,
-  servings: 2,
-  effort: 'Easy',
-  fit_note: 'Fits your plan: no gluten and nothing you’ve excluded.',
-  ingredients: [
-    { name: 'Salmon fillets', quantity: '2 fillets' },
-    { name: 'Jasmine rice', quantity: '1 cup' },
-    { name: 'Lemon', quantity: '1, zested and juiced' },
-    { name: 'Fresh dill', quantity: '2 tbsp, chopped' },
-    { name: 'Garlic', quantity: '2 cloves' },
-    { name: 'Green beans', quantity: '200 g' },
-    { name: 'Olive oil', quantity: '2 tbsp' },
-  ],
-  steps: [
-    'Rinse the rice and cook it with 1½ cups of water for 15 minutes.',
-    'Season the salmon with lemon zest, dill and a pinch of salt.',
-    'Roast the salmon and green beans at 200°C for 12 to 14 minutes.',
-    'Finish with lemon juice and a drizzle of olive oil, then serve over the rice.',
-  ],
-  swaps: [
-    { ingredient: 'Garlic', swap: 'Garlic-infused oil', note: 'Same flavor, cooked into the oil' },
-    { ingredient: 'Soy sauce', swap: 'Tamari', note: 'Same savory depth' },
-    { ingredient: 'Onion', swap: 'Green onion tops', note: 'Milder, still fresh' },
-  ],
-};
-
 export const dinnerService = {
-  // Returns the sample data until the backend endpoint exists. Set to false so it calls the real API.
-  useSampleData: true,
-
-  /** Tonight's dinner, or null when no idea fits today (every idea includes something the user excluded). */
-  async getTonightsDinner(date: string): Promise<TonightsDinner | null> {
-    if (dinnerService.useSampleData) {
-      return { date, recipe: SAMPLE_RECIPE };
-    }
+  /** Today's dinner on the user's own clock, or why there isn't one. */
+  async getTonightsDinner(): Promise<TonightsDinnerResponse> {
     try {
-      const { data } = await apiClient.get<TonightsDinner | null>('/dinner/tonight');
+      const { data } = await apiClient.get<TonightsDinnerResponse>('/dinner/tonight');
       return data;
     } catch (err: any) {
       throw new ApiError(err.response?.data?.detail ?? 'Couldn’t load tonight’s dinner.');

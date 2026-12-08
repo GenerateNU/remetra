@@ -6,6 +6,7 @@ import { useToday } from './useToday';
 export function useTonightsDinner() {
   const today = useToday();
   const dinner = useDinnerStore((s) => s.dinner);
+  const reason = useDinnerStore((s) => s.reason);
   const loadedFor = useDinnerStore((s) => s.loadedFor);
   const status = useDinnerStore((s) => s.status);
   const error = useDinnerStore((s) => s.error);
@@ -21,6 +22,8 @@ export function useTonightsDinner() {
   const current = loadedFor === today;
   return {
     dinner: current ? dinner : null,
+    // 'excluded' when nothing fits today, 'not_ready' while the backend is still writing it
+    reason: current ? reason : null,
     loading: !current && status !== 'error',
     error: status === 'error' ? error : null,
     day: dayFor(savedDay, today),

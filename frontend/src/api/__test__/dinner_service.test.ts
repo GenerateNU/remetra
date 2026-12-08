@@ -1,4 +1,5 @@
-import { dinnerService, SAMPLE_RECIPE } from '../dinner_service';
+import { SAMPLE_RECIPE } from '../__fixtures__/dinner';
+import { dinnerService } from '../dinner_service';
 import { apiClient, ApiError } from '../client';
 
 jest.mock('../client', () => ({
@@ -7,42 +8,32 @@ jest.mock('../client', () => ({
 }));
 
 const mockGet = apiClient.get as jest.Mock;
-const sample = { date: '2026-12-07', recipe: SAMPLE_RECIPE };
 
-beforeEach(() => {
-  jest.clearAllMocks();
-  dinnerService.useSampleData = true;
-});
+beforeEach(() => jest.clearAllMocks());
 
-test('returns the sample dinner for the given day while sample data is on, without calling the API', async () => {
-  await expect(dinnerService.getTonightsDinner('2026-12-07')).resolves.toEqual(sample);
-  expect(mockGet).not.toHaveBeenCalled();
-});
+test('loads tonight’s dinner from the backend', async () => {
+  const dinner = { date: '2026-12-07', recipe: SAMPLE_RECIPE, reason: null };
+  mockGet.mockResolvedValue({ data: dinner });
 
-test('the sample recipe has quantities, steps and swaps', () => {
-  expect(SAMPLE_RECIPE.ingredients.every((ingredient) => ingredient.quantity)).toBe(true);
-  expect(SAMPLE_RECIPE.steps.length).toBeGreaterThan(0);
-  expect(SAMPLE_RECIPE.swaps?.length).toBeGreaterThan(0);
-});
-
-test('calls the dinner endpoint when sample data is off', async () => {
-  dinnerService.useSampleData = false;
-  mockGet.mockResolvedValue({ data: sample });
-
-  await expect(dinnerService.getTonightsDinner('2026-12-07')).resolves.toEqual(sample);
+  await expect(dinnerService.getTonightsDinner()).resolves.toEqual(dinner);
   expect(mockGet).toHaveBeenCalledWith('/dinner/tonight');
 });
 
-test('returns null when no idea fits today', async () => {
-  dinnerService.useSampleData = false;
-  mockGet.mockResolvedValue({ data: null });
+test('passes on why there is no dinner', async () => {
+  const none = { date: '2026-12-07', recipe: null, reason: 'not_ready' };
+  mockGet.mockResolvedValue({ data: none });
 
-  await expect(dinnerService.getTonightsDinner('2026-12-07')).resolves.toBeNull();
+  await expect(dinnerService.getTonightsDinner()).resolves.toEqual(none);
 });
 
 test('errors carry the backend detail', async () => {
-  dinnerService.useSampleData = false;
   mockGet.mockRejectedValue({ response: { data: { detail: 'Something went wrong' } } });
 
-  await expect(dinnerService.getTonightsDinner('2026-12-07')).rejects.toEqual(new ApiError('Something went wrong'));
+  await expect(dinnerService.getTonightsDinner()).rejects.toEqual(new ApiError('Something went wrong'));
+});
+
+test('errors without a detail get the generic message', async () => {
+  mockGet.mockRejectedValue(new Error('Network Error'));
+
+  await expect(dinnerService.getTonightsDinner()).rejects.toEqual(new ApiError('Couldn’t load tonight’s dinner.'));
 });

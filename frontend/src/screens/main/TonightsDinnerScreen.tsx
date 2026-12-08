@@ -37,7 +37,7 @@ export function TonightsDinnerScreen() {
   const navigation = useAppNavigation();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { dinner, loading, error, day, reload } = useTonightsDinner();
+  const { dinner, reason, loading, error, day, reload } = useTonightsDinner();
   const setSwap = useDinnerStore((s) => s.setSwap);
   const [swapping, setSwapping] = useState(false);
 
@@ -71,6 +71,20 @@ export function TonightsDinnerScreen() {
     return (
       <View style={ui.centered}>
         <ActivityIndicator size="large" color={colors.textTertiary} accessibilityLabel="Loading tonight’s dinner" />
+        {back}
+      </View>
+    );
+  }
+
+  if (!dinner && reason !== 'excluded') {
+    // A new user arrives here straight from onboarding, often before their first dinner is written
+    return (
+      <View style={ui.centered}>
+        <Text style={[type.titleMedium, { textAlign: 'center' }]}>Tonight’s dinner is on its way</Text>
+        <Text style={[type.body, { color: colors.textSecondary, textAlign: 'center' }]}>
+          We’re putting together today’s idea. It should be ready soon.
+        </Text>
+        <LargeButton label="Check again" type="ghost" className="mt-2" onPress={reload} />
         {back}
       </View>
     );

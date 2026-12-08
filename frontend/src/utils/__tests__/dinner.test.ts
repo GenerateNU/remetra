@@ -1,4 +1,4 @@
-import { SAMPLE_RECIPE } from '../../api/dinner_service';
+import { SAMPLE_RECIPE } from '../../api/__fixtures__/dinner';
 import { appliedSwaps, ingredientsAsEaten, madeLabel, swapLines } from '../dinner';
 
 test('only swaps that are on and replace an ingredient in the recipe apply', () => {

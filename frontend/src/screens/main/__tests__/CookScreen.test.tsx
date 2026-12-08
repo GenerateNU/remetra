@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { CookScreen } from '../CookScreen';
-import { dinnerService, SAMPLE_RECIPE } from '../../../api/dinner_service';
+import { SAMPLE_RECIPE } from '../../../api/__fixtures__/dinner';
+import { dinnerService } from '../../../api/dinner_service';
 import { useDinnerStore } from '../../../store/dinnerStore';
 import { toDayKey } from '../../../utils/dayKey';
 import { logRecipeAsEaten } from '../../../utils/logRecipe';
@@ -29,7 +30,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockParams = { tonight: true };
   useDinnerStore.getState().clearDinner();
-  mockGet.mockResolvedValue({ date: toDayKey(new Date()), recipe: SAMPLE_RECIPE });
+  mockGet.mockResolvedValue({ date: toDayKey(new Date()), recipe: SAMPLE_RECIPE, reason: null });
   mockLog.mockResolvedValue(undefined);
 });
 

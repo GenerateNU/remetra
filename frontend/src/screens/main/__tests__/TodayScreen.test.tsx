@@ -9,7 +9,8 @@ import { addDays, toDayKey } from '../../../utils/dayKey';
 import { monthRange } from '../../../utils/calendarGrid';
 import { greeting, mealOfDay } from '../../../utils/todayHub';
 import { foodLogService } from '../../../api/food_log_service';
-import { dinnerService, SAMPLE_RECIPE } from '../../../api/dinner_service';
+import { SAMPLE_RECIPE } from '../../../api/__fixtures__/dinner';
+import { dinnerService } from '../../../api/dinner_service';
 import { useDinnerStore } from '../../../store/dinnerStore';
 
 const mockNavigate = jest.fn();
@@ -116,7 +117,7 @@ beforeEach(() => {
   useAuthStore.setState({ user: { ...useAuthStore.getState().user, name: 'nicole_k22', firstName: 'Nicole' } });
   setBank();
   serve();
-  getTonightsDinner.mockResolvedValue(null);
+  getTonightsDinner.mockResolvedValue({ date: '2026-12-07', recipe: null, reason: 'excluded' });
   useDinnerStore.getState().clearDinner();
 });
 
@@ -398,7 +399,7 @@ test('View History opens the history screen', async () => {
 });
 
 test('Tonight’s dinner shows on Today, and the card opens its details', async () => {
-  getTonightsDinner.mockResolvedValue({ date: today, recipe: SAMPLE_RECIPE });
+  getTonightsDinner.mockResolvedValue({ date: today, recipe: SAMPLE_RECIPE, reason: null });
   render(<TodayScreen />);
 
   expect(await screen.findByText('Need an idea for tonight?')).toBeTruthy();

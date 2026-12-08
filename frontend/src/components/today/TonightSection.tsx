@@ -41,11 +41,11 @@ function Strong({ children }: { children: string }) {
 
 /**
  * Today's "Need an idea for tonight?" section: tonight's dinner card, or what happened to it
- * (Figma "Today hub", "03 Not tonight", "04 Dinner made", "05 No ideas").
+ * (Figma "Today hub", "03 Not tonight", "04 Dinner made", "05 No ideas"), or that it isn't ready yet.
  */
 export function TonightSection() {
   const navigation = useAppNavigation();
-  const { dinner, loading, error, day, reload } = useTonightsDinner();
+  const { dinner, reason, loading, error, day, reload } = useTonightsDinner();
   const setNotTonight = useDinnerStore((s) => s.setNotTonight);
   const setSwap = useDinnerStore((s) => s.setSwap);
   const [swapping, setSwapping] = useState(false);
@@ -114,6 +114,20 @@ export function TonightSection() {
           <Strong>Couldn’t load tonight’s dinner</Strong>
           <Body>{error}</Body>
           <LargeButton label="Try again" type="ghost" onPress={reload} />
+        </Message>
+      </View>
+    );
+  }
+
+  if (!dinner && reason !== 'excluded') {
+    // The backend is still writing today's dinner; the store checks back on its own
+    return (
+      <View className="gap-4">
+        {stateHeader}
+        <Message>
+          <Strong>Tonight’s dinner is on its way</Strong>
+          <Body>We’re putting together today’s idea. It should be ready soon.</Body>
+          <LargeButton label="Check again" type="ghost" onPress={reload} />
         </Message>
       </View>
     );

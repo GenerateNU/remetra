@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { ApiError } from '../../../api/client';
-import { dinnerService, SAMPLE_RECIPE } from '../../../api/dinner_service';
+import { SAMPLE_RECIPE } from '../../../api/__fixtures__/dinner';
+import { dinnerService } from '../../../api/dinner_service';
 import { useDinnerStore } from '../../../store/dinnerStore';
 import { toDayKey } from '../../../utils/dayKey';
 import { TonightSection } from '../TonightSection';
@@ -20,7 +21,7 @@ const today = toDayKey(new Date());
 beforeEach(() => {
   jest.clearAllMocks();
   useDinnerStore.getState().clearDinner();
-  mockGet.mockResolvedValue({ date: today, recipe: SAMPLE_RECIPE });
+  mockGet.mockResolvedValue({ date: today, recipe: SAMPLE_RECIPE, reason: null });
 });
 
 test('shows the dinner card under Need an idea for tonight?', async () => {
@@ -89,13 +90,24 @@ test('once made, the dinner shows with the time and its swaps', async () => {
 });
 
 test('when no idea fits, it says so and links to the exclusions', async () => {
-  mockGet.mockResolvedValue(null);
+  mockGet.mockResolvedValue({ date: '2026-12-07', recipe: null, reason: 'excluded' });
   render(<TonightSection />);
 
   expect(await screen.findByText('No ideas fit today')).toBeTruthy();
   fireEvent.press(screen.getByText('Review what you’ve excluded'));
 
   expect(mockNavigate).toHaveBeenCalledWith('EditFoods', { kind: 'avoid' });
+});
+
+test('while the dinner is being written, it says so and Check again loads it', async () => {
+  mockGet.mockResolvedValueOnce({ date: today, recipe: null, reason: 'not_ready' });
+  render(<TonightSection />);
+
+  expect(await screen.findByText('Tonight’s dinner is on its way')).toBeTruthy();
+  expect(screen.queryByText('No ideas fit today')).toBeNull();
+  fireEvent.press(screen.getByText('Check again'));
+
+  expect(await screen.findByText(SAMPLE_RECIPE.title)).toBeTruthy();
 });
 
 test('a failed load says so, and Try again loads it', async () => {
