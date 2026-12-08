@@ -67,7 +67,8 @@ export function TodayScreen() {
   const pillTop = Math.max(useTabBarClearance() - TAB_BAR_TOP_SPACE, 0);
   const askBottom = pillTop + ASK_GAP;
 
-  const name = useAuthStore((s) => s.user.name);
+  // The name they gave at sign-up, never the username
+  const firstName = useAuthStore((s) => s.user.firstName);
   const { foods, symptoms, fetchFoods, fetchSymptoms } = useBankStore();
   const openLogModal = useUIStore((s) => s.openLogModal);
   const logVersion = useUIStore((s) => s.logVersion);
@@ -218,8 +219,9 @@ export function TodayScreen() {
             <Text className="font-figtree-semibold text-[12px] leading-[16px] tracking-[0.96px] text-remetra-text-tertiary">
               {dateLabel}
             </Text>
-            <Text numberOfLines={1} className="font-prata text-[32px] leading-[40px] text-remetra-text-primary">
-              {name ? `${greeting(now)}, ${name}` : greeting(now)}
+            {/* Wraps onto a second line instead of cutting a long name off */}
+            <Text className="font-prata text-[32px] leading-[40px] text-remetra-text-primary">
+              {firstName ? `${greeting(now)}, ${firstName}` : greeting(now)}
             </Text>
           </View>
           {/* No notifications yet, so the bell is decoration only */}

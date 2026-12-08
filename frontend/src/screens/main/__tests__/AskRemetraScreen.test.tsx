@@ -74,7 +74,7 @@ describe('AskRemetraScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockEntry = undefined;
-    useAuthStore.setState((state) => ({ user: { ...state.user, name: 'Nicole' } }));
+    useAuthStore.setState((state) => ({ user: { ...state.user, name: 'nicole_k22', firstName: 'Nicole' } }));
   });
 
   it('shows the start state with the greeting and suggestion chips', () => {
@@ -88,6 +88,15 @@ describe('AskRemetraScreen', () => {
     expect(screen.getByPlaceholderText('Message')).toBeTruthy();
     expect(screen.queryByText('Understand my insights')).toBeNull();
     expect(screen.queryByText('About: Lemon herb salmon')).toBeNull();
+    expect(screen.queryByText(/nicole_k22/)).toBeNull();
+  });
+
+  it('says hi without a name, never the username, when there is no first name', () => {
+    useAuthStore.setState((state) => ({ user: { ...state.user, firstName: null } }));
+    render(<AskRemetraScreen />);
+
+    expect(screen.getByText(/^Hi, what would help today\?/)).toBeTruthy();
+    expect(screen.queryByText(/nicole_k22/)).toBeNull();
   });
 
   it('sends a suggestion and renders the insight card', async () => {

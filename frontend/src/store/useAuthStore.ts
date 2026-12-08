@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authService, MeResponse } from '../api/auth_service';
+import { clerkFirstName } from '../auth/clerkName';
 import { clerkFinishSignUp, clerkSignIn, clerkSignOut } from '../auth/clerkSession';
 import { useBankStore } from './bankStore';
 import { useOnboardingStore } from './onboardingStore';
@@ -11,7 +12,8 @@ import { deviceTimeZone } from '../utils/timezone';
 interface UserProfile {
   id: string | null;
   email: string | null;
-  name: string | null;
+  name: string | null; // the username
+  firstName: string | null; // the name they gave at sign-up, from Clerk; null if Clerk doesn't have one
   avatarUrl: string | null;
   dob: string | null;
   gender: string | null;
@@ -58,6 +60,7 @@ const initialUserProfile: UserProfile = {
   id: null,
   email: null,
   name: null,
+  firstName: null,
   avatarUrl: null,
   dob: null,
   gender: null,
@@ -72,6 +75,7 @@ const mapMeToUser = (me: MeResponse): UserProfile => ({
   id: null,
   email: me.email,
   name: me.username,
+  firstName: clerkFirstName(),
   avatarUrl: null,
   dob: me.dob ?? null,
   gender: me.gender ?? null,
