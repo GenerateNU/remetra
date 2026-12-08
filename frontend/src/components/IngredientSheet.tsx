@@ -70,17 +70,17 @@ export function IngredientSheet({ visible, current, onAdd, onScan, onClose }: Ad
   const searchId = useRef(0);
 
   useEffect(() => {
-    if (!q) {
-      setTaxonomyResults([]);
-      return;
-    }
     const id = ++searchId.current;
+    if (!q) {
+      const frame = requestAnimationFrame(() => {
+        if (id === searchId.current) setTaxonomyResults([]);
+      });
+      return () => cancelAnimationFrame(frame);
+    }
     const timer = setTimeout(() => {
       ingredientService.searchTaxonomy(q).then((names) => {
         if (id === searchId.current) setTaxonomyResults(names);
-      }).catch(() => {
-        if (id === searchId.current) setTaxonomyResults([]);
-      });
+      }).catch(() => {});
     }, 200);
     return () => clearTimeout(timer);
   }, [q]);
