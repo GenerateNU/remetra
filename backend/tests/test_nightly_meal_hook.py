@@ -47,6 +47,7 @@ def _runner(last_update, suggestion=None, error=None):
     runner.onboarding.initialize_user_state = MagicMock()
     runner.run_repo.get = MagicMock(return_value=SimpleNamespace(last_update=last_update))
     runner.nightly.run_user_night = MagicMock()
+    runner.run_logs = MagicMock()
     if error is None:
         runner.meals.plan = MagicMock(return_value="plan")
         runner.meals.write = MagicMock(return_value=suggestion or _suggestion())
@@ -70,6 +71,7 @@ def test_hook_uses_the_last_midnight_when_a_night_ran(caplog):
     runner.meals.write.assert_called_once_with("plan")
     db.commit.assert_called_once()  # the read transaction ends before the model call
     assert "meal for eli: rest [rice] Rice bowl" in caplog.text
+    runner.run_logs.record_applied.assert_called_once_with(db, "eli", utc("2026-12-03T08:00Z"), 2, _suggestion(), None)
 
 
 def test_empty_meal_is_logged_without_a_recipe(caplog):
@@ -106,3 +108,19 @@ def test_recipe_error_leaves_the_user_out_of_failed(caplog):
     assert summary.nights_by_user == {"eli": 1}
     db.rollback.assert_called_once()
     assert "meal choice failed for eli" in caplog.text
+    _, _, _, nights, suggestion, error = runner.run_logs.record_applied.call_args.args
+    assert (nights, suggestion) == (1, None)
+    assert "RecipeError: down" in error
+
+
+def test_failed_night_is_recorded(caplog):
+    runner = _runner(utc("2026-12-02T05:00Z"))
+    runner.nightly.run_user_night = MagicMock(side_effect=RuntimeError("boom"))
+    db = MagicMock()
+
+    summary = runner.run_all_users(db, utc("2026-12-03T08:00Z"))
+
+    assert summary.failed == ["eli"]
+    runner.run_logs.record_failed.assert_called_once()
+    assert "RuntimeError: boom" in runner.run_logs.record_failed.call_args.args[3]
+    runner.run_logs.record_applied.assert_not_called()
