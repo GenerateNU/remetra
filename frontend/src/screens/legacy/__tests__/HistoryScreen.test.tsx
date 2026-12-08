@@ -1,7 +1,6 @@
 import { ScrollView } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { HistoryScreen } from '../HistoryScreen';
-import { dinnerService } from '../../../api/dinner_service';
 import { foodLogService, FoodLogResponse } from '../../../api/food_log_service';
 import { symptomLogService } from '../../../api/symptom_log_service';
 import { useBankStore } from '../../../store/bankStore';
@@ -19,9 +18,6 @@ jest.mock('../../../auth/clerkSession', () => ({
 }));
 const mockNavigate = jest.fn();
 jest.mock('../../../navigation/hooks', () => ({ useAppNavigation: () => ({ navigate: mockNavigate }), useTabBarClearance: () => 0 }));
-jest.mock('../../../api/dinner_service', () => ({
-  dinnerService: { getTonightsDinner: jest.fn() },
-}));
 jest.mock('../../../api/food_log_service', () => ({
   foodLogService: { getMyFoodLogs: jest.fn(), updateFoodLog: jest.fn() },
 }));
@@ -65,7 +61,6 @@ jest.mock('../../../api/calendar_service', () => {
 
 const mockFoodLogs = foodLogService.getMyFoodLogs as jest.Mock;
 const mockSymptomLogs = symptomLogService.getMySymptomLogs as jest.Mock;
-const mockGetDinner = dinnerService.getTonightsDinner as jest.Mock;
 
 function foodLog(id: string, foodId: string, timestamp = new Date()): FoodLogResponse {
   const iso = timestamp.toISOString();
@@ -91,28 +86,6 @@ beforeEach(() => {
   });
   mockFoodLogs.mockResolvedValue([foodLog('1', 'chicken')]);
   mockSymptomLogs.mockResolvedValue([]);
-  mockGetDinner.mockResolvedValue(null);
-});
-
-test('shows tonight’s dinner at the top and opens it on tap', async () => {
-  mockGetDinner.mockResolvedValue({
-    date: '2026-11-29',
-    ingredients: [],
-    recipe: { title: 'Sweet Potato Fries', source_url: 'https://example.com' },
-  });
-  render(<HistoryScreen />);
-
-  fireEvent.press(await screen.findByLabelText('Tonight’s dinner: Sweet Potato Fries'));
-
-  expect(mockNavigate).toHaveBeenCalledWith('TonightsDinner');
-});
-
-test('the dinner entry still shows when there is no dinner yet', async () => {
-  mockGetDinner.mockRejectedValue(new Error('network down'));
-  render(<HistoryScreen />);
-  await screen.findByText('Chicken');
-
-  expect(screen.getByText('See what’s for dinner')).toBeTruthy();
 });
 
 test('shows a loading spinner, then today’s logs', async () => {

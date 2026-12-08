@@ -11,7 +11,6 @@ import {
 } from 'react-native';
 import { ClipboardList } from 'lucide-react-native';
 import { BackgroundGradient } from '../../components/BackgroundGradient';
-import { TonightsDinnerPreview } from '../../components/DinnerCard';
 import { AskEntryCard } from '../../components/ask/AskEntryCard';
 import { FoodCard } from '../../components/FoodCard';
 import { LoggingCalendar } from '../../components/LoggingCalendar';
@@ -206,10 +205,6 @@ export function HistoryScreen() {
             }
             keyboardShouldPersistTaps="handled"
           >
-            <View className="mb-4">
-              <TonightsDinnerPreview onPress={() => navigation.navigate('TonightsDinner')} />
-            </View>
-
             <LoggingCalendar
               month={month}
               data={monthData}

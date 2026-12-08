@@ -9,6 +9,7 @@ import { addDays, toDayKey } from '../../../utils/dayKey';
 import { monthRange } from '../../../utils/calendarGrid';
 import { greeting, mealOfDay } from '../../../utils/todayHub';
 import { foodLogService } from '../../../api/food_log_service';
+import { dinnerService } from '../../../api/dinner_service';
 
 const mockNavigate = jest.fn();
 jest.mock('../../../navigation/hooks', () => ({
@@ -26,6 +27,7 @@ jest.mock('../../../api/calendar_service', () => ({
   calendarService: { getMonth: jest.fn(), getDayLogs: jest.fn() },
 }));
 
+jest.mock('../../../api/dinner_service', () => ({ dinnerService: { getTonightsDinner: jest.fn() } }));
 jest.mock('../../../api/food_log_service', () => ({ foodLogService: { deleteFoodLog: jest.fn(), createFoodLog: jest.fn() } }));
 jest.mock('../../../components/LogTimeRow', () => ({ TimeRow: () => null }));
 jest.mock('../../../api/symptom_log_service', () => ({ symptomLogService: { deleteSymptomLog: jest.fn(), updateSymptomLog: jest.fn() } }));
@@ -67,6 +69,7 @@ const getMonth = calendarService.getMonth as jest.Mock;
 const deleteFoodLog = foodLogService.deleteFoodLog as jest.Mock;
 const createFoodLog = foodLogService.createFoodLog as jest.Mock;
 const getDayLogs = calendarService.getDayLogs as jest.Mock;
+const getTonightsDinner = dinnerService.getTonightsDinner as jest.Mock;
 const today = toDayKey(new Date());
 const now = new Date();
 const iso = now.toISOString();
@@ -109,6 +112,7 @@ beforeEach(() => {
   useAuthStore.setState({ user: { ...useAuthStore.getState().user, name: 'Nicole' } });
   setBank();
   serve();
+  getTonightsDinner.mockResolvedValue(null);
 });
 
 test('greets the user by name for the time of day', async () => {
@@ -377,6 +381,26 @@ test('View History opens the history screen', async () => {
   render(<TodayScreen />);
   fireEvent.press(await screen.findByLabelText('View History'));
   expect(mockNavigate).toHaveBeenCalledWith('LogHistory');
+});
+
+test('Tonight’s dinner shows the recipe and opens the dinner screen', async () => {
+  getTonightsDinner.mockResolvedValue({
+    date: today,
+    ingredients: [],
+    recipe: { title: 'Sweet Potato Fries', source_url: 'https://example.com' },
+  });
+  render(<TodayScreen />);
+
+  fireEvent.press(await screen.findByLabelText('Tonight’s dinner: Sweet Potato Fries'));
+
+  expect(mockNavigate).toHaveBeenCalledWith('TonightsDinner');
+});
+
+test('Tonight’s dinner still shows when there is no dinner yet', async () => {
+  getTonightsDinner.mockRejectedValue(new Error('network down'));
+  render(<TodayScreen />);
+
+  expect(await screen.findByText('See what’s for dinner')).toBeTruthy();
 });
 
 test('Ask Remetra opens the chat', async () => {

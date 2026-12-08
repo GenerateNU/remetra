@@ -4,6 +4,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bell, Sparkles } from 'lucide-react-native';
 import { useAskFonts } from '../../components/ask/useAskFonts';
+import { TonightsDinnerPreview } from '../../components/DinnerCard';
 import { CheckInCard, type CheckIn } from '../../components/today/CheckInCard';
 import { EditLogSheet, isLocked } from '../../components/today/EditLogSheet';
 import { LogMealCard } from '../../components/today/LogMealCard';
@@ -235,6 +236,8 @@ export function TodayScreen() {
 
         {/* Keyed by day so a check-in from yesterday doesn't carry over: the card opens fresh each morning */}
         <CheckInCard key={today} onChoose={onCheckIn} />
+
+        <TonightsDinnerPreview onPress={() => navigation.navigate('TonightsDinner')} />
 
         <LogMealCard
           foods={foods}
