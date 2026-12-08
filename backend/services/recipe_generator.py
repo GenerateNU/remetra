@@ -91,7 +91,9 @@ def build_prompt(selection: MealSelection, avoid: list[str]) -> str:
             '  "title": "dish name",',
             '  "ingredients": [{"name": "ingredient", "quantity": "amount"}],',
             '  "steps": ["step one"],',
-            '  "servings": 1',
+            '  "servings": 1,',
+            '  "total_minutes": 30,',
+            '  "effort": "Easy, Medium or Hard"',
             "}",
         ]
     )

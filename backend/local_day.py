@@ -7,7 +7,8 @@ through here so the answer is the same everywhere.
 The timezone is always passed in by the caller, never guessed here. The calendar uses the
 timezone the device sends with each request, because that is the clock the user is looking at
 and the one the app's day list groups by. Health trends can pass the timezone of the latest
-health sync instead; either way the grouping itself is shared.
+health sync instead; either way the grouping itself is shared. Code with no device clock (the
+nightly job, tonight's dinner) uses the timezone stored on the user, through user_zone.
 """
 
 from datetime import date, datetime, tzinfo
@@ -23,6 +24,19 @@ def parse_timezone(name: str) -> ZoneInfo:
         return ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError, OSError) as e:
         raise ValueError(f"Unknown timezone: {name!r}") from e
+
+
+DEFAULT_ZONE = ZoneInfo("America/New_York")
+
+
+def user_zone(name: str | None) -> ZoneInfo:
+    """The user's stored timezone, or the default when it is missing or not a known IANA name."""
+    if name is None:
+        return DEFAULT_ZONE
+    try:
+        return parse_timezone(name)
+    except ValueError:
+        return DEFAULT_ZONE
 
 
 def local_date_column(timestamp_column, timezone: str) -> ColumnElement[date]:

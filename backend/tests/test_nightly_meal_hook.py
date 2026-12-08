@@ -1,14 +1,15 @@
-"""The nightly runner asks for one recipe after a user's nights are committed.
+"""The nightly runner writes and stores one dinner after a user's nights are committed.
 
-A model failure stays out of the failed list.
+A model failure is stored as failed for the day and stays out of the failed list.
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from zoneinfo import ZoneInfo
 
+from models.daily_dinner import EXCLUDED, FAILED, READY
 from schemas.recipe import Recipe, RecipeIngredient
 from services.meal_choice_service import MealSuggestion
 from services.meal_selector import ChosenComponent, MealSelection, MealType, SelectorComponent
@@ -41,18 +42,19 @@ def _suggestion():
     return MealSuggestion(selection=selection, recipe=recipe, avoid=[])
 
 
-def _runner(last_update, suggestion=None, error=None):
+def _runner(last_update, suggestion=None, error=None, existing=None):
     runner = NightlyRunnerService()
+    runner.dinners.repo = MagicMock()
+    runner.dinners.repo.get.return_value = existing
     runner.user_repo.get_nightly_users = MagicMock(return_value=[("eli", "America/New_York", True)])
     runner.onboarding.initialize_user_state = MagicMock()
     runner.run_repo.get = MagicMock(return_value=SimpleNamespace(last_update=last_update))
     runner.nightly.run_user_night = MagicMock()
+    runner.dinners.meals.plan = MagicMock(return_value="plan")
     if error is None:
-        runner.meals.plan = MagicMock(return_value="plan")
-        runner.meals.write = MagicMock(return_value=suggestion or _suggestion())
+        runner.dinners.meals.write = MagicMock(return_value=suggestion or _suggestion())
     else:
-        runner.meals.plan = MagicMock(return_value="plan")
-        runner.meals.write = MagicMock(side_effect=error)
+        runner.dinners.meals.write = MagicMock(side_effect=error)
     return runner
 
 
@@ -66,10 +68,37 @@ def test_hook_uses_the_last_midnight_when_a_night_ran(caplog):
 
     assert nights == 2
     assert runner.nightly.run_user_night.call_count == 2
-    runner.meals.plan.assert_called_once_with(db, "eli", utc("2026-12-03T08:00Z"))
-    runner.meals.write.assert_called_once_with("plan")
+    runner.dinners.meals.plan.assert_called_once_with(db, "eli", utc("2026-12-03T08:00Z"))
+    runner.dinners.meals.write.assert_called_once_with("plan")
     db.commit.assert_called_once()  # the read transaction ends before the model call
     assert "meal for eli: rest [rice] Rice bowl" in caplog.text
+
+
+def test_the_dinner_is_stored_for_the_users_local_day():
+    """08:00Z on Dec 3 is 3 am in New York, so it is Dec 3's dinner. The meal type is kept with it."""
+    runner = _runner(utc("2026-12-02T05:00Z"))
+    db = MagicMock()
+
+    runner.run_user(db, "eli", NY, utc("2026-12-03T08:00Z"))
+
+    args, kwargs = runner.dinners.repo.save.call_args
+    assert args == (db, "eli", date(2026, 12, 3), READY, utc("2026-12-03T08:00Z"))
+    assert kwargs["meal_type"] == "rest"
+    assert kwargs["recipe"]["title"] == "Rice bowl"
+    assert kwargs["recipe"]["swaps"] == []
+
+
+def test_a_day_that_already_has_its_dinner_keeps_it(caplog):
+    """A dinner written early on request is not replaced, and the model is not called again."""
+    runner = _runner(utc("2026-12-02T05:00Z"), existing=SimpleNamespace(status=READY))
+
+    with caplog.at_level(logging.INFO, logger="nightly"):
+        nights = runner.run_user(MagicMock(), "eli", NY, utc("2026-12-03T08:00Z"))
+
+    assert nights == 1
+    runner.dinners.meals.plan.assert_not_called()
+    runner.dinners.repo.save.assert_not_called()
+    assert "meal for eli" not in caplog.text
 
 
 def test_empty_meal_is_logged_without_a_recipe(caplog):
@@ -81,6 +110,7 @@ def test_empty_meal_is_logged_without_a_recipe(caplog):
         runner.run_user(MagicMock(), "eli", NY, utc("2026-12-03T08:00Z"))
 
     assert "meal for eli: rest [none] no recipe" in caplog.text
+    assert runner.dinners.repo.save.call_args.args[3] == EXCLUDED
 
 
 def test_hook_skips_a_user_who_is_already_up_to_date():
@@ -90,7 +120,7 @@ def test_hook_skips_a_user_who_is_already_up_to_date():
     summary = runner.run_all_users(db, utc("2026-12-03T08:00Z"))
 
     assert summary.up_to_date == ["eli"]
-    runner.meals.plan.assert_not_called()
+    runner.dinners.meals.plan.assert_not_called()
     runner.nightly.run_user_night.assert_not_called()
 
 
@@ -105,4 +135,5 @@ def test_recipe_error_leaves_the_user_out_of_failed(caplog):
     assert summary.failed == []
     assert summary.nights_by_user == {"eli": 1}
     db.rollback.assert_called_once()
+    assert runner.dinners.repo.save.call_args.args[3] == FAILED
     assert "meal choice failed for eli" in caplog.text

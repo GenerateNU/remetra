@@ -117,6 +117,19 @@ def test_rest_prompt_is_parsed_as_a_recipe(monkeypatch):
     assert isinstance(seen["http_options"], types.HttpOptions)
 
 
+def test_time_and_effort_are_asked_for_and_optional(monkeypatch):
+    """The prompt asks for time and effort for the dinner card; a reply without them still parses."""
+    fake = FakeGeminiClient(reply={**REPLY, "total_minutes": 25, "effort": "Easy"})
+    generator, _ = _generator(monkeypatch, fake)
+
+    recipe = generator.generate(_rest(), [])
+
+    assert (recipe.total_minutes, recipe.effort) == (25, "Easy")
+    assert '"total_minutes"' in fake.calls[0]["contents"]
+    assert '"effort": "Easy, Medium or Hard"' in fake.calls[0]["contents"]
+    assert Recipe.model_validate(REPLY).total_minutes is None
+
+
 def test_recheck_prompt_names_the_target_and_its_exposure():
     text = build_prompt(_recheck(), [])
 
