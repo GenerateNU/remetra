@@ -24,8 +24,8 @@ from routers.chat_router import router as chat_router
 from routers.food_log_router import router as food_log_router
 from routers.food_router import router as food_router
 from routers.health_router import router as health_router
-from routers.ingredient_router import router as ingredient_router
 from routers.ingest_router import router as ingest_router
+from routers.ingredient_router import router as ingredient_router
 from routers.meal_follow_up_router import router as meal_follow_up_router
 from routers.meal_plan_router import router as meal_plan_router
 from routers.recipe_router import router as recipe_router

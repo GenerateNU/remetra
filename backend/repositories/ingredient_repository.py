@@ -13,8 +13,11 @@ class IngredientRepository:
         return [(name, list(aliases or [])) for name, aliases in db.execute(query).all()]
 
     def search(self, db: Session, q: str, limit: int = MAX_SEARCH_RESULTS) -> list[str]:
-        """Return canonical names matching the query by name or alias."""
-        pattern = f"%{q.strip().lower()}%"
+        """Return canonical names matching the query by name or alias. A blank query matches nothing."""
+        term = q.strip().lower()
+        if not term:
+            return []
+        pattern = f"%{term}%"
         query = (
             sa.select(Ingredient.canonical_name)
             .where(
