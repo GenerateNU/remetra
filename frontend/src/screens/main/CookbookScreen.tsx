@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
   list: { flex: 1 },
   content: { paddingHorizontal: 16, paddingBottom: 140 },
-  header: { paddingTop: 54, paddingHorizontal: 16, gap: 16, marginBottom: 16 },
+  header: { paddingTop: 54, gap: 16, marginBottom: 16 },
   more: { alignItems: 'center', paddingTop: 16 },
   topBar: { paddingHorizontal: 8, paddingVertical: 12, gap: 4 },
   back: { alignSelf: 'flex-start', marginLeft: 8 },

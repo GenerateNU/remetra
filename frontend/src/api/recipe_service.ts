@@ -27,7 +27,7 @@ export interface RecipeDetail extends RecipeSummary {
   source_url: string;
 }
 
-export const RECIPE_PAGE_SIZE = 10;
+export const RECIPE_PAGE_SIZE = 20;
 
 export interface RecipeFilters {
   search?: string;
