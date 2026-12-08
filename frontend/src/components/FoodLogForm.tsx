@@ -14,6 +14,8 @@ import { LogDateTimePicker } from "./LogDateTimePicker";
 
 export type { FoodPrefill };
 
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 interface FoodLogFormProps {
   onSubmit: (entry: FoodLogEntry) => void;
   onBack: () => void;
@@ -98,18 +100,24 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
     setCustomName(searchQuery);
   };
 
+  const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
   const handleSubmit = async () => {
-    const foodId = isCustom
-      ? await addFood(customName, customIngredients)
-      : selectedFood?.id;
-
-    if (!foodId) {
-      console.error("Could not resolve food ID for log entry");
-      return;
-    }
-
-    let logId: string;
+    if (saving) return;
+    setSaving(true);
+    setSubmitError(null);
     try {
+      // A new meal named like a saved one (e.g. from Say it or Scan) logs that saved meal: food names are
+      // unique per user, so creating it again would fail
+      const existing = isCustom ? foods.find((f) => sameName(f.name, customName)) : undefined;
+      const food = isCustom ? existing : selectedFood;
+      const foodId = food?.id ?? (isCustom ? await addFood(customName.trim(), customIngredients) : null);
+      if (!foodId) {
+        setSubmitError("Couldn’t save that meal. Please try again.");
+        return;
+      }
+
       const created = await foodLogService.createFoodLog({
         food_id: foodId,
         quantity: `${servings} serving(s)`,
@@ -117,23 +125,23 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
         notes: notes.trim() || undefined,
         username,
       });
-      logId = created.id;
-      useUIStore.getState().notifyLogCreated()
+      useUIStore.getState().notifyLogCreated();
+
+      onSubmit({
+        type: "food",
+        foodId,
+        name: food?.name ?? customName.trim(),
+        ingredients: food?.ingredients ?? customIngredients,
+        servings: parseFloat(servings) || 1,
+        timestamp,
+        logId: created.id,
+      });
     } catch (error) {
       console.error("Failed to create food log entry:", error);
-      return;
+      setSubmitError("Couldn’t log that meal. Please try again.");
+    } finally {
+      setSaving(false);
     }
-
-    const entry: FoodLogEntry = {
-      type: "food",
-      foodId,
-      name: isCustom ? customName : selectedFood?.name ?? "",
-      ingredients: isCustom ? customIngredients : selectedFood?.ingredients ?? [],
-      servings: parseFloat(servings) || 1,
-      timestamp,
-      logId,
-    };
-    onSubmit(entry);
   };
 
   const isValid = isCustom ? customName.trim().length > 0 : selectedFood !== null;
@@ -297,12 +305,15 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
 
           <TouchableOpacity
             className="border bg-remetra-burgundy/80 border-remetra-burgundy rounded-full py-3.5 items-center mt-6"
-            style={{ opacity: isValid ? 1 : 0.4 }}
+            style={{ opacity: isValid && !saving ? 1 : 0.4 }}
             onPress={handleSubmit}
-            disabled={!isValid}
+            disabled={!isValid || saving}
           >
-            <Text className="text-lg font-ptserif text-white">Log Food</Text>
+            <Text className="text-lg font-ptserif text-white">{saving ? "Logging…" : "Log Food"}</Text>
           </TouchableOpacity>
+          {submitError && (
+            <Text className="text-sm font-figtree text-remetra-rose text-center mt-2">{submitError}</Text>
+          )}
         </>
       )}
 
