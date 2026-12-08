@@ -1,13 +1,19 @@
 /** Figma "Profile / Notifications": which reminders Remetra sends, and when the evening one comes. */
-import { useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState, Linking, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { Bell, Clock, Leaf, Sun, type LucideIcon } from 'lucide-react-native';
+import { Bell, BellOff, Clock, Leaf, Sun, type LucideIcon } from 'lucide-react-native';
 import { BackButton, Card, ListRow, PillButton, Sky } from '../../components/profile/ProfileKit';
+import { CheckInTestPanel } from '../../components/profile/CheckInTestPanel';
 import { useAskFonts } from '../../components/ask/useAskFonts';
 import { NotificationKey, useNotificationPrefsStore } from '../../store/notificationPrefsStore';
 import { useAppNavigation } from '../../navigation/hooks';
+import {
+  askForNotificationPermission,
+  getNotificationPermission,
+  type PermissionState,
+} from '../../notifications/notificationSetup';
 
 const ROWS: { key: NotificationKey; Icon: LucideIcon; title: string; detail: string }[] = [
   { key: 'quickCheckIns', Icon: Sun, title: 'Quick check-ins', detail: 'A one-tap “how are you feeling” on your lock screen' },
@@ -22,6 +28,50 @@ export function formatReminderTime(hour: number, minute: number): string {
   return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
+/** The phone's notification permission, checked again whenever the app comes back from Settings. */
+function useNotificationPermission() {
+  const [permission, setPermission] = useState<PermissionState | null>(null);
+  const refresh = useCallback(() => {
+    getNotificationPermission()
+      .then(setPermission)
+      .catch(() => setPermission(null));
+  }, []);
+  useEffect(() => {
+    refresh();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    return () => subscription.remove();
+  }, [refresh]);
+  const ask = useCallback(async () => setPermission(await askForNotificationPermission()), []);
+  return { permission, ask };
+}
+
+/** Shown above the list when notifications can't reach the user. */
+export function PermissionNotice({ permission, onAsk }: { permission: PermissionState | null; onAsk: () => void }) {
+  if (permission !== 'denied' && permission !== 'undetermined') return null;
+  const denied = permission === 'denied';
+  return (
+    <Card className="gap-3 p-4">
+      <View className="flex-row items-center gap-2.5">
+        <BellOff size={18} color="#3B2A24" strokeWidth={1.5} />
+        <Text className="flex-1 font-figtree-semibold text-[14px] leading-5 text-remetra-text-primary">
+          {denied ? 'Notifications are off for Remetra' : 'Notifications aren’t on yet'}
+        </Text>
+      </View>
+      <Text className="font-figtree text-[14px] leading-5 text-remetra-text-secondary">
+        {denied
+          ? 'Turn them on in your phone’s Settings to get check-ins and reminders.'
+          : 'Allow notifications so Remetra can send the reminders below.'}
+      </Text>
+      <PillButton
+        label={denied ? 'Open Settings' : 'Turn on notifications'}
+        onPress={denied ? () => Linking.openSettings() : onAsk}
+      />
+    </Card>
+  );
+}
+
 export function NotificationSettingsScreen() {
   const fontsReady = useAskFonts();
   const insets = useSafeAreaInsets();
@@ -32,6 +82,7 @@ export function NotificationSettingsScreen() {
   const setEveningReminder = useNotificationPrefsStore((s) => s.setEveningReminder);
   const [picking, setPicking] = useState(false);
   const [draft, setDraft] = useState(new Date());
+  const { permission, ask } = useNotificationPermission();
 
   if (!fontsReady) return <View className="flex-1 bg-white" />;
 
@@ -40,6 +91,12 @@ export function NotificationSettingsScreen() {
     d.setHours(reminder.hour, reminder.minute, 0, 0);
     setDraft(d);
     setPicking(true);
+  };
+
+  // Turning a reminder on is a natural moment to ask, if we haven't yet
+  const toggle = (key: NotificationKey, value: boolean) => {
+    setEnabled(key, value);
+    if (value && permission === 'undetermined') ask();
   };
 
   const save = (date: Date) => {
@@ -64,12 +121,14 @@ export function NotificationSettingsScreen() {
         <View className="pb-5">
           <BackButton onPress={() => navigation.goBack()} />
         </View>
-        <Text accessibilityRole="header" className="font-prata text-[32px] leading-10 text-remetra-text-primary">
+        <Text accessibilityRole="header" className="font-prata text-[32px] leading-[48px] text-remetra-text-primary">
           Notifications
         </Text>
         <Text className="font-figtree text-[14px] leading-5 text-remetra-text-secondary">
           Choose what Remetra reminds you about. Gentle, never more than a few a day.
         </Text>
+
+        <PermissionNotice permission={permission} onAsk={ask} />
 
         <Card className="px-4">
           {ROWS.map((row, i) => (
@@ -78,7 +137,7 @@ export function NotificationSettingsScreen() {
               Icon={row.Icon}
               title={row.title}
               detail={row.detail}
-              right={{ kind: 'toggle', value: enabled[row.key], onChange: (v) => setEnabled(row.key, v) }}
+              right={{ kind: 'toggle', value: enabled[row.key], onChange: (v) => toggle(row.key, v) }}
               last={i === ROWS.length - 1}
             />
           ))}
@@ -95,6 +154,8 @@ export function NotificationSettingsScreen() {
             </Pressable>
           </View>
         ) : null}
+
+        {__DEV__ ? <CheckInTestPanel /> : null}
       </ScrollView>
 
       {picking && Platform.OS === 'android' ? (
