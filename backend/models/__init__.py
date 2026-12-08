@@ -35,6 +35,12 @@ from models import (
     metrics as metrics,
 )
 from models import (
+    mood_check_in as mood_check_in,
+)
+from models import (
+    nightly_run_log as nightly_run_log,
+)
+from models import (
     recipe as recipe,
 )
 from models import (

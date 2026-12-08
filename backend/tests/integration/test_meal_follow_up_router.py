@@ -52,8 +52,8 @@ class TestGetMealFollowUp:
         body = response.json()
         assert body["should_schedule"] is True
         assert datetime.fromisoformat(body["fire_at"]) == recent_food_log.timestamp + FOLLOW_UP_DELAY
-        assert body["title"] == "How are you feeling?"
-        assert body["body"] == f"It's been a couple hours since your {created_food.name}. Any symptoms to log?"
+        assert body["title"] == "How are you feeling right now?"
+        assert body["body"] == f"It's been an hour since your {created_food.name}."
         assert body["data"] == {"log_type": "symptom", "food_log_id": str(recent_food_log.id)}
 
     def test_old_log_should_not_be_scheduled(self, test_client, auth_headers, old_food_log):

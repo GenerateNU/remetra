@@ -5,6 +5,7 @@ midnights fall on for a given timezone; NightlyRunnerService applies each user's
 """
 
 import logging
+import traceback
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -16,6 +17,8 @@ from local_day import to_local_date, user_zone
 from repositories.user_model_run_repository import UserModelRunRepository
 from repositories.user_repository import UserRepository
 from services.dinner_service import DinnerService
+from services.meal_choice_service import MealSuggestion
+from services.nightly_run_log_service import NightlyRunLogService
 from services.nightly_update_service import NightlyUpdateService
 from services.onboarding_service import OnboardingService
 
@@ -69,6 +72,7 @@ class NightlyRunnerService:
         self.onboarding = OnboardingService()
         self.nightly = NightlyUpdateService()
         self.dinners = DinnerService()
+        self.run_logs = NightlyRunLogService()
 
     def run_all_users(self, db: Session, now: datetime) -> NightlyRunSummary:
         """One pass over every user, at time `now`.
@@ -96,6 +100,7 @@ class NightlyRunnerService:
             except Exception:
                 db.rollback()  # a database error leaves Postgres's transaction aborted for every later user
                 logger.exception("nightly night failed for %s", username)
+                self.run_logs.record_failed(db, username, now, traceback.format_exc())
                 summary.failed.append(username)
                 continue
             if nights:
@@ -118,20 +123,28 @@ class NightlyRunnerService:
         for night in nights:
             self.nightly.run_user_night(db, username, night)
         if nights:
-            self._choose_meal(db, username, zone, now)
+            suggestion, error = self._choose_meal(db, username, zone, now)
+            self.run_logs.record_applied(db, username, now, len(nights), suggestion, error)
         return len(nights)
 
-    def _choose_meal(self, db: Session, username: str, zone: ZoneInfo, as_of: datetime) -> None:
+    def _choose_meal(
+        self, db: Session, username: str, zone: ZoneInfo, as_of: datetime
+    ) -> tuple[MealSuggestion | None, str | None]:
         """Store the dinner for as_of's local day, from the 24 hours ending at as_of. The model update is already
-        committed. A day that already has its dinner (written early, on request) keeps it."""
+        committed. A day that already has its dinner (written early, on request) keeps it.
+
+        Returns the suggestion, (None, traceback) when the meal step failed, or (None, None) when the day already
+        had its dinner, so the run log shows no meal for that night.
+        """
         try:
             suggestion = self.dinners.make_dinner(db, username, to_local_date(as_of, zone), as_of)
         except Exception:
             # make_dinner rolled back and stored the day as failed; committed nights stay committed
             logger.exception("meal choice failed for %s", username)
-            return
+            return None, traceback.format_exc()
         if suggestion is None:
-            return
+            return None, None
         title = suggestion.recipe.title if suggestion.recipe is not None else "no recipe"
         slugs = ", ".join(chosen.component.slug for chosen in suggestion.selection.components) or "none"
         logger.info("meal for %s: %s [%s] %s", username, suggestion.selection.meal_type.value, slugs, title)
+        return suggestion, None

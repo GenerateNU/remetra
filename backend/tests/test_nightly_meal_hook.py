@@ -52,6 +52,7 @@ def _runner(last_update, suggestion=None, error=None, existing=None):
     runner.run_repo.get = MagicMock(return_value=SimpleNamespace(last_update=last_update))
     runner.nightly.run_user_night = MagicMock()
     runner.dinners.meals.plan = MagicMock(return_value="plan")
+    runner.run_logs = MagicMock()
     if error is None:
         runner.dinners.meals.write = MagicMock(return_value=suggestion or _suggestion())
     else:
@@ -73,6 +74,7 @@ def test_hook_uses_the_last_midnight_when_a_night_ran(caplog):
     runner.dinners.meals.write.assert_called_once_with("plan")
     db.commit.assert_called_once()  # the read transaction ends before the model call
     assert "meal for eli: rest [rice] Rice bowl" in caplog.text
+    runner.run_logs.record_applied.assert_called_once_with(db, "eli", utc("2026-12-03T08:00Z"), 2, _suggestion(), None)
 
 
 def test_the_dinner_is_stored_for_the_users_local_day():
@@ -100,6 +102,8 @@ def test_a_day_that_already_has_its_dinner_keeps_it(caplog):
     runner.dinners.meals.plan.assert_not_called()
     runner.dinners.repo.save.assert_not_called()
     assert "meal for eli" not in caplog.text
+    _, _, _, logged_nights, suggestion, error = runner.run_logs.record_applied.call_args.args
+    assert (logged_nights, suggestion, error) == (1, None, None)
 
 
 def test_empty_meal_is_logged_without_a_recipe(caplog):
@@ -138,3 +142,19 @@ def test_recipe_error_leaves_the_user_out_of_failed(caplog):
     db.rollback.assert_called_once()
     assert runner.dinners.repo.save.call_args.args[3] == FAILED
     assert "meal choice failed for eli" in caplog.text
+    _, _, _, nights, suggestion, error = runner.run_logs.record_applied.call_args.args
+    assert (nights, suggestion) == (1, None)
+    assert "RecipeError: down" in error
+
+
+def test_failed_night_is_recorded(caplog):
+    runner = _runner(utc("2026-12-02T05:00Z"))
+    runner.nightly.run_user_night = MagicMock(side_effect=RuntimeError("boom"))
+    db = MagicMock()
+
+    summary = runner.run_all_users(db, utc("2026-12-03T08:00Z"))
+
+    assert summary.failed == ["eli"]
+    runner.run_logs.record_failed.assert_called_once()
+    assert "RuntimeError: boom" in runner.run_logs.record_failed.call_args.args[3]
+    runner.run_logs.record_applied.assert_not_called()
