@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, type ViewStyle } from 'react-native';
 import { type RouteProp, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,6 +16,8 @@ import { TimeRow } from '../../components/LogTimeRow';
 import { MealSlotPicker, slotForDate, type MealSlot } from '../../components/MealSlotPicker';
 import { LogSavedMeal } from '../../components/LogSavedMeal';
 import { useSavedMealSheet } from '../../hooks/useSavedMealSheet';
+import { VoiceLogSheet } from '../../components/voice/VoiceLogSheet';
+import { useVoiceSheet } from '../../components/voice/useVoiceSheet';
 
 
 const MEALS_PREVIEW = 3;
@@ -98,6 +100,24 @@ export function AddFoodScreen() {
       initialTimestamp: timestamp.toISOString(),
       slot,
     });
+
+  // Say it: once the sheet has slid away, open what was said in Food Details. A name that matches a saved meal
+  // opens that meal, so it's logged instead of being saved again.
+  const voice = useVoiceSheet();
+  const said = useRef<{ name: string; ingredients: string[] } | null>(null);
+  const voiceParsed = (meal: { name: string; ingredients: string[] }) => {
+    said.current = meal;
+    voice.close();
+  };
+  const voiceGone = () => {
+    voice.dismissed();
+    const meal = said.current;
+    said.current = null;
+    if (!meal) return;
+    const saved = foods.find((f) => f.name.trim().toLowerCase() === meal.name.trim().toLowerCase());
+    if (saved) openDetails(saved.name, saved.ingredients, saved.id);
+    else openDetails(meal.name, meal.ingredients);
+  };
 
   // The Scan tile here starts a new food from what was scanned
   const relog = useSavedMealSheet((scanned) =>
@@ -185,8 +205,7 @@ export function AddFoodScreen() {
           ) : (
             <>
               <View className="mt-5 flex-row gap-3">
-                {/* No voice on the frontend yet, so Say it does nothing for now. */}
-                <ActionTile Icon={Mic} label="Say it" />
+                <ActionTile Icon={Mic} label="Say it" onPress={voice.open} />
                 <ActionTile Icon={ScanBarcode} label="Scan" onPress={() => navigation.navigate('BarcodeScanner', { returnTo: 'screen' })} />
               </View>
 
@@ -261,6 +280,17 @@ export function AddFoodScreen() {
           navigation.popToTop();
         }}
       />
+
+      {voice.mounted && (
+        <VoiceLogSheet
+          key={voice.key}
+          visible={voice.visible}
+          onClose={voice.close}
+          onTypeInstead={voice.close}
+          onParsed={voiceParsed}
+          onDismissed={voiceGone}
+        />
+      )}
     </View>
   );
 }
