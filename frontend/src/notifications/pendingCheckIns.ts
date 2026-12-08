@@ -29,16 +29,27 @@ async function readList<T>(key: string): Promise<T[]> {
   }
 }
 
+// Every read-then-write of the stored lists runs one at a time, so an answer queued while a flush
+// is sending can't be lost or bring back answers that were already sent.
+let storage: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
+  const run = storage.then(task, task);
+  storage = run.catch(() => undefined);
+  return run;
+}
+
 /** Queue an answer. Returns false if this exact answer was already queued or saved. */
-export async function enqueueCheckIn(entry: PendingCheckIn): Promise<boolean> {
-  const seen = await readList<string>(SEEN_KEY);
-  if (seen.includes(entry.key)) return false;
-  const pending = await readList<PendingCheckIn>(PENDING_KEY);
-  await AsyncStorage.multiSet([
-    [PENDING_KEY, JSON.stringify([...pending, entry])],
-    [SEEN_KEY, JSON.stringify([...seen, entry.key].slice(-MAX_SEEN))],
-  ]);
-  return true;
+export function enqueueCheckIn(entry: PendingCheckIn): Promise<boolean> {
+  return oneAtATime(async () => {
+    const seen = await readList<string>(SEEN_KEY);
+    if (seen.includes(entry.key)) return false;
+    const pending = await readList<PendingCheckIn>(PENDING_KEY);
+    await AsyncStorage.multiSet([
+      [PENDING_KEY, JSON.stringify([...pending, entry])],
+      [SEEN_KEY, JSON.stringify([...seen, entry.key].slice(-MAX_SEEN))],
+    ]);
+    return true;
+  });
 }
 
 let flushing: Promise<number> | null = null;
@@ -50,18 +61,19 @@ let flushing: Promise<number> | null = null;
 export function flushPendingCheckIns(): Promise<number> {
   flushing ??= (async () => {
     try {
-      const pending = await readList<PendingCheckIn>(PENDING_KEY);
-      const keep: PendingCheckIn[] = [];
+      const pending = await oneAtATime(() => readList<PendingCheckIn>(PENDING_KEY));
+      const done = new Set<string>();
       let saved = 0;
       for (const entry of pending) {
         const result = await save(entry);
         if (result === 'saved') saved += 1;
-        if (result === 'retry') keep.push(entry);
+        if (result !== 'retry') done.add(entry.key);
       }
-      // Answers queued while this ran are added after `pending`, so keep those too
-      const latest = await readList<PendingCheckIn>(PENDING_KEY);
-      const added = latest.filter((e) => !pending.some((p) => p.key === e.key));
-      await AsyncStorage.setItem(PENDING_KEY, JSON.stringify([...keep, ...added]));
+      // Remove only what this flush finished: answers queued meanwhile stay in the list
+      await oneAtATime(async () => {
+        const latest = await readList<PendingCheckIn>(PENDING_KEY);
+        await AsyncStorage.setItem(PENDING_KEY, JSON.stringify(latest.filter((e) => !done.has(e.key))));
+      });
       return saved;
     } finally {
       flushing = null;

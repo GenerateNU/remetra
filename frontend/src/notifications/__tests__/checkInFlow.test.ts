@@ -124,6 +124,27 @@ describe('flushPendingCheckIns', () => {
     expect((await pending()).map((e: { key: string }) => e.key)).toEqual(['offline', 'server-error']);
   });
 
+  it('keeps an answer queued while a flush is sending, without bringing back sent ones', async () => {
+    await enqueueCheckIn(entry('a'));
+    // Hold the next queue write open so it overlaps the flush
+    let releaseWrite!: () => void;
+    const multiSet = AsyncStorage.multiSet.bind(AsyncStorage);
+    jest.spyOn(AsyncStorage, 'multiSet').mockImplementationOnce(async (pairs) => {
+      await new Promise<void>((resolve) => (releaseWrite = resolve));
+      return multiSet(pairs);
+    });
+
+    const flush = flushPendingCheckIns();
+    const queued = enqueueCheckIn(entry('b'));
+    for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    releaseWrite();
+
+    await expect(flush).resolves.toBe(1);
+    await queued;
+    expect(createCheckIn).toHaveBeenCalledTimes(1);
+    expect((await pending()).map((e: { key: string }) => e.key)).toEqual(['b']);
+  });
+
   it('still saves the answer if its meal was deleted', async () => {
     await enqueueCheckIn(entry('a'));
     createCheckIn.mockRejectedValueOnce(new CheckInSaveError('Food log not found', 404));
