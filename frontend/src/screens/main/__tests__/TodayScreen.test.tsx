@@ -234,7 +234,7 @@ test('searching finds saved foods, and an unknown name starts a new meal', async
 
   fireEvent.changeText(search, 'Pho');
   fireEvent.press(screen.getByText(/Save “Pho” as a new meal/));
-  expect(useUIStore.getState().foodLogStart).toEqual({ prefill: { name: 'Pho', ingredients: [] } });
+  expect(mockNavigate).toHaveBeenCalledWith('FoodDetails', { name: 'Pho', ingredients: [] });
 });
 
 test('Scan opens the barcode scanner', async () => {
