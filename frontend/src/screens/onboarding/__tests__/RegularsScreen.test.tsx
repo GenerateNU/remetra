@@ -5,6 +5,7 @@ import { ApiError } from '../../../api/client';
 import { ingredientService } from '../../../api/ingredient_service';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useOnboardingStore } from '../../../store/onboardingStore';
+import { useUIStore } from '../../../store/uiStore';
 
 jest.mock('../OnboardingChrome', () => {
   const React = jest.requireActual('react');
@@ -56,6 +57,7 @@ describe('RegularsScreen', () => {
     jest.clearAllMocks();
     useOnboardingStore.getState().reset();
     useAuthStore.getState().clearLocal();
+    useUIStore.setState({ openDinnerOnEnter: false });
     mockReplaceLabels.mockResolvedValue(undefined);
     mockUpdateProfile.mockResolvedValue({
       username: 'testuser',
@@ -101,6 +103,7 @@ describe('RegularsScreen', () => {
     });
     expect(mockUpdateProfile).toHaveBeenCalledWith({ disease: ['Celiac disease'] });
     expect(useAuthStore.getState().user.disease).toEqual(['Celiac disease']);
+    expect(useUIStore.getState().openDinnerOnEnter).toBe(true);
   });
 
   it('stays on the screen when saving food preferences fails', async () => {
@@ -112,6 +115,7 @@ describe('RegularsScreen', () => {
     expect(await screen.findByText('Failed to save food preferences')).toBeTruthy();
     expect(mockUpdateProfile).not.toHaveBeenCalled();
     expect(useAuthStore.getState().hasCompletedOnboarding).toBe(false);
+    expect(useUIStore.getState().openDinnerOnEnter).toBe(false);
   });
 
   it('stays on the screen when the profile update fails', async () => {

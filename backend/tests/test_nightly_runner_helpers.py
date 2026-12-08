@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from services.nightly_runner_service import DEFAULT_ZONE, local_midnights, user_zone
+from local_day import DEFAULT_ZONE, user_zone
+from services.nightly_runner_service import local_midnights
 
 NY = ZoneInfo("America/New_York")
 

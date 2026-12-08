@@ -4,11 +4,12 @@ import json
 import logging
 import os
 import re
+from typing import Sequence
 
 from google import genai
 from google.genai import types
 
-from schemas.recipe import Recipe
+from schemas.recipe import Recipe, RecipeIngredient
 from services.meal_selector import MealSelection, MealType
 
 logger = logging.getLogger(__name__)
@@ -45,12 +46,15 @@ class RecipeGenerator:
             )
         return self._client
 
-    def generate(self, selection: MealSelection, avoid: list[str]) -> Recipe:
-        """Write one serving of dinner from the selection. Raises RecipeError when the reply is unusable."""
+    def generate(self, selection: MealSelection, avoid: list[str], names: Sequence[str] = ()) -> Recipe:
+        """Write one serving of dinner from the selection. Raises RecipeError when the reply is unusable.
+
+        `names` are the taxonomy's ingredient names, for the recipe to name its ingredients with.
+        """
         try:
             response = self.client.models.generate_content(
                 model=MODEL,
-                contents=build_prompt(selection, avoid),
+                contents=build_prompt(selection, avoid, names),
                 config={
                     "response_mime_type": "application/json",
                     "max_output_tokens": MAX_OUTPUT_TOKENS,
@@ -65,8 +69,8 @@ class RecipeGenerator:
             raise RecipeError("Recipe service is unavailable") from e
 
 
-def build_prompt(selection: MealSelection, avoid: list[str]) -> str:
-    """The full request: meal type, components, foods to leave out, and the JSON shape."""
+def build_prompt(selection: MealSelection, avoid: list[str], names: Sequence[str] = ()) -> str:
+    """The full request: meal type, components, foods to leave out, ingredient names, and the JSON shape."""
     lines = [
         _purpose(selection),
         "",
@@ -82,20 +86,55 @@ def build_prompt(selection: MealSelection, avoid: list[str]) -> str:
         lines.append("Do not use these foods: " + ", ".join(labels) + ".")
     else:
         lines.append("The user has no foods to leave out.")
+    lines.append("Write one serving of dinner.")
+    lines.append(
+        "Name the dish and write the steps as a cookbook would. The title and steps must never mention "
+        "rest, re-check, explore, testing or experiments."
+    )
+    if names:
+        lines.append(
+            "Use only these foods, and name each ingredient exactly as it is spelled here: " + ", ".join(names) + "."
+        )
     lines.extend(
         [
-            "Write one serving of dinner.",
+            "Put the amount and any preparation in quantity, never in name: "
+            'name "garlic" with quantity "2 cloves, minced", not name "2 garlic cloves, minced".',
             "",
             "Return ONLY valid JSON with no markdown or explanation:",
             "{",
             '  "title": "dish name",',
             '  "ingredients": [{"name": "ingredient", "quantity": "amount"}],',
             '  "steps": ["step one"],',
-            '  "servings": 1',
+            '  "servings": 1,',
+            '  "total_minutes": 30,',
+            '  "effort": "Easy, Medium or Hard"',
             "}",
         ]
     )
     return "\n".join(lines)
+
+
+def use_taxonomy_names(recipe: Recipe, taxonomy: Sequence[tuple[str, list[str]]]) -> Recipe:
+    """The recipe with each ingredient written as an alias renamed to its taxonomy name.
+
+    The nightly update counts an ingredient only by its exact taxonomy name, so "garlic cloves" would count for
+    nothing while "garlic" counts. A name that is no taxonomy name or alias is kept as written and logged.
+    """
+    lookup: dict[str, str] = {}
+    for name, aliases in taxonomy:
+        lookup[name.lower()] = name
+        for alias in aliases:
+            lookup.setdefault(alias.lower(), name)
+    if not lookup:
+        return recipe
+    ingredients = [
+        RecipeIngredient(name=lookup.get(item.name.strip().lower(), item.name), quantity=item.quantity)
+        for item in recipe.ingredients
+    ]
+    unknown = [item.name for item in ingredients if item.name.lower() not in lookup]
+    if unknown:
+        logger.info("recipe ingredients outside the taxonomy: %s", ", ".join(unknown))
+    return recipe.model_copy(update={"ingredients": ingredients})
 
 
 def _clean_labels(avoid: list[str]) -> list[str]:

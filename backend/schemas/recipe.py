@@ -28,6 +28,8 @@ class Recipe(BaseModel):
     ingredients: list[RecipeIngredient] = Field(..., description="Ingredients and quantities")
     steps: list[str] = Field(..., description="Cooking steps, in order")
     servings: int = Field(..., description="How many people the recipe serves")
+    total_minutes: Optional[int] = Field(None, description="Total cooking time in minutes, as the model estimated it")
+    effort: Optional[str] = Field(None, description="Easy, Medium or Hard")
 
 
 class RecipeIngredientResponse(BaseModel):

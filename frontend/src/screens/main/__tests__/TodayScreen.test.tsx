@@ -9,6 +9,9 @@ import { addDays, toDayKey } from '../../../utils/dayKey';
 import { monthRange } from '../../../utils/calendarGrid';
 import { greeting, mealOfDay } from '../../../utils/todayHub';
 import { foodLogService } from '../../../api/food_log_service';
+import { SAMPLE_RECIPE } from '../../../api/__fixtures__/dinner';
+import { dinnerService } from '../../../api/dinner_service';
+import { useDinnerStore } from '../../../store/dinnerStore';
 
 const mockNavigate = jest.fn();
 jest.mock('../../../navigation/hooks', () => ({
@@ -26,6 +29,10 @@ jest.mock('../../../api/calendar_service', () => ({
   calendarService: { getMonth: jest.fn(), getDayLogs: jest.fn() },
 }));
 
+jest.mock('../../../api/dinner_service', () => ({
+  ...jest.requireActual('../../../api/dinner_service'),
+  dinnerService: { getTonightsDinner: jest.fn() },
+}));
 jest.mock('../../../api/food_log_service', () => ({ foodLogService: { deleteFoodLog: jest.fn(), createFoodLog: jest.fn() } }));
 jest.mock('../../../components/LogTimeRow', () => ({ TimeRow: () => null }));
 jest.mock('../../../api/symptom_log_service', () => ({ symptomLogService: { deleteSymptomLog: jest.fn(), updateSymptomLog: jest.fn() } }));
@@ -67,6 +74,7 @@ const getMonth = calendarService.getMonth as jest.Mock;
 const deleteFoodLog = foodLogService.deleteFoodLog as jest.Mock;
 const createFoodLog = foodLogService.createFoodLog as jest.Mock;
 const getDayLogs = calendarService.getDayLogs as jest.Mock;
+const getTonightsDinner = dinnerService.getTonightsDinner as jest.Mock;
 const today = toDayKey(new Date());
 const now = new Date();
 const iso = now.toISOString();
@@ -109,6 +117,8 @@ beforeEach(() => {
   useAuthStore.setState({ user: { ...useAuthStore.getState().user, name: 'nicole_k22', firstName: 'Nicole' } });
   setBank();
   serve();
+  getTonightsDinner.mockResolvedValue({ date: '2026-12-07', recipe: null, reason: 'excluded' });
+  useDinnerStore.getState().clearDinner();
 });
 
 test('greets the user by their first name, not their username', async () => {
@@ -386,6 +396,22 @@ test('View History opens the history screen', async () => {
   render(<TodayScreen />);
   fireEvent.press(await screen.findByLabelText('View History'));
   expect(mockNavigate).toHaveBeenCalledWith('LogHistory');
+});
+
+test('Tonight’s dinner shows on Today, and the card opens its details', async () => {
+  getTonightsDinner.mockResolvedValue({ date: today, recipe: SAMPLE_RECIPE, reason: null });
+  render(<TodayScreen />);
+
+  expect(await screen.findByText('Need an idea for tonight?')).toBeTruthy();
+  fireEvent.press(screen.getByLabelText(`Tonight’s dinner: ${SAMPLE_RECIPE.title}`));
+
+  expect(mockNavigate).toHaveBeenCalledWith('TonightsDinner');
+});
+
+test('when no idea fits today, Today says so', async () => {
+  render(<TodayScreen />);
+
+  expect(await screen.findByText('No ideas fit today')).toBeTruthy();
 });
 
 test('Ask Remetra opens the chat', async () => {
