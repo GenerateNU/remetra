@@ -16,6 +16,7 @@ interface ChipsProps {
   chipClassName?: string;
   chipTextClassName?: string;
   removeIconColor?: string;
+  inputClassName?: string;
 }
 
 export const Chips: React.FC<ChipsProps> = ({
@@ -26,7 +27,8 @@ export const Chips: React.FC<ChipsProps> = ({
   onRemove,
   chipClassName = "bg-neutral-200",
   chipTextClassName = "text-neutral-700",
-  removeIconColor = "#737373"
+  removeIconColor = "#737373",
+  inputClassName = "flex-1 border border-neutral-300 bg-remetra-surface rounded-lg p-3 text-sm text-remetra-espresso",
 }) => {
   const [input, setInput] = useState("");
 
@@ -54,7 +56,7 @@ export const Chips: React.FC<ChipsProps> = ({
       </View>
       <View className="flex-row items-center gap-2">
         <TextInput
-          className="flex-1 border border-neutral-300 bg-remetra-surface rounded-lg p-3 text-sm text-remetra-espresso"
+          className={inputClassName}
           placeholder={placeholder ?? `Add ${itemName.toLowerCase()}...`}
           placeholderTextColor= "#aaa"
           value={input}
