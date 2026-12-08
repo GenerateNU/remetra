@@ -87,6 +87,10 @@ def build_prompt(selection: MealSelection, avoid: list[str], names: Sequence[str
     else:
         lines.append("The user has no foods to leave out.")
     lines.append("Write one serving of dinner.")
+    lines.append(
+        "Name the dish and write the steps as a cookbook would. The title and steps must never mention "
+        "rest, re-check, explore, testing or experiments."
+    )
     if names:
         lines.append(
             "Use only these foods, and name each ingredient exactly as it is spelled here: " + ", ".join(names) + "."
