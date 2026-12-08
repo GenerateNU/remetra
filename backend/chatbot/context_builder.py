@@ -409,11 +409,12 @@ def _at_local(zone: tzinfo, now: datetime, hour, minute, days_ago) -> datetime:
 
 
 def _meal_for(hour: int) -> str:
-    if hour < 11:
+    """Same windows as the app's mealOfDay (utils/todayHub.ts), so a draft card and Today agree."""
+    if 5 <= hour < 11:
         return "Breakfast"
-    if hour < 16:
+    if 11 <= hour < 16:
         return "Lunch"
-    if hour < 21:
+    if 16 <= hour < 21:
         return "Dinner"
     return "Snack"
 

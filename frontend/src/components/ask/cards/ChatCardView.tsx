@@ -1,4 +1,3 @@
-import { SavedBanner } from './CardParts';
 import { DraftFoodCard } from './DraftFoodCard';
 import { IdeasCard } from './IdeasCard';
 import { InsightCard } from './InsightCard';
@@ -42,8 +41,6 @@ export function ChatCardView({
       return <IdeasCard card={card} />;
     case 'draft_food':
       return <DraftFoodCard card={card} onSave={() => void saveDraft(item.id)} onEdit={() => onEditDraft(item.id)} />;
-    case 'saved':
-      return <SavedBanner text={card.text} />;
     case 'symptom_entry':
       return (
         <SymptomEntryCard

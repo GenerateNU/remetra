@@ -11,7 +11,14 @@ import pytest
 
 from analysis.weekly_labels import Label
 from auth_context import current_username
-from chatbot.context_builder import FOOD_LOG_FIELDS, SYMPTOM_LOG_FIELDS, ContextBuilder, _next_sunday, _update_week
+from chatbot.context_builder import (
+    FOOD_LOG_FIELDS,
+    SYMPTOM_LOG_FIELDS,
+    ContextBuilder,
+    _meal_for,
+    _next_sunday,
+    _update_week,
+)
 from models.ingredient import Ingredient
 from models.user import User
 from models.user_ingredient import IngredientPreference
@@ -706,6 +713,25 @@ def test_overview_week_number(db_session, authenticated_user, builder, weekly, f
 )
 def test_update_week(first_meal, today, week):
     assert _update_week(first_meal, today) == week
+
+
+@pytest.mark.parametrize(
+    ("hour", "meal"),
+    [
+        (0, "Snack"),
+        (4, "Snack"),
+        (5, "Breakfast"),
+        (10, "Breakfast"),
+        (11, "Lunch"),
+        (15, "Lunch"),
+        (16, "Dinner"),
+        (20, "Dinner"),
+        (21, "Snack"),
+        (23, "Snack"),
+    ],
+)
+def test_meal_for_matches_the_apps_meal_windows(hour, meal):
+    assert _meal_for(hour) == meal
 
 
 # The weekly results tests' small taxonomy (onion, egg, wheat and dairy groups), reused for a real-data check

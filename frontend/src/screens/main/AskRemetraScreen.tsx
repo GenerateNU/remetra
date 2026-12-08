@@ -22,6 +22,7 @@ import type { MainStackParamList } from '../../navigation/stacks/MainStack';
 import { useAuthStore } from '../../store/useAuthStore';
 import { draftIngredients, useChatStore } from '../../store/useChatStore';
 import type { ThreadItem } from '../../types/chat';
+import { mealOfDay } from '../../utils/todayHub';
 
 type DraftEdit =
   | { kind: 'food'; id: string; prefill: FoodPrefill }
@@ -34,7 +35,8 @@ export function AskRemetraScreen() {
   const entry = useRoute<RouteProp<MainStackParamList, 'AskRemetra'>>().params?.entry;
   const insets = useSafeAreaInsets();
   const fontsReady = useAskFonts();
-  const name = useAuthStore((state) => state.user.name);
+  // The name they gave at sign-up, never the username
+  const firstName = useAuthStore((state) => state.user.firstName);
 
   const items = useChatStore((state) => state.items);
   const isReplying = useChatStore((state) => state.isReplying);
@@ -150,7 +152,7 @@ export function AskRemetraScreen() {
           onContentSizeChange={() => !isStart && scrollRef.current?.scrollToEnd({ animated: true })}
         >
           {isStart ? (
-            <AskStart name={name} onSend={(text) => void send(text)} disabled={isReplying} />
+            <AskStart name={firstName} onSend={(text) => void send(text)} disabled={isReplying} />
           ) : (
             items.map(renderItem)
           )}
@@ -188,7 +190,13 @@ export function AskRemetraScreen() {
         onLogEntry={(logged) => {
           if (!editing) return;
           if (editing.kind === 'food' && logged.type === 'food') {
-            markDraftSaved(editing.id, logged.name, logged.timestamp);
+            markDraftSaved(editing.id, {
+              food: logged.name,
+              // The time may have changed in the form, so the meal label follows it
+              meal: mealOfDay(logged.timestamp),
+              loggedAt: logged.timestamp.toISOString(),
+              ingredients: logged.ingredients,
+            });
           }
           if (editing.kind === 'symptom' && logged.type === 'symptom') {
             markSymptomSaved(editing.id, {

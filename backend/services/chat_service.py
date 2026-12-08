@@ -10,7 +10,7 @@ from google.genai import types
 from sqlalchemy.orm import Session
 
 import auth_context as auth
-from chatbot import card_guard, insight_cards, prompts, safety, summary_card, weekly_update_card
+from chatbot import card_guard, insight_cards, log_followup, prompts, safety, summary_card, weekly_update_card
 from chatbot.context_builder import ContextBuilder
 from schemas.chat import ChatModelOutput, ChatResponse, DraftFoodCard, SymptomEntryCard
 from services.food_service import FoodService
@@ -80,7 +80,20 @@ class ChatService:
         # Cards only go on answers that passed every check above, and are built from the database.
         # The guard is the last line: no card or suggestion may name a trigger that isn't revealed.
         cards, suggestions = card_guard.guard_extras(*self._extras(db, output, overview), overview)
-        return ChatResponse(answer=output.answer, kind="answer", cards=cards, suggestions=suggestions)
+        answer = self._answer_text(output, cards)
+        return ChatResponse(answer=answer, kind="answer", cards=cards, suggestions=suggestions)
+
+    @staticmethod
+    def _answer_text(output: ChatModelOutput, cards: list) -> str:
+        """
+        The model's answer, except for a logging message that got no draft card. The model can't see whether
+        a draft was built, so it may say "logged it" when nothing can be saved; ask for the missing detail instead.
+        """
+        if output.intent not in ("log_food", "log_symptom") or cards:
+            return output.answer
+        kind = "food" if output.intent == "log_food" else "symptom"
+        logging.info("Chat %s draft not built; asking for the missing details", kind)
+        return log_followup.followup_question(kind, output.model_dump())
 
     def _extras(self, db: Session, output: ChatModelOutput, overview: dict) -> tuple[list, list[str]]:
         """

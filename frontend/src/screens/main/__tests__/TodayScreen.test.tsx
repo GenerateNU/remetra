@@ -109,21 +109,30 @@ beforeEach(() => {
   jest.clearAllMocks();
   useCalendarStore.getState().clearCalendar();
   useUIStore.setState({ showLogModal: false, initialLogType: 'select_type', foodLogStart: null, logVersion: 0, lastLoggedEntry: null });
-  useAuthStore.setState({ user: { ...useAuthStore.getState().user, name: 'Nicole' } });
+  useAuthStore.setState({ user: { ...useAuthStore.getState().user, name: 'nicole_k22', firstName: 'Nicole' } });
   setBank();
   serve();
   getTonightsDinner.mockResolvedValue(null);
 });
 
-test('greets the user by name for the time of day', async () => {
+test('greets the user by their first name, not their username', async () => {
   render(<TodayScreen />);
   expect(await screen.findByText(`${greeting(new Date())}, Nicole`)).toBeTruthy();
+  expect(screen.queryByText(/nicole_k22/)).toBeNull();
 });
 
 test('greets without a name when the user has none', async () => {
-  useAuthStore.setState({ user: { ...useAuthStore.getState().user, name: '' } });
+  useAuthStore.setState({ user: { ...useAuthStore.getState().user, firstName: null } });
   render(<TodayScreen />);
   expect(await screen.findByText(greeting(new Date()))).toBeTruthy();
+  expect(screen.queryByText(/nicole_k22/)).toBeNull();
+});
+
+test('lets a long greeting wrap instead of cutting it off', async () => {
+  useAuthStore.setState({ user: { ...useAuthStore.getState().user, firstName: 'Maximiliana-Josephine' } });
+  render(<TodayScreen />);
+  const header = await screen.findByText(`${greeting(new Date())}, Maximiliana-Josephine`);
+  expect(header.props.numberOfLines).toBeUndefined();
 });
 
 describe('day one', () => {

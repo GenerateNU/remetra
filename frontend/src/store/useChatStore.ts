@@ -8,7 +8,7 @@ import { useAuthStore } from './useAuthStore';
 import { useBankStore } from './bankStore';
 import { useUIStore } from './uiStore';
 import { mockWeeklyResults, weeklyAskOpening } from '../utils/weeklyAsk';
-import { formatClockTime, formatDayLabel } from '../utils/time';
+import { formatDayLabel } from '../utils/time';
 import type { AskEntry, CardItem, ChatCard, ReplyBlock, ThreadItem, ThreadMarker } from '../types/chat';
 
 export const SAVED_TOAST = 'Saved to today’s log';
@@ -97,7 +97,10 @@ interface ChatState {
   start: (entry?: AskEntry) => void;
   send: (text: string, marker?: ThreadMarker) => Promise<void>;
   saveDraft: (id: string) => Promise<void>;
-  markDraftSaved: (id: string, food: string, loggedAt: Date) => void;
+  markDraftSaved: (
+    id: string,
+    logged?: { food: string; meal: string; loggedAt: string; ingredients: string[] }
+  ) => void;
   saveSymptom: (id: string) => Promise<void>;
   markSymptomSaved: (
     id: string,
@@ -114,9 +117,6 @@ export const useChatStore = create<ChatState>((set, get) => {
     if (item?.type !== 'card' || item.card.type !== type) return null;
     return item.card as Extract<ChatCard, { type: T }>;
   };
-
-  const replaceItem = (id: string, next: ThreadItem) =>
-    set((state) => ({ items: state.items.map((item) => (item.id === id ? next : item)) }));
 
   const patchCard = (id: string, patch: Partial<ChatCard>) =>
     set((state) => ({
@@ -208,22 +208,20 @@ export const useChatStore = create<ChatState>((set, get) => {
 
     saveDraft: async (id) => {
       const draft = findCard(id, 'draft_food');
-      if (!draft || draft.status === 'saving') return;
+      if (!draft || draft.status === 'saving' || draft.status === 'saved') return;
       patchCard(id, { status: 'saving' });
       try {
         await saveFoodLog(draft.food, new Date(draft.loggedAt), draft.ingredients);
-        get().markDraftSaved(id, draft.food, new Date(draft.loggedAt));
+        patchCard(id, { status: 'saved' });
+        get().showToast(SAVED_TOAST);
       } catch {
         patchCard(id, { status: 'error' });
       }
     },
 
-    markDraftSaved: (id, food, loggedAt) => {
-      replaceItem(id, {
-        id,
-        type: 'card',
-        card: { type: 'saved', text: `Saved: ${food} · ${formatClockTime(loggedAt)}` },
-      });
+    markDraftSaved: (id, logged) => {
+      if (!findCard(id, 'draft_food')) return;
+      patchCard(id, { status: 'saved', ...logged });
       get().showToast(SAVED_TOAST);
     },
 

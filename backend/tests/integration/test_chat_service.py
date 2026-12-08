@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from chatbot import prompts, safety
+from chatbot import log_followup, prompts, safety
 from models.user import User
 from schemas.chat import CHAT_INTENTS
 from schemas.food_log import FoodLogCreate
@@ -809,3 +809,45 @@ class TestLogDrafts:
         result = ChatService().ask(db_session, "My head hurts")
 
         assert result.cards == []
+
+    def test_a_new_symptom_without_a_place_asks_where_instead_of_claiming_it_was_logged(
+        self, db_session, authenticated_user, fake
+    ):
+        fake.reply = {
+            "answer": "Logged that for you!",
+            "triggers_mentioned": [],
+            "intent": "log_symptom",
+            "feeling": "Bloating",
+            "where": None,
+            "intensity": 5,
+        }
+
+        result = ChatService().ask(db_session, "log a symptom of bloating around level 5")
+
+        assert result.kind == "answer"
+        assert result.cards == []
+        assert result.answer == log_followup.followup_question("symptom", {"feeling": "Bloating", "intensity": 5})
+        assert log_followup.ASK_WHERE in result.answer
+
+    def test_a_food_without_a_name_asks_what_they_ate(self, db_session, authenticated_user, fake):
+        fake.reply = {"answer": "Saved it!", "triggers_mentioned": [], "intent": "log_food", "food": None}
+
+        result = ChatService().ask(db_session, "log my lunch")
+
+        assert result.cards == []
+        assert result.answer == log_followup.ASK_FOOD
+
+    def test_a_built_draft_keeps_the_models_answer(self, db_session, authenticated_user, fake):
+        fake.reply = {
+            "answer": "Drafted it, tap Save to log it.",
+            "triggers_mentioned": [],
+            "intent": "log_symptom",
+            "feeling": "Bloating",
+            "where": "Abdomen",
+            "intensity": 5,
+        }
+
+        result = ChatService().ask(db_session, "bloating in my stomach, a 5")
+
+        assert result.cards[0].type == "symptom_entry"
+        assert result.answer == "Drafted it, tap Save to log it."
