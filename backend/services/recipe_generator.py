@@ -16,7 +16,7 @@ MAX_OUTPUT_TOKENS = 2048
 # How long to wait for Gemini before giving up, in milliseconds. A hung call must not stall the nightly pass.
 GEMINI_TIMEOUT_MS = 30_000
 
-MODEL = "gemini-2.5-flash"
+MODEL = "gemini-3.5-flash"
 
 
 class RecipeError(Exception):
