@@ -115,3 +115,88 @@ test('each time the voice sheet opens, it starts fresh', () => {
 
   expect(mockVoiceSheetMounts).toHaveBeenCalledTimes(2);
 });
+
+describe('logging a new meal', () => {
+  const createFoodLog = foodLogService.createFoodLog as jest.Mock;
+  const logButton = () => screen.getAllByText(/^(Log Food|Logging…)$/).slice(-1)[0];
+  const sayAndLog = () => {
+    fireEvent.press(screen.getByLabelText('Say it'));
+    fireEvent.press(screen.getByText('finish voice')); // hears "Steak Frites"
+    fireEvent.press(screen.getByText('sheet gone'));
+    fireEvent.press(logButton());
+  };
+
+  beforeEach(() => createFoodLog.mockReset());
+
+  it('logs the saved meal when one has the same name, instead of saving it again', async () => {
+    const steak = { id: 'steak', name: 'steak frites', ingredients: ['beef', 'potato', 'butter'] };
+    const addFood = jest.fn();
+    useBankStore.setState({ foods: [oats, steak], addFood });
+    createFoodLog.mockResolvedValueOnce({ id: 'fl1' });
+    const onSubmit = jest.fn();
+    render(<FoodLogForm onSubmit={onSubmit} onBack={noop} onCloseModal={noop} />);
+
+    sayAndLog();
+
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ foodId: 'steak', name: 'steak frites', ingredients: ['beef', 'potato', 'butter'] })
+      )
+    );
+    expect(addFood).not.toHaveBeenCalled();
+    expect(createFoodLog).toHaveBeenCalledWith(expect.objectContaining({ food_id: 'steak' }));
+  });
+
+  it('saves a meal with a new name, then logs it', async () => {
+    const addFood = jest.fn().mockResolvedValue('new-id');
+    useBankStore.setState({ addFood });
+    createFoodLog.mockResolvedValueOnce({ id: 'fl2' });
+    const onSubmit = jest.fn();
+    render(<FoodLogForm onSubmit={onSubmit} onBack={noop} onCloseModal={noop} />);
+
+    sayAndLog();
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ foodId: 'new-id' })));
+    expect(addFood).toHaveBeenCalledWith('Steak Frites', ['beef', 'potato']);
+  });
+
+  it('says so when the meal could not be saved, instead of doing nothing', async () => {
+    useBankStore.setState({ addFood: jest.fn().mockResolvedValue(null) });
+    const onSubmit = jest.fn();
+    render(<FoodLogForm onSubmit={onSubmit} onBack={noop} onCloseModal={noop} />);
+
+    sayAndLog();
+
+    expect(await screen.findByText('Couldn’t save that meal. Please try again.')).toBeTruthy();
+    expect(createFoodLog).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('says so when the log could not be created', async () => {
+    useBankStore.setState({ addFood: jest.fn().mockResolvedValue('new-id') });
+    createFoodLog.mockRejectedValueOnce(new Error('offline'));
+    const onSubmit = jest.fn();
+    render(<FoodLogForm onSubmit={onSubmit} onBack={noop} onCloseModal={noop} />);
+
+    sayAndLog();
+
+    expect(await screen.findByText('Couldn’t log that meal. Please try again.')).toBeTruthy();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(logButton()).toBeTruthy(); // can try again
+  });
+
+  it('logs once when Log Food is tapped twice', async () => {
+    let finish!: (log: { id: string }) => void;
+    createFoodLog.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const onSubmit = jest.fn();
+    render(<FoodLogForm onSubmit={onSubmit} onBack={noop} onCloseModal={noop} initialFood={oats} />);
+
+    fireEvent.press(logButton());
+    await screen.findByText('Logging…');
+    fireEvent.press(logButton());
+    finish({ id: 'fl3' });
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(createFoodLog).toHaveBeenCalledTimes(1);
+  });
+});
