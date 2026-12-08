@@ -166,7 +166,7 @@ export function TodayScreen() {
   // Your meals re-logs in the same sheet as the food log's saved meals
   const relog = useSavedMealSheet();
   const viewHistory = () => navigation.navigate('LogHistory');
-  const newMeal = (mealName: string) => openLogModal('food', undefined, { prefill: { name: mealName, ingredients: [] } });
+  const newMeal = (mealName: string) => navigation.navigate('FoodDetails', { name: mealName, ingredients: [] });
   const addSymptom = () => openLogModal('symptom');
 
   // Say it opens the voice sheet over Today. The food log only opens once the sheet is fully gone, so there's never

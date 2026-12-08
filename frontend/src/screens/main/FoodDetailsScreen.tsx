@@ -318,22 +318,22 @@ function SoftPill({ label, onPress, className = '' }: { label: string; onPress: 
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      className={`rounded-full bg-remetra-line-subtle px-7 py-4 ${className}`}
+      className={`h-9 items-center justify-center rounded-full border-[0.5px] border-remetra-line-subtle bg-remetra-line-subtle/40 px-4 ${className}`}
       style={({ pressed }) => [softShadow, { opacity: pressed ? 0.7 : 1 }]}
     >
-      <Text className="font-figtree-semibold text-[17px] text-remetra-text-primary">{label}</Text>
+      <Text className="font-figtree-semibold text-[14px] tracking-[0.14px] text-remetra-text-primary">{label}</Text>
     </Pressable>
   );
 }
 
 function IngredientChip({ label, onRemove }: { label: string; onRemove?: () => void }) {
   return (
-    <View className="flex-row items-center gap-2 rounded-full border border-remetra-text-tertiary/40 bg-remetra-line-subtle py-2.5 pl-4 pr-3">
+    <View className="flex-row items-center gap-2 rounded-full border-[0.5px] border-remetra-text-primary bg-remetra-line-subtle px-4 py-2">
       <Check size={16} color="#3b2a24" /* remetra-text-primary */ strokeWidth={1.75} />
-      <Text className="font-figtree-semibold text-[15px] text-remetra-text-primary">{label}</Text>
+      <Text className="font-figtree-semibold text-[14px] tracking-[0.14px] text-remetra-text-primary">{label}</Text>
       {onRemove && (
         <Pressable onPress={onRemove} accessibilityRole="button" accessibilityLabel={`Remove ${label}`} hitSlop={8}>
-          <X size={16} color="#3b2a24" /* remetra-text-primary */ strokeWidth={1.75} />
+          <X size={14} color="#3b2a24" /* remetra-text-primary */ strokeWidth={1.75} />
         </Pressable>
       )}
     </View>
