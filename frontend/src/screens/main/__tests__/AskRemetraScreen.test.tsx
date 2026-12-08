@@ -16,15 +16,17 @@ jest.mock('react-native-safe-area-context', () => jest.requireActual('react-nati
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 jest.mock('../../../components/ask/useAskFonts', () => ({ useAskFonts: () => true }));
 jest.mock('../../../components/LogEntryModal', () => {
-  const { Text } = require('react-native');
+  const { Pressable, Text } = require('react-native');
   return function MockLogEntryModal({
     visible,
     foodPrefill,
     symptomPrefill,
+    onLogEntry,
   }: {
     visible: boolean;
     foodPrefill?: { name: string; ingredients: string[] };
     symptomPrefill?: { feeling: string; location: string; intensity: number };
+    onLogEntry: (entry: unknown) => void;
   }) {
     if (!visible) return null;
     if (symptomPrefill) {
@@ -33,7 +35,20 @@ jest.mock('../../../components/LogEntryModal', () => {
       );
     }
     if (foodPrefill) {
-      return <Text>{`Food form ${foodPrefill.name} [${foodPrefill.ingredients.join('|')}]`}</Text>;
+      // "Log at 7 PM" stands in for saving the form with the time changed to 7 PM today
+      const logAtSeven = () => {
+        const timestamp = new Date();
+        timestamp.setHours(19, 0, 0, 0);
+        onLogEntry({ type: 'food', foodId: 'f1', name: foodPrefill.name, ingredients: foodPrefill.ingredients, servings: 1, timestamp });
+      };
+      return (
+        <>
+          <Text>{`Food form ${foodPrefill.name} [${foodPrefill.ingredients.join('|')}]`}</Text>
+          <Pressable onPress={logAtSeven}>
+            <Text>Log at 7 PM</Text>
+          </Pressable>
+        </>
+      );
     }
     return null;
   };
@@ -123,7 +138,7 @@ describe('AskRemetraScreen', () => {
     expect(screen.queryByText('Keep original')).toBeNull();
     await ask('What could I order at a Thai place?', 'Good options to ask about');
     await ask('I had a turkey sandwich around 1', /Was it on gluten-free bread\?/);
-    await ask('Yes, gluten-free bread', 'Draft food entry');
+    await ask('Yes, gluten-free bread', 'Food entry');
     await ask('Felt bloated after lunch, maybe a 4', /About what time did it start\?/);
     await ask('Around 2 PM', 'Symptom entry');
     await ask('Summarize my last month for my dietitian', 'Sep 30 to Oct 24');
@@ -163,6 +178,23 @@ describe('AskRemetraScreen', () => {
     fireEvent.press(await screen.findByText('Edit'));
 
     expect(await screen.findByText('Food form Turkey sandwich, gluten-free bread [turkey sandwich|gluten-free bread]')).toBeTruthy();
+  });
+
+  it('relabels the meal when Edit saves a food at a different time', async () => {
+    render(<AskRemetraScreen />);
+
+    fireEvent.changeText(screen.getByLabelText('Message Remetra'), 'I had a turkey sandwich around 1');
+    fireEvent.press(screen.getByLabelText('Send'));
+    expect(await screen.findByText(/Was it on gluten-free bread/)).toBeTruthy();
+    fireEvent.changeText(screen.getByLabelText('Message Remetra'), 'Yes, gluten-free bread');
+    fireEvent.press(screen.getByLabelText('Send'));
+    expect(await screen.findByText(/^Lunch · /)).toBeTruthy();
+
+    fireEvent.press(await screen.findByText('Edit'));
+    fireEvent.press(await screen.findByText('Log at 7 PM'));
+
+    expect(await screen.findByText('Dinner · 7:00 PM')).toBeTruthy();
+    expect(screen.queryByText(/^Lunch · /)).toBeNull();
   });
 
   it('opens straight into the weekly update message', () => {
