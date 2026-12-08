@@ -4,12 +4,12 @@ import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bell, Sparkles } from 'lucide-react-native';
 import { useAskFonts } from '../../components/ask/useAskFonts';
-import { TonightsDinnerPreview } from '../../components/DinnerCard';
 import { CheckInCard, type CheckIn } from '../../components/today/CheckInCard';
 import { EditLogSheet, isLocked } from '../../components/today/EditLogSheet';
 import { LogMealCard } from '../../components/today/LogMealCard';
 import { LogSavedMeal } from '../../components/LogSavedMeal';
 import { TodaySoFar } from '../../components/today/TodaySoFar';
+import { TonightSection } from '../../components/today/TonightSection';
 import { InfoNote, SMALL_SHADOW, TODAY_COLORS } from '../../components/today/TodayParts';
 import { TodaySky } from '../../components/today/TodaySky';
 import { TodayToast } from '../../components/today/TodayToast';
@@ -25,6 +25,7 @@ import { useAppNavigation, useTabBarClearance } from '../../navigation/hooks';
 import { TAB_BAR_TOP_SPACE } from '../../navigation/TodayTabBar';
 import { useBankStore } from '../../store/bankStore';
 import { useCalendarStore } from '../../store/calendarStore';
+import { useDinnerStore } from '../../store/dinnerStore';
 import { useUIStore } from '../../store/uiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import type { FoodItem, FoodPrefill, LogEntry } from '../../types/logs';
@@ -140,7 +141,12 @@ export function TodayScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([fetchFoods(), fetchSymptoms(), run(() => reload(weekMonths, [today]))]);
+    await Promise.all([
+      fetchFoods(),
+      fetchSymptoms(),
+      run(() => reload(weekMonths, [today])),
+      useDinnerStore.getState().loadDinner(),
+    ]);
     setRefreshing(false);
   }, [fetchFoods, fetchSymptoms, run, reload, weekMonths, today]);
 
@@ -239,8 +245,6 @@ export function TodayScreen() {
         {/* Keyed by day so a check-in from yesterday doesn't carry over: the card opens fresh each morning */}
         <CheckInCard key={today} onChoose={onCheckIn} />
 
-        <TonightsDinnerPreview onPress={() => navigation.navigate('TonightsDinner')} />
-
         <LogMealCard
           foods={foods}
           onSelectFood={logFood}
@@ -262,6 +266,8 @@ export function TodayScreen() {
         {error && <InfoNote>Couldn&apos;t load your logs. Pull down to try again.</InfoNote>}
 
         <TodaySoFar state={state} entries={entries} checkIn={todaysCheckIn} onSelect={setEditing} />
+
+        <TonightSection />
       </ScrollView>
 
       {/* Ask Remetra entry point */}

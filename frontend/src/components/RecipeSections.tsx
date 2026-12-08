@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Check, Clock, Utensils } from 'lucide-react-native';
 import { RecipeIngredient } from '../api/recipe_service';
+import ArrowsLeftRight from '../assets/dinner/arrows-left-right.svg';
 import { colors, type, ui } from './cookbookTheme';
 
 export function RecipeMeta({
@@ -32,22 +33,38 @@ export function RecipeMeta({
   );
 }
 
-/** Ingredients with quantities; tapping a row checks it off and crosses it out. */
+/**
+ * Ingredients with quantities; tapping a row checks it off and crosses it out. `action` puts a text button
+ * beside the heading, and `swaps` (ingredient name → "Swap: garlic-infused oil") shows an applied kitchen
+ * swap under that ingredient, as in Figma's "Ingredient row".
+ */
 export function IngredientChecklist({
   ingredients,
   children,
+  action,
+  swaps,
 }: {
   ingredients: RecipeIngredient[];
   children?: React.ReactNode;
+  action?: { label: string; onPress: () => void };
+  swaps?: Record<string, string>;
 }) {
   const [checked, setChecked] = useState<Record<string, boolean>>({});
 
   return (
     <View style={{ gap: 4 }}>
-      <Text style={type.titleSmall}>Ingredients</Text>
+      <View style={styles.header}>
+        <Text style={type.titleSmall}>Ingredients</Text>
+        {action ? (
+          <TouchableOpacity onPress={action.onPress} accessibilityRole="button" hitSlop={8}>
+            <Text style={type.label}>{action.label}</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
       {children}
       {ingredients.map((ingredient) => {
         const isChecked = checked[ingredient.name] ?? false;
+        const swap = swaps?.[ingredient.name];
         return (
           <TouchableOpacity
             key={ingredient.name}
@@ -59,7 +76,15 @@ export function IngredientChecklist({
             <View style={[styles.checkbox, isChecked && styles.checkboxChecked]}>
               {isChecked ? <Check size={14} color={colors.white} /> : null}
             </View>
-            <Text style={[type.bodyBold, { flex: 1 }, isChecked && styles.struck]}>{ingredient.name}</Text>
+            <View style={styles.ingredientText}>
+              <Text style={[type.bodyBold, isChecked && styles.struck]}>{ingredient.name}</Text>
+              {swap ? (
+                <View style={styles.swap}>
+                  <ArrowsLeftRight width={14} height={14} />
+                  <Text style={[type.bodySmall, { color: colors.textPrimary }]}>{swap}</Text>
+                </View>
+              ) : null}
+            </View>
             <Text style={[type.body, { color: colors.textSecondary }, isChecked && styles.struck]}>
               {ingredient.quantity}
             </Text>
@@ -98,6 +123,9 @@ export function LoadError({ message, onRetry }: { message: string; onRetry: () =
 }
 
 const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  ingredientText: { flex: 1, gap: 2 },
+  swap: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   meta: { flexDirection: 'row', gap: 16 },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   ingredientRow: {

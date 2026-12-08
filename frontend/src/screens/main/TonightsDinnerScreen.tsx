@@ -1,154 +1,167 @@
-import { ReactNode, useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from 'react-native';
-import { useFonts } from 'expo-font';
-import { StatusBar } from 'expo-status-bar';
-import { Prata_400Regular } from '@expo-google-fonts/prata';
-import { Figtree_400Regular, Figtree_600SemiBold } from '@expo-google-fonts/figtree';
-import { LinearGradient } from 'expo-linear-gradient';
-import { ChevronLeft } from 'lucide-react-native';
+import { useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ApiError } from '../../api/client';
-import { dinnerService, TonightsDinner } from '../../api/dinner_service';
-import { DinnerCard } from '../../components/DinnerCard';
-import { PillButton } from '../../components/PillButton';
+import CaretLeft from '../../assets/dinner/caret-left.svg';
+import Clock from '../../assets/dinner/clock-18.svg';
+import ForkKnife from '../../assets/dinner/fork-knife-18.svg';
+import Info from '../../assets/dinner/info.svg';
+import Leaf from '../../assets/dinner/leaf.svg';
+import { useAskFonts } from '../../components/ask/useAskFonts';
+import { colors, type, ui } from '../../components/cookbookTheme';
+import { MealArt } from '../../components/MealArt';
+import { IngredientChecklist, LoadError, StepList } from '../../components/RecipeSections';
+import { DinnerSwapSheet } from '../../components/today/DinnerSwapSheet';
+import { LargeButton } from '../../components/today/TodayParts';
+import { useTonightsDinner } from '../../hooks/useTonightsDinner';
 import { useAppNavigation } from '../../navigation/hooks';
+import { useDinnerStore } from '../../store/dinnerStore';
+import { colors as palette } from '../../theme/palette';
+import { swapLines } from '../../utils/dinner';
 
-const LOAD_ERROR = 'Could not load tonight’s dinner. Please try again.';
 
-function MessageCard({ title, body, children }: { title: string; body: string; children?: ReactNode }) {
+function MetaItem({ icon: Icon, label }: { icon: typeof Clock; label: string }) {
   return (
-    <View className="gap-3 rounded-3xl border border-remetra-line-subtle bg-white p-5">
-      <Text className="font-figtree-semibold text-[12px] uppercase leading-4 tracking-[0.96px] text-remetra-primary">
-        Tonight’s dinner
-      </Text>
-      <Text className="font-prata text-[20px] leading-7 text-remetra-text-primary">{title}</Text>
-      <Text className="font-figtree text-[14px] leading-5 text-remetra-text-secondary">{body}</Text>
-      {children}
+    <View style={styles.metaItem}>
+      <Icon width={18} height={18} />
+      <Text style={[type.body, { color: colors.textSecondary }]}>{label}</Text>
     </View>
   );
 }
 
+/**
+ * Figma "07 Meal details": tonight's dinner in full, with quantities, applied kitchen swaps and steps.
+ * Opened from the dinner card on Today, and straight after onboarding ("See tonight's dinner").
+ */
 export function TonightsDinnerScreen() {
+  useAskFonts();
   const navigation = useAppNavigation();
   const insets = useSafeAreaInsets();
-  const [fontsLoaded, fontError] = useFonts({
-    Prata_400Regular,
-    Figtree_400Regular,
-    Figtree_600SemiBold,
-  });
-  const [dinner, setDinner] = useState<TonightsDinner | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { width } = useWindowDimensions();
+  const { dinner, loading, error, day, reload } = useTonightsDinner();
+  const setSwap = useDinnerStore((s) => s.setSwap);
+  const [swapping, setSwapping] = useState(false);
 
-  // State is only set once the request settles, so the mount effect can call this directly
-  const fetchDinner = useCallback(
-    () =>
-      dinnerService
-        .getTonightsDinner()
-        .then(
-          (result) => {
-            setDinner(result);
-            setError(null);
-          },
-          (err) => setError(err instanceof ApiError ? err.message : LOAD_ERROR)
-        )
-        .finally(() => setLoading(false)),
-    []
-  );
-
-  useEffect(() => {
-    fetchDinner();
-  }, [fetchDinner]);
-
-  const retry = () => {
-    setLoading(true);
-    fetchDinner();
-  };
-
-  // Coming straight from onboarding there is nothing underneath, so the tabs replace this screen
+  // Straight after onboarding there's nothing underneath, so leaving opens the tabs
   const leave = () => {
     if (navigation.canGoBack()) navigation.goBack();
     else navigation.replace('Tabs');
   };
 
-  const openRecipe = (recipe: TonightsDinner['recipe']) => {
-    Linking.openURL(recipe.source_url).catch(() => setError('Could not open the recipe.'));
-  };
+  const back = (
+    <TouchableOpacity
+      onPress={leave}
+      accessibilityRole="button"
+      accessibilityLabel="Back"
+      style={[ui.backButton, styles.back, { top: insets.top + 8 }]}
+    >
+      <CaretLeft width={20} height={20} />
+    </TouchableOpacity>
+  );
 
-  if (!fontsLoaded && !fontError) {
-    return null;
-  }
-
-  const renderBody = () => {
-    if (loading) {
-      return (
-        <View className="items-center py-16">
-          <ActivityIndicator color="#b5582f" accessibilityLabel="Loading tonight’s dinner" />
-        </View>
-      );
-    }
-    if (error && !dinner) {
-      return (
-        <MessageCard title="Something went wrong" body={error}>
-          <PillButton label="Try again" onPress={retry} className="mt-1 w-full" />
-        </MessageCard>
-      );
-    }
-    if (!dinner) {
-      return (
-        <MessageCard
-          title="No dinner yet"
-          body="We’re still putting tonight’s dinner together. Check back a little later."
-        >
-          <PillButton label="Check again" variant="text" onPress={retry} className="w-full" />
-        </MessageCard>
-      );
-    }
+  if (error && !dinner) {
     return (
-      <View className="gap-4">
-        <DinnerCard
-          dinner={dinner}
-          onMakeThis={() => openRecipe(dinner.recipe)}
-          onSwap={() => {}}
-          onNotTonight={leave}
-        />
-        {error ? (
-          <Text className="text-center font-figtree text-[14px] leading-5 text-remetra-rose">{error}</Text>
-        ) : null}
+      <View style={{ flex: 1 }}>
+        <LoadError message={error} onRetry={reload} />
+        {back}
       </View>
     );
-  };
+  }
+
+  if (loading) {
+    return (
+      <View style={ui.centered}>
+        <ActivityIndicator size="large" color={colors.textTertiary} accessibilityLabel="Loading tonight’s dinner" />
+        {back}
+      </View>
+    );
+  }
+
+  if (!dinner) {
+    return (
+      <View style={ui.centered}>
+        <Text style={[type.titleMedium, { textAlign: 'center' }]}>No ideas fit today</Text>
+        <Text style={[type.body, { color: colors.textSecondary, textAlign: 'center' }]}>
+          Every idea for today includes something you’ve excluded. Eat whatever you like and add it to tonight’s log.
+        </Text>
+        <LargeButton
+          label="Review what you’ve excluded"
+          type="ghost"
+          className="mt-2"
+          onPress={() => navigation.navigate('EditFoods', { kind: 'avoid' })}
+        />
+        {back}
+      </View>
+    );
+  }
+
+  const { recipe } = dinner;
+  const servings = recipe.servings == null ? null : `${recipe.servings} ${recipe.servings === 1 ? 'serving' : 'servings'}`;
+  const openSwaps = () => setSwapping(true);
 
   return (
-    <View className="flex-1 bg-remetra-sheet">
-      <StatusBar style="dark" />
-      <LinearGradient
-        colors={['#fdddcc', '#fef0e7', '#faf8f6']}
-        locations={[0, 0.5, 1]}
-        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 340 }}
-      />
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 140 }}>
+        <MealArt mealType="dinner" width={width} height={320} layout="hero" />
 
-      <View className="flex-row items-center gap-2 px-4 py-3" style={{ paddingTop: insets.top + 12 }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={leave}
-          className="h-[38px] w-[38px] items-center justify-center rounded-full border border-remetra-line-subtle bg-white"
-        >
-          <ChevronLeft size={20} color="#3b2a24" strokeWidth={1.75} />
-        </Pressable>
-        <Text className="flex-1 text-center font-figtree-semibold text-[16px] leading-6 text-remetra-text-primary">
-          Dinner
-        </Text>
-        <View className="h-[38px] w-[38px]" />
+        <View style={styles.body}>
+          <View style={{ gap: 12 }}>
+            <Text style={type.overline}>Tonight’s dinner</Text>
+            <Text style={type.titleLarge}>{recipe.title}</Text>
+            <View style={styles.meta}>
+              {recipe.total_minutes != null ? <MetaItem icon={Clock} label={`${recipe.total_minutes} min`} /> : null}
+              {servings ? <MetaItem icon={ForkKnife} label={servings} /> : null}
+              {recipe.effort ? <MetaItem icon={Leaf} label={recipe.effort} /> : null}
+            </View>
+            {recipe.fit_note ? (
+              <View style={styles.note}>
+                <Info width={18} height={18} />
+                <Text style={[type.bodySmall, { flex: 1, color: colors.textSecondary }]}>{recipe.fit_note}</Text>
+              </View>
+            ) : null}
+          </View>
+
+          <IngredientChecklist
+            ingredients={recipe.ingredients}
+            action={{ label: 'Swap something', onPress: openSwaps }}
+            swaps={swapLines(recipe, day.swapsOn)}
+          />
+
+          <StepList steps={recipe.steps} />
+        </View>
+      </ScrollView>
+
+      {back}
+
+      <View style={[ui.actionBar, styles.actions]}>
+        <LargeButton label="Swap something" type="secondary" onPress={openSwaps} className="flex-1" />
+        <LargeButton label="Make this" onPress={() => navigation.navigate('Cook', { tonight: true })} className="flex-1" />
       </View>
 
-      <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 24) }}
-        showsVerticalScrollIndicator={false}
-      >
-        {renderBody()}
-      </ScrollView>
+      <DinnerSwapSheet
+        visible={swapping}
+        swaps={recipe.swaps ?? []}
+        swapsOn={day.swapsOn}
+        onChange={setSwap}
+        onClose={() => setSwapping(false)}
+      />
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.white },
+  body: { marginTop: -70, paddingHorizontal: 24, paddingTop: 4, gap: 28 },
+  back: { position: 'absolute', left: 24 },
+  meta: { flexDirection: 'row', gap: 16 },
+  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  note: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 16,
+    backgroundColor: palette['remetra-highlight-note'], // Figma highlight/background
+  },
+  actions: { flexDirection: 'row', gap: 12 },
+});

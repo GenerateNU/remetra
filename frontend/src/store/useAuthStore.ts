@@ -7,6 +7,7 @@ import { clerkFinishSignUp, clerkSignIn, clerkSignOut } from '../auth/clerkSessi
 import { useBankStore } from './bankStore';
 import { useOnboardingStore } from './onboardingStore';
 import { useCalendarStore } from './calendarStore';
+import { useDinnerStore } from './dinnerStore';
 import { deviceTimeZone } from '../utils/timezone';
 
 interface UserProfile {
@@ -154,6 +155,7 @@ export const useAuthStore = create<AuthStore>()(
         useBankStore.getState().clearBank();
         useOnboardingStore.getState().reset();
         useCalendarStore.getState().clearCalendar();
+        useDinnerStore.getState().clearDinner();
         set(clearedSession);
       },
 
@@ -161,6 +163,7 @@ export const useAuthStore = create<AuthStore>()(
         useBankStore.getState().clearBank();
         useOnboardingStore.getState().reset();
         useCalendarStore.getState().clearCalendar();
+        useDinnerStore.getState().clearDinner();
         set(clearedSession);
         void clerkSignOut().catch(() => {});
       },

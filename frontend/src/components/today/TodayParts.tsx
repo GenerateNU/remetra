@@ -86,6 +86,46 @@ const BUTTON_FILL: Record<ButtonType, string> = {
   text: '',
 };
 
+const LARGE_FILL: Record<Exclude<ButtonType, 'text'> | 'accent', string> = {
+  primary: 'bg-remetra-ink-soft border-[0.5px] border-white/30', // button/primary/background
+  accent: 'bg-remetra-ink border-[0.5px] border-white/30', // fill/accent, e.g. a sheet's Done
+  secondary: 'bg-remetra-button-secondary border-[0.5px] border-white/95',
+  ghost: 'bg-remetra-button-ghost border-[0.5px] border-remetra-line-subtle',
+};
+
+/** Figma's Large button: a 52pt pill for screen and sheet actions. */
+export function LargeButton({
+  label,
+  onPress,
+  type = 'primary',
+  className = '',
+}: {
+  label: string;
+  onPress: () => void;
+  type?: keyof typeof LARGE_FILL;
+  className?: string;
+}) {
+  const dark = type === 'primary' || type === 'accent';
+  return (
+    <TouchableOpacity
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      onPress={onPress}
+      className={`h-[52px] items-center justify-center rounded-full px-6 ${LARGE_FILL[type]} ${className}`}
+      style={SMALL_SHADOW}
+    >
+      <Text
+        numberOfLines={1}
+        className={`font-figtree-semibold text-[16px] leading-[20px] tracking-[0.16px] ${
+          dark ? 'text-white' : 'text-remetra-text-primary'
+        }`}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
 /** Figma's Small button: a 36pt pill. */
 export function SmallButton({
   label,

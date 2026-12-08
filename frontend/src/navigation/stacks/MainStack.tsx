@@ -43,7 +43,7 @@ export type MainStackParamList = {
   EditFoods: { kind: FoodListKind };
   Cookbook: undefined;
   RecipeDetail: { recipeId: string };
-  Cook: { recipeId?: string } | undefined;
+  Cook: { recipeId?: string; tonight?: boolean } | undefined;
   AddFood: { initialTimestamp?: string } | undefined;
   LogHistory: undefined;
   TonightsDinner: undefined;

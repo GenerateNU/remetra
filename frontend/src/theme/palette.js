@@ -81,6 +81,8 @@ const colors = {
   'remetra-shadow':         '#63311f',  // colour of every Today shadow
   'remetra-highlight-wash': '#fff6e0',  // highlight/muted: check-in entry icon background
   'remetra-highlight-icon': '#735a27',  // highlight/icon: check-in entry sun
+  'remetra-highlight':      '#ffe09e',  // background/highlight: Dinner made check badge
+  'remetra-highlight-note': '#fffbf2',  // highlight/background: Highlight info note ("Fits your plan…")
   // Sky behind the Today header
   'remetra-sky-top':        '#fce6c4',
   'remetra-sky-mid':        '#fef2e0',

@@ -1,113 +1,91 @@
-import { Linking } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { TonightsDinnerScreen } from '../TonightsDinnerScreen';
 import { ApiError } from '../../../api/client';
-import { dinnerService, SAMPLE_DINNER } from '../../../api/dinner_service';
+import { dinnerService, SAMPLE_RECIPE } from '../../../api/dinner_service';
+import { useDinnerStore } from '../../../store/dinnerStore';
+import { toDayKey } from '../../../utils/dayKey';
 
-const mockNavigation = { canGoBack: jest.fn(), goBack: jest.fn(), replace: jest.fn() };
+const mockNavigation = { canGoBack: jest.fn(), goBack: jest.fn(), replace: jest.fn(), navigate: jest.fn() };
 
-jest.mock('../../../navigation/hooks', () => ({
-  useAppNavigation: () => mockNavigation,
-}));
+jest.mock('../../../navigation/hooks', () => ({ useAppNavigation: () => mockNavigation }));
 jest.mock('../../../api/dinner_service', () => ({
   ...jest.requireActual('../../../api/dinner_service'),
   dinnerService: { getTonightsDinner: jest.fn() },
 }));
-jest.mock('react-native-safe-area-context', () =>
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories can't use imports
-  require('react-native-safe-area-context/jest/mock').default
-);
-jest.mock('../../../auth/clerkSession', () => ({
-  clerkSignIn: jest.fn(),
-  clerkSignUp: jest.fn(),
-  clerkSignOut: jest.fn(),
-}));
+jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
+jest.mock('../../../components/ask/useAskFonts', () => ({ useAskFonts: () => true }));
+jest.mock('../../../auth/clerkSession', () => ({ clerkSignIn: jest.fn(), clerkSignUp: jest.fn(), clerkSignOut: jest.fn() }));
 
-const mockGetDinner = dinnerService.getTonightsDinner as jest.Mock;
-const ingredientLine = SAMPLE_DINNER.ingredients.map((i) => i.name).join(', ');
+const mockGet = dinnerService.getTonightsDinner as jest.Mock;
+const today = toDayKey(new Date());
 
 beforeEach(() => {
   jest.clearAllMocks();
+  useDinnerStore.getState().clearDinner();
   mockNavigation.canGoBack.mockReturnValue(true);
-  mockGetDinner.mockResolvedValue(SAMPLE_DINNER);
+  mockGet.mockResolvedValue({ date: today, recipe: SAMPLE_RECIPE });
 });
 
-test('shows a spinner, then tonight’s recipe and its ingredients', async () => {
+test('shows the recipe in full: meta, plan note, ingredients with quantities and steps', async () => {
   render(<TonightsDinnerScreen />);
 
   expect(screen.getByLabelText('Loading tonight’s dinner')).toBeTruthy();
-  expect(await screen.findByText(SAMPLE_DINNER.recipe.title)).toBeTruthy();
-  expect(screen.getByText(ingredientLine)).toBeTruthy();
+  expect(await screen.findByText(SAMPLE_RECIPE.title)).toBeTruthy();
   expect(screen.getByText('35 min')).toBeTruthy();
   expect(screen.getByText('2 servings')).toBeTruthy();
+  expect(screen.getByText('Easy')).toBeTruthy();
+  expect(screen.getByText(SAMPLE_RECIPE.fit_note!)).toBeTruthy();
+  expect(screen.getByText('Salmon fillets')).toBeTruthy();
+  expect(screen.getByText('1, zested and juiced')).toBeTruthy();
+  for (const step of SAMPLE_RECIPE.steps) expect(screen.getByText(step)).toBeTruthy();
 });
 
-test('Make this opens the recipe', async () => {
-  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+test('a swap switched on in the sheet shows under its ingredient', async () => {
+  render(<TonightsDinnerScreen />);
+  await screen.findByText(SAMPLE_RECIPE.title);
+  expect(screen.queryByText('Swap: garlic-infused oil')).toBeNull();
+
+  // Both the Ingredients action and the action bar open the sheet
+  fireEvent.press(screen.getAllByText('Swap something')[0]);
+  fireEvent.press(screen.getByLabelText('Garlic → Garlic-infused oil'));
+  fireEvent.press(screen.getByText('Done'));
+
+  expect(screen.getByText('Swap: garlic-infused oil')).toBeTruthy();
+});
+
+test('Make this opens Cook for tonight’s dinner', async () => {
   render(<TonightsDinnerScreen />);
 
   fireEvent.press(await screen.findByText('Make this'));
 
-  expect(openURL).toHaveBeenCalledWith(SAMPLE_DINNER.recipe.source_url);
+  expect(mockNavigation.navigate).toHaveBeenCalledWith('Cook', { tonight: true });
 });
 
-test('Swap something stays on this dinner', async () => {
+test('Back returns to Today, or opens the tabs straight after onboarding', async () => {
   render(<TonightsDinnerScreen />);
+  fireEvent.press(await screen.findByLabelText('Back'));
+  expect(mockNavigation.goBack).toHaveBeenCalled();
 
-  fireEvent.press(await screen.findByText('Swap something'));
-
-  expect(mockNavigation.goBack).not.toHaveBeenCalled();
-  expect(mockNavigation.replace).not.toHaveBeenCalled();
-  expect(screen.getByText(SAMPLE_DINNER.recipe.title)).toBeTruthy();
-});
-
-test('Not tonight and Back return to where the user came from', async () => {
-  render(<TonightsDinnerScreen />);
-
-  fireEvent.press(await screen.findByText('Not tonight'));
-  fireEvent.press(screen.getByLabelText('Back'));
-
-  expect(mockNavigation.goBack).toHaveBeenCalledTimes(2);
-  expect(mockNavigation.replace).not.toHaveBeenCalled();
-});
-
-test('coming straight from onboarding, leaving opens the main tabs', async () => {
   mockNavigation.canGoBack.mockReturnValue(false);
-  render(<TonightsDinnerScreen />);
-
-  fireEvent.press(await screen.findByText('Not tonight'));
-
+  fireEvent.press(screen.getByLabelText('Back'));
   expect(mockNavigation.replace).toHaveBeenCalledWith('Tabs');
-  expect(mockNavigation.goBack).not.toHaveBeenCalled();
 });
 
-test('shows the no-dinner state, and Check again loads it once it exists', async () => {
-  mockGetDinner.mockResolvedValueOnce(null);
+test('when no idea fits, it says so', async () => {
+  mockGet.mockResolvedValue(null);
   render(<TonightsDinnerScreen />);
 
-  expect(await screen.findByText('No dinner yet')).toBeTruthy();
-  expect(screen.queryByText('Make this')).toBeNull();
-
-  fireEvent.press(screen.getByText('Check again'));
-
-  expect(await screen.findByText(SAMPLE_DINNER.recipe.title)).toBeTruthy();
+  expect(await screen.findByText('No ideas fit today')).toBeTruthy();
+  fireEvent.press(screen.getByText('Review what you’ve excluded'));
+  expect(mockNavigation.navigate).toHaveBeenCalledWith('EditFoods', { kind: 'avoid' });
 });
 
-test('shows the backend error with Try again, and Try again recovers', async () => {
-  mockGetDinner.mockRejectedValueOnce(new ApiError('Failed to load tonight’s dinner'));
+test('a failed load offers Retry, which loads the dinner', async () => {
+  mockGet.mockRejectedValueOnce(new ApiError('Server is down'));
   render(<TonightsDinnerScreen />);
 
-  expect(await screen.findByText('Failed to load tonight’s dinner')).toBeTruthy();
+  expect(await screen.findByText('Server is down')).toBeTruthy();
+  fireEvent.press(screen.getByText('Retry'));
 
-  fireEvent.press(screen.getByText('Try again'));
-
-  expect(await screen.findByText(SAMPLE_DINNER.recipe.title)).toBeTruthy();
-  expect(screen.queryByText('Try again')).toBeNull();
-});
-
-test('falls back to a generic message for unexpected errors', async () => {
-  mockGetDinner.mockRejectedValueOnce(new Error('boom'));
-  render(<TonightsDinnerScreen />);
-
-  expect(await screen.findByText('Could not load tonight’s dinner. Please try again.')).toBeTruthy();
+  expect(await screen.findByText(SAMPLE_RECIPE.title)).toBeTruthy();
 });
