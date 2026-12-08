@@ -6,11 +6,11 @@ import { useAuthStore } from "../store/useAuthStore";
 import { useNavigation } from '@react-navigation/native';
 import { useUIStore } from "../store/uiStore";
 import { useState, useEffect, useRef } from "react";
-import { View, Text, TouchableOpacity, TextInput, type TextInputInstance } from "react-native";
-import { ArrowLeft, Mic, ScanBarcode } from "lucide-react-native";
+import { View, Text, Pressable, TextInput, type TextInputInstance } from "react-native";
+import { ArrowLeft, Mic, ScanBarcode, Search, type LucideIcon } from "lucide-react-native";
 import { VoiceLogSheet } from "./voice/VoiceLogSheet";
 import { useVoiceSheet } from "./voice/useVoiceSheet";
-import { LogDateTimePicker } from "./LogDateTimePicker";
+import { TimeRow } from "./LogTimeRow";
 
 export type { FoodPrefill };
 
@@ -148,85 +148,81 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
 
   return (
     <View className="pb-10">
-      <TouchableOpacity
+      <Pressable
         onPress={() => {
           if (!selectedFood && !isCustom) {
-            onBack()
+            onBack();
           } else {
-            setIsCustom(false); setSearchQuery(""); setSelectedFood(null)
+            setIsCustom(false);
+            setSearchQuery("");
+            setSelectedFood(null);
           }
         }}
-        className="flex-row items-center gap-1.5 mb-4"
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        accessibilityRole="button"
+        className="mb-4 flex-row items-center gap-1.5 self-start"
+        hitSlop={8}
       >
-        <ArrowLeft size={18} color="#B8624F" strokeWidth={2} />
-        <Text className="text-base font-ptserif text-remetra-burgundy">Back</Text>
-      </TouchableOpacity>
-      <View className="mb-3">
-        <Text className="text-2xl font-bold font-ptserif text-remetra-espresso">
-          What did you eat?
-        </Text>
-        <Text className="text-sm font-ptserif text-remetra-warm-brown mt-1">
-          Search, pick one of your meals, or say it.
-        </Text>
-      </View>
+        <ArrowLeft size={18} color={TEXT_PRIMARY} strokeWidth={1.75} />
+        <Text className="font-figtree-semibold text-[16px] text-remetra-text-primary">Back</Text>
+      </Pressable>
+
+      <Text accessibilityRole="header" className="font-prata text-[32px] leading-[40px] text-remetra-text-primary">
+        What did you eat?
+      </Text>
+      <Text className="mt-1 font-figtree text-[14px] leading-5 text-remetra-text-secondary">
+        Search, pick one of your meals, or say it.
+      </Text>
 
       {/* Search / Select */}
       {!selectedFood && !isCustom && (
         <>
-          <TextInput
-            ref={searchInputRef}
-            className="border border-remetra-border rounded-xl p-3 mb-3 bg-remetra-surface"
-            placeholder="Search foods or dishes"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
+          <View className="mt-4 flex-row items-center gap-2.5 rounded-2xl border border-remetra-line-subtle bg-white px-4">
+            <Search size={18} color={TEXT_TERTIARY} strokeWidth={1.5} />
+            <TextInput
+              ref={searchInputRef}
+              className="flex-1 py-3 font-figtree text-[16px] text-remetra-text-primary"
+              placeholder="Search foods or dishes"
+              placeholderTextColor={TEXT_TERTIARY}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+          </View>
 
-          {/* Action tiles — matches Figma "Say it" / "Scan" cards */}
-          <View className="flex-row gap-2 mb-4">
-            <TouchableOpacity
-              className="flex-1 items-center justify-center rounded-[18px] py-3 bg-remetra-line-subtle"
-              onPress={voiceSheet.open}
-              activeOpacity={0.6}
-              accessibilityLabel="Say it"
-            >
-              <Mic size={22} color="#3b2a24" strokeWidth={1.5} />
-              <Text className="text-sm font-figtree-semibold text-remetra-text-primary mt-1.5">Say it</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              className="flex-1 items-center justify-center rounded-[18px] py-3 bg-remetra-line-subtle"
+          <View className="mt-4 flex-row gap-3">
+            <ActionTile Icon={Mic} label="Say it" onPress={voiceSheet.open} />
+            <ActionTile
+              Icon={ScanBarcode}
+              label="Scan"
               onPress={() => {
                 onCloseModal();
                 setTimeout(() => navigation.navigate('BarcodeScanner', { returnTo: 'log' }), 300);
               }}
-              activeOpacity={0.6}
-              accessibilityLabel="Scan"
-            >
-              <ScanBarcode size={22} color="#3b2a24" strokeWidth={1.5} />
-              <Text className="text-sm font-figtree-semibold text-remetra-text-primary mt-1.5">Scan</Text>
-            </TouchableOpacity>
+            />
           </View>
 
-          <TouchableOpacity
-            className="rounded-lg p-3.5 bg-remetra-burgundy mb-2 opacity-80"
+          <Pressable
             onPress={handleSwitchToCustom}
-            activeOpacity={0.6}
+            accessibilityRole="button"
+            className="mt-4 items-center rounded-full border border-remetra-chip-line bg-white py-3"
+            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
           >
-            <Text className="font-medium text-base font-ptserif text-white">+ New Food</Text>
-          </TouchableOpacity>
+            <Text className="font-figtree-semibold text-[16px] text-remetra-text-primary">+ New Food</Text>
+          </Pressable>
 
-          <View className="gap-2 mb-3">
+          <View className="mt-4 gap-2.5">
             {filtered.map((food) => (
-              <TouchableOpacity
+              <Pressable
                 key={food.id}
-                className="border border-remetra-mauve/40 rounded-lg p-3.5 bg-remetra-surface/30"
                 onPress={() => handleSelectFood(food)}
+                accessibilityRole="button"
+                className="rounded-2xl border border-remetra-line-subtle bg-white px-4 py-3.5"
+                style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
               >
-                <Text className="text-base font-medium text-remetra-espresso">{food.name}</Text>
-                <Text className="text-xs text-remetra-burgundy mt-0.5">
+                <Text className="font-figtree-semibold text-[16px] text-remetra-text-primary">{food.name}</Text>
+                <Text className="mt-0.5 font-figtree text-[13px] leading-[18px] text-remetra-text-secondary">
                   {food.ingredients.join(", ")}
                 </Text>
-              </TouchableOpacity>
+              </Pressable>
             ))}
           </View>
         </>
@@ -234,11 +230,9 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
 
       {/* Selected food summary */}
       {selectedFood && !isCustom && (
-        <View className="bg-remetra-surface-accent border border-remetra-espresso/80 rounded-xl p-3.5 mb-2">
-          <View className="flex-row justify-between items-center">
-            <Text className="text-lg font-semibold text-remetra-espresso">{selectedFood.name}</Text>
-          </View>
-          <Text className="text-xs text-remetra-warm-brown mt-0.5">
+        <View className="mt-4 rounded-2xl bg-remetra-line-subtle px-4 py-4">
+          <Text className="font-prata text-[22px] leading-[28px] text-remetra-text-primary">{selectedFood.name}</Text>
+          <Text className="mt-1 font-figtree text-[14px] leading-5 text-remetra-text-secondary">
             {selectedFood.ingredients.join(", ")}
           </Text>
         </View>
@@ -247,73 +241,78 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
       {/* Custom food entry */}
       {isCustom && (
         <View>
+          <SectionTitle className="mt-6">Name</SectionTitle>
           <TextInput
-            className="text-sm border border-remetra-border rounded-lg p-3 mb-2 bg-remetra-surface text-remetra-espresso"
+            className={INPUT}
             placeholder="Food name"
+            placeholderTextColor={TEXT_TERTIARY}
             value={customName}
             onChangeText={setCustomName}
           />
-          <View className="flex-row justify-between items-center">
-            <Text className="text-sm font-ptserif text-remetra-warm-brown mt-2 mb-1">Ingredients</Text>
-            <Text className="text-xs font-ptserif text-remetra-muted mt-2 mb-1">Enter to Add</Text>
+          <View className="mt-6 flex-row items-end justify-between">
+            <SectionTitle>What’s in it</SectionTitle>
+            <Text className="font-figtree text-[12px] text-remetra-text-tertiary">Enter to add</Text>
           </View>
-          <Chips
-            items={customIngredients}
-            itemName="Ingredients"
-            placeholder="Add Ingredients..."
-            chipClassName='bg-remetra-burgundy/80'
-            chipTextClassName='text-white'
-            removeIconColor='#ffffff'
-            onAdd={(ing) => setCustomIngredients((prev) => [...prev, ing])}
-            onRemove={(i) => setCustomIngredients((prev) => prev.filter((_, idx) => idx !== i))}
-          />
+          <View className="mt-3">
+            <Chips
+              items={customIngredients}
+              itemName="Ingredients"
+              placeholder="Add Ingredients..."
+              chipClassName="border border-remetra-text-tertiary/40 bg-remetra-line-subtle py-2 pl-3.5 pr-3"
+              chipTextClassName="font-figtree-semibold text-[14px] text-remetra-text-primary"
+              removeIconColor={TEXT_PRIMARY}
+              inputClassName="flex-1 rounded-2xl border border-remetra-line-subtle bg-white px-4 py-3 font-figtree text-[16px] text-remetra-text-primary"
+              onAdd={(ing) => setCustomIngredients((prev) => [...prev, ing])}
+              onRemove={(i) => setCustomIngredients((prev) => prev.filter((_, idx) => idx !== i))}
+            />
+          </View>
         </View>
       )}
 
       {/* Servings + Timestamp */}
       {(selectedFood || isCustom) && (
         <>
-          <Text className="text-sm font-ptserif text-remetra-warm-brown mt-4 mb-1.5">
-            Servings
-          </Text>
+          <SectionTitle className="mt-6">Servings</SectionTitle>
           <TextInput
-            className="text-sm border border-remetra-border rounded-lg p-3 bg-remetra-surface text-remetra-espresso"
+            className={INPUT}
             value={servings}
             onChangeText={setServings}
-            placeholder="e.g. '1 cup', '2 slices'"
+            placeholder="1"
+            placeholderTextColor={TEXT_TERTIARY}
+            accessibilityLabel="Servings"
           />
 
-          <Text className="text-sm font-semibold font-ptserif text-remetra-espresso mt-4 mb-1.5">
-            Time
-          </Text>
-          <LogDateTimePicker
-            value={timestamp}
-            onChange={setTimestamp}
-            accentColor="#b8624fc0"
-          />
+          <View className="mt-6">
+            <TimeRow value={timestamp} onChange={setTimestamp} />
+          </View>
 
-          <Text className="text-sm font-semibold font-ptserif text-remetra-warm-brown mt-4 mb-1.5">
-            Notes (optional)
-          </Text>
+          <SectionTitle className="mt-6">Notes</SectionTitle>
           <TextInput
-            className="text-sm border border-remetra-border rounded-lg p-3 mb-2 bg-remetra-surface text-remetra-espresso"
-            placeholder="Any additional notes..."
+            className={`${INPUT} min-h-[88px]`}
+            style={{ textAlignVertical: "top" }}
+            placeholder="Anything else about this meal (optional)"
+            placeholderTextColor={TEXT_TERTIARY}
             value={notes}
             onChangeText={setNotes}
             multiline
           />
 
-          <TouchableOpacity
-            className="border bg-remetra-burgundy/80 border-remetra-burgundy rounded-full py-3.5 items-center mt-6"
-            style={{ opacity: isValid && !saving ? 1 : 0.4 }}
+          {submitError && (
+            <Text accessibilityRole="alert" className="mt-4 text-center font-figtree text-[14px] text-remetra-ember">
+              {submitError}
+            </Text>
+          )}
+
+          <Pressable
             onPress={handleSubmit}
             disabled={!isValid || saving}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !isValid || saving }}
+            className="mt-6 items-center rounded-full bg-remetra-emergency py-4"
+            style={{ opacity: isValid && !saving ? 1 : 0.4 }}
           >
-            <Text className="text-lg font-ptserif text-white">{saving ? "Logging…" : "Log Food"}</Text>
-          </TouchableOpacity>
-          {submitError && (
-            <Text className="text-sm font-figtree text-remetra-rose text-center mt-2">{submitError}</Text>
-          )}
+            <Text className="font-figtree-semibold text-[17px] text-white">{saving ? "Logging…" : "Log Food"}</Text>
+          </Pressable>
         </>
       )}
 
@@ -330,3 +329,32 @@ export const FoodLogForm: React.FC<FoodLogFormProps> = ({ onSubmit, onBack, onCl
     </View>
   );
 };
+
+// Same look as the saved-meal sheet (LogSavedMeal), so every way of logging a meal matches
+const TEXT_PRIMARY = "#3b2a24"; // remetra-text-primary
+const TEXT_TERTIARY = "#7a7068"; // remetra-text-tertiary
+const INPUT =
+  "mt-3 rounded-2xl border border-remetra-line-subtle bg-white px-4 py-3 font-figtree text-[16px] text-remetra-text-primary";
+
+function SectionTitle({ children, className = "" }: { children: string; className?: string }) {
+  return (
+    <Text accessibilityRole="header" className={`font-prata text-[22px] leading-[28px] text-remetra-text-primary ${className}`}>
+      {children}
+    </Text>
+  );
+}
+
+function ActionTile({ Icon, label, onPress }: { Icon: LucideIcon; label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      className="flex-1 items-center gap-1.5 rounded-2xl bg-remetra-line-subtle py-4"
+      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+    >
+      <Icon size={20} color={TEXT_PRIMARY} strokeWidth={1.5} />
+      <Text className="font-figtree-semibold text-[14px] text-remetra-text-primary">{label}</Text>
+    </Pressable>
+  );
+}
