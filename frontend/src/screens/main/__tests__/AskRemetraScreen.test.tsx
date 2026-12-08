@@ -123,7 +123,7 @@ describe('AskRemetraScreen', () => {
     expect(screen.queryByText('Keep original')).toBeNull();
     await ask('What could I order at a Thai place?', 'Good options to ask about');
     await ask('I had a turkey sandwich around 1', /Was it on gluten-free bread\?/);
-    await ask('Yes, gluten-free bread', 'Draft food entry');
+    await ask('Yes, gluten-free bread', 'Food entry');
     await ask('Felt bloated after lunch, maybe a 4', /About what time did it start\?/);
     await ask('Around 2 PM', 'Symptom entry');
     await ask('Summarize my last month for my dietitian', 'Sep 30 to Oct 24');

@@ -188,7 +188,11 @@ export function AskRemetraScreen() {
         onLogEntry={(logged) => {
           if (!editing) return;
           if (editing.kind === 'food' && logged.type === 'food') {
-            markDraftSaved(editing.id, logged.name, logged.timestamp);
+            markDraftSaved(editing.id, {
+              food: logged.name,
+              loggedAt: logged.timestamp.toISOString(),
+              ingredients: logged.ingredients,
+            });
           }
           if (editing.kind === 'symptom' && logged.type === 'symptom') {
             markSymptomSaved(editing.id, {

@@ -85,7 +85,7 @@ describe('useChatStore', () => {
     expect(useChatStore.getState().items).toEqual([]);
   });
 
-  it('saves a draft food entry, replaces it with the saved state and shows the toast', async () => {
+  it('saves a draft food entry, marks the card saved and shows the toast', async () => {
     await useChatStore.getState().send('I had a turkey sandwich around 1');
     await useChatStore.getState().send('Yes, gluten-free bread');
     const draft = lastCard();
@@ -95,9 +95,47 @@ describe('useChatStore', () => {
     expect(mockCreateFoodLog).toHaveBeenCalledWith(
       expect.objectContaining({ food_id: 'food-1', username: 'nicole' })
     );
-    expect(lastCard().card).toMatchObject({ type: 'saved' });
-    expect(lastCard().card.type === 'saved' && lastCard().card).toMatchObject({
-      text: expect.stringContaining('Saved: Turkey sandwich, gluten-free bread'),
+    expect(lastCard().card).toMatchObject({
+      type: 'draft_food',
+      food: expect.stringContaining('Turkey sandwich, gluten-free bread'),
+      status: 'saved',
+    });
+    expect(useChatStore.getState().toast?.message).toBe(SAVED_TOAST);
+
+    await useChatStore.getState().saveDraft(draft.id);
+    expect(mockCreateFoodLog).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes a food card with the values saved from Edit', () => {
+    useChatStore.setState({
+      items: [
+        {
+          id: 'draft-1',
+          type: 'card',
+          card: {
+            type: 'draft_food',
+            food: 'Turkey sandwich',
+            meal: 'Lunch',
+            loggedAt: '2026-10-20T17:00:00.000Z',
+            status: 'draft',
+          },
+        },
+      ],
+    });
+
+    useChatStore.getState().markDraftSaved('draft-1', {
+      food: 'Turkey wrap',
+      loggedAt: '2026-10-20T17:30:00.000Z',
+      ingredients: ['turkey', 'tortilla'],
+    });
+
+    expect(lastCard().card).toMatchObject({
+      type: 'draft_food',
+      food: 'Turkey wrap',
+      meal: 'Lunch',
+      loggedAt: '2026-10-20T17:30:00.000Z',
+      ingredients: ['turkey', 'tortilla'],
+      status: 'saved',
     });
     expect(useChatStore.getState().toast?.message).toBe(SAVED_TOAST);
   });
