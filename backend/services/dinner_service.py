@@ -4,11 +4,13 @@ The nightly job writes a user's dinner right after their model update. Asking be
 their first day, or after the recipe model failed) answers "not ready" and writes one in the background.
 The meal type stays on the server: the app never says what a dinner is testing.
 
-Every recipe is checked against what the user avoids before it is stored (avoided_foods, recipe_problems).
+Every recipe is checked against what the user avoids before it is stored (avoided_foods, recipe_problems), and
+for wording that gives away the meal type (meal_type_mentions).
 """
 
 import datetime as dt
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Callable, Optional
@@ -34,12 +36,21 @@ logger = logging.getLogger(__name__)
 # A dinner left pending or failed for this long is written again on the next request.
 RETRY_AFTER = timedelta(minutes=15)
 
-# Recipes written before giving up on the day when each one contains something the user avoids
+# Recipes written before giving up on the day when each one fails a check
 MAX_RECIPE_ATTEMPTS = 3
+
+# Words that give away why the dinner was chosen. Titles are checked strictly. Steps only for phrases, since
+# "let it rest" and "test with a thermometer" are ordinary cooking.
+TITLE_MEAL_TYPE = re.compile(r"\b(explor\w*|experiment\w*|test(?:s|ing)?|re-?check\w*|rest)\b", re.IGNORECASE)
+STEP_MEAL_TYPE = re.compile(
+    r"\b(explor\w*|experiment\w*|(?:test|re-?check|rest) (?:dinner|meal|dish))\b",
+    re.IGNORECASE,
+)
 
 
 class UnsafeRecipeError(Exception):
-    """Every recipe written contained something the user avoids, or a food that could not be checked."""
+    """Every recipe written contained something the user avoids, a food that could not be checked, or wording
+    that gives away the meal type."""
 
 
 def recipe_problems(recipe: Recipe, known: set[str], avoided: frozenset[str]) -> list[str]:
@@ -56,6 +67,13 @@ def recipe_problems(recipe: Recipe, known: set[str], avoided: frozenset[str]) ->
             problems.append(f"{ingredient.name} (not in the food list, so it can't be checked)")
         elif name in avoided:
             problems.append(f"{ingredient.name} (avoided)")
+    return problems
+
+
+def meal_type_mentions(recipe: Recipe) -> list[str]:
+    """Where the recipe gives away the meal type, such as "Exploratory Test Dish". Empty means the wording is fine."""
+    problems = [f'title "{recipe.title}"'] if TITLE_MEAL_TYPE.search(recipe.title) else []
+    problems += [f'step "{step}"' for step in recipe.steps if STEP_MEAL_TYPE.search(step)]
     return problems
 
 
@@ -193,22 +211,24 @@ class DinnerService:
         )
 
     def _write_safe(self, username: str, plan: MealSuggestion, avoided: frozenset[str]) -> MealSuggestion:
-        """Write the recipe, writing it again while it contains anything the user avoids.
+        """Write the recipe, writing it again while it contains anything the user avoids or gives away the meal type.
 
-        A user who avoids nothing isn't checked. Raises UnsafeRecipeError when no attempt is safe.
+        The foods of a user who avoids nothing aren't checked. Raises UnsafeRecipeError when no attempt passes.
         """
         for attempt in range(1, MAX_RECIPE_ATTEMPTS + 1):
             suggestion = self.meals.write(plan)
-            if suggestion.recipe is None or not avoided:
+            if suggestion.recipe is None:
                 return suggestion
-            known = {name.lower() for name, _ in suggestion.taxonomy}
-            problems = recipe_problems(suggestion.recipe, known, avoided)
+            problems = meal_type_mentions(suggestion.recipe)
+            if avoided:
+                known = {name.lower() for name, _ in suggestion.taxonomy}
+                problems += recipe_problems(suggestion.recipe, known, avoided)
             if not problems:
                 return suggestion
             logger.warning(
                 "recipe %d of %d for %s rejected: %s", attempt, MAX_RECIPE_ATTEMPTS, username, "; ".join(problems)
             )
-        raise UnsafeRecipeError(f"No recipe without avoided foods after {MAX_RECIPE_ATTEMPTS} tries")
+        raise UnsafeRecipeError(f"No recipe passed the checks after {MAX_RECIPE_ATTEMPTS} tries")
 
     def _record_failure(self, db: Session, username: str, day: dt.date, at: datetime) -> None:
         """Store the day as failed. Logged, not raised, so the original error is the one the caller sees."""

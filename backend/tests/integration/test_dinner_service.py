@@ -369,6 +369,20 @@ def test_no_safe_recipe_stores_the_day_as_failed(db_session, own_db):
     assert DailyDinnerRepository().get(own_db, USERNAME, DAY).status == FAILED
 
 
+def test_a_recipe_that_names_the_meal_type_is_written_again(db_session, caplog):
+    """Checked for everyone, including a user who avoids nothing."""
+    service = _seeded(db_session)
+    service.meals.generator.generate = MagicMock(side_effect=[_recipe("Exploratory Test Dish"), _recipe()])
+
+    with system_access():
+        service.make_dinner(db_session, USERNAME, DAY, NOW)
+
+    stored = DailyDinnerRepository().get(db_session, USERNAME, DAY)
+    assert stored.recipe["title"] == "Garlic rice bowl"
+    assert service.meals.generator.generate.call_count == 2
+    assert 'title "Exploratory Test Dish"' in caplog.text
+
+
 def test_someone_who_avoids_nothing_is_not_checked(db_session):
     service = _seeded(db_session)
     service.meals.generator.generate = MagicMock(return_value=_dish("pesto"))
