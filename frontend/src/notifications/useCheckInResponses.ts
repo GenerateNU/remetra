@@ -7,7 +7,7 @@
  * also opens the "Not great" sheet so they can say what's wrong. Queued answers are retried when
  * the user signs in and whenever the app comes back to the foreground.
  */
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { useAuth } from '@clerk/expo';
 import * as Notifications from 'expo-notifications';
@@ -15,9 +15,9 @@ import { create } from 'zustand';
 import { useNotGreatSheetStore } from '../store/notGreatSheetStore';
 import { backToTabsThen } from '../navigation/navigationRef';
 import { useUIStore } from '../store/uiStore';
-import { CheckInChoice, checkInResponseKey, recordCheckInResponse } from './checkInNotification';
+import { cancelCheckIn, CheckInChoice, checkInResponseKey, recordCheckInResponse } from './checkInNotification';
 import { isEveningReminderResponse } from './eveningReminder';
-import { flushPendingCheckIns } from './pendingCheckIns';
+import { clearPendingCheckIns, flushPendingCheckIns } from './pendingCheckIns';
 
 export interface ReceivedCheckIn {
   answer: CheckInChoice | 'opened' | 'evening reminder';
@@ -82,6 +82,18 @@ export async function handleCheckInResponse(
 export function useCheckInResponses() {
   const { isSignedIn } = useAuth();
   const signedIn = isSignedIn === true;
+  const wasSignedIn = useRef(false);
+
+  useEffect(() => {
+    // Signing out drops this account's scheduled check-in and its answers not sent yet
+    if (signedIn) {
+      wasSignedIn.current = true;
+    } else if (wasSignedIn.current) {
+      wasSignedIn.current = false;
+      void cancelCheckIn().catch(() => undefined);
+      void clearPendingCheckIns();
+    }
+  }, [signedIn]);
 
   useEffect(() => {
     // An answer that launched the app from closed ("Not great", or a tap on the notification)

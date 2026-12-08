@@ -52,6 +52,11 @@ export function enqueueCheckIn(entry: PendingCheckIn): Promise<boolean> {
   });
 }
 
+/** Forget answers not sent yet, e.g. on sign-out, so they can't be saved to the next account. */
+export function clearPendingCheckIns(): Promise<void> {
+  return oneAtATime(() => AsyncStorage.removeItem(PENDING_KEY));
+}
+
 let flushing: Promise<number> | null = null;
 
 /**

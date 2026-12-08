@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { renderHook, waitFor } from '@testing-library/react-native';
 import type * as Notifications from 'expo-notifications';
 import { CheckInSaveError, checkInService } from '../../api/check_in_service';
 import { foodLogService, FoodLogResponse } from '../../api/food_log_service';
@@ -8,7 +9,7 @@ import { handleBackgroundNotification } from '../backgroundTask';
 import { recordCheckInResponse, scheduleCheckIn } from '../checkInNotification';
 import { scheduleMealFollowUp, startMealFollowUps } from '../mealFollowUp';
 import { enqueueCheckIn, flushPendingCheckIns } from '../pendingCheckIns';
-import { handleCheckInResponse, useCheckInResponseLog } from '../useCheckInResponses';
+import { handleCheckInResponse, useCheckInResponseLog, useCheckInResponses } from '../useCheckInResponses';
 
 jest.mock('expo-notifications', () => ({
   DEFAULT_ACTION_IDENTIFIER: 'expo.modules.notifications.actions.DEFAULT',
@@ -17,9 +18,12 @@ jest.mock('expo-notifications', () => ({
   registerTaskAsync: jest.fn(),
   scheduleNotificationAsync: jest.fn(),
   cancelScheduledNotificationAsync: jest.fn(),
+  getLastNotificationResponseAsync: jest.fn().mockResolvedValue(null),
+  addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
 jest.mock('expo-task-manager', () => ({ defineTask: jest.fn() }));
-jest.mock('@clerk/expo', () => ({ useAuth: () => ({ isSignedIn: true }) }));
+let mockSignedIn = true;
+jest.mock('@clerk/expo', () => ({ useAuth: () => ({ isSignedIn: mockSignedIn }) }));
 jest.mock('../checkInNotification', () => ({
   ...jest.requireActual('../checkInNotification'),
   scheduleCheckIn: jest.fn(),
@@ -40,7 +44,10 @@ jest.mock('../../api/client', () => ({
 }));
 
 /* eslint-disable @typescript-eslint/no-require-imports -- reach the mocks set up above */
-const NotificationsMock = require('expo-notifications') as { getPermissionsAsync: jest.Mock };
+const NotificationsMock = require('expo-notifications') as {
+  getPermissionsAsync: jest.Mock;
+  cancelScheduledNotificationAsync: jest.Mock;
+};
 const { apiClient } = require('../../api/client') as { apiClient: { post: jest.Mock } };
 /* eslint-enable @typescript-eslint/no-require-imports */
 const createCheckIn = checkInService.createCheckIn as jest.Mock;
@@ -64,6 +71,7 @@ beforeEach(async () => {
   useNotGreatSheetStore.setState({ request: null });
   useCheckInResponseLog.setState({ received: [] });
   createCheckIn.mockResolvedValue({});
+  mockSignedIn = true;
 });
 
 describe('recording answers', () => {
@@ -249,5 +257,33 @@ describe('meal follow-ups', () => {
 
     expect(getMealFollowUp).toHaveBeenCalledTimes(1);
     expect(getMealFollowUp).toHaveBeenCalledWith('meal-1');
+  });
+});
+
+describe('signing out', () => {
+  const entry = { key: 'a', choice: 'good' as const, checkedInAt: '2026-12-05T18:00:00.000Z', foodLogId: 'meal-1' };
+
+  it('cancels the scheduled check-in and forgets answers not sent yet', async () => {
+    createCheckIn.mockRejectedValue(new CheckInSaveError('offline'));
+    const { rerender } = renderHook(() => useCheckInResponses());
+    await enqueueCheckIn(entry);
+    NotificationsMock.cancelScheduledNotificationAsync.mockClear();
+
+    mockSignedIn = false;
+    rerender({});
+
+    await waitFor(async () => expect(await pending()).toEqual([]));
+    expect(NotificationsMock.cancelScheduledNotificationAsync).toHaveBeenCalledWith('quick-check-in');
+  });
+
+  it('keeps answers queued before anyone signed in', async () => {
+    mockSignedIn = false;
+    await enqueueCheckIn(entry);
+
+    renderHook(() => useCheckInResponses());
+    await new Promise<void>((resolve) => setImmediate(() => resolve()));
+
+    expect((await pending()).map((e: { key: string }) => e.key)).toEqual(['a']);
+    expect(NotificationsMock.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
   });
 });
