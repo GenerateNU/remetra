@@ -32,9 +32,8 @@ export type ChatCard =
       meal: string;
       loggedAt: string;
       ingredients?: string[];
-      status: 'draft' | 'saving' | 'error';
+      status: 'draft' | 'saving' | 'saved' | 'error';
     }
-  | { type: 'saved'; text: string }
   | {
       type: 'symptom_entry';
       feeling: string;
