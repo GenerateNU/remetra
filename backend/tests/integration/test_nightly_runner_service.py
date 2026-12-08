@@ -20,10 +20,25 @@ from repositories.family_confidence_repository import FamilyConfidenceRepository
 from repositories.food_log_repository import FoodLogRepository
 from repositories.user_model_run_repository import UserModelRunRepository
 from schemas.food_log import FoodLogCreate
+from schemas.recipe import Recipe, RecipeIngredient
 from services.nightly_runner_service import NightlyRunnerService, NightlyRunSummary
 from services.onboarding_service import OnboardingService
 from tests.model_state import assert_same_states, restore, snapshot, stored_last_update
 from tests.taxonomy import add_flour, load_components
+
+
+@pytest.fixture(autouse=True)
+def no_recipe_model(monkeypatch):
+    """These tests apply real nights. Meal choice may run afterwards; it must not call Gemini."""
+    monkeypatch.setattr(
+        "services.meal_choice_service.RecipeGenerator.generate",
+        lambda self, selection, avoid: Recipe(
+            title="Test dinner",
+            ingredients=[RecipeIngredient(name="rice", quantity="1 cup")],
+            steps=["Cook."],
+            servings=1,
+        ),
+    )
 
 
 def utc(text: str) -> datetime:

@@ -1,9 +1,33 @@
-"""Recipe Pydantic schemas for request/response validation."""
+"""Recipe Pydantic schemas.
+
+Generated dinners (`Recipe`, `RecipeIngredient`) come back from the meal generator and are not stored.
+Cookbook responses (`RecipeListItem`, `RecipeDetail`, `RecipePage`) describe persisted recipes.
+"""
 
 import uuid
 from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
+
+
+class RecipeIngredient(BaseModel):
+    """One ingredient line in a generated dinner."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str = Field(..., description="Ingredient name")
+    quantity: str = Field(..., description="Amount for one serving, as the model wrote it")
+
+
+class Recipe(BaseModel):
+    """One serving of dinner. Returned to the caller and not persisted."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    title: str = Field(..., description="Name of the dish")
+    ingredients: list[RecipeIngredient] = Field(..., description="Ingredients and quantities")
+    steps: list[str] = Field(..., description="Cooking steps, in order")
+    servings: int = Field(..., description="How many people the recipe serves")
 
 
 class RecipeIngredientResponse(BaseModel):
