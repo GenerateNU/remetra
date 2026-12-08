@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { renderHook, waitFor } from '@testing-library/react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 import type * as Notifications from 'expo-notifications';
 import { CheckInSaveError, checkInService } from '../../api/check_in_service';
 import { foodLogService, FoodLogResponse } from '../../api/food_log_service';
@@ -63,6 +64,10 @@ function response(actionIdentifier: string, date = 1000, foodLogId: string | nul
   } as unknown as Notifications.NotificationResponse;
 }
 
+// React Native's jest setup doesn't give AppState a real current state
+const setAppState = (state: AppStateStatus) =>
+  Object.defineProperty(AppState, 'currentState', { value: state, configurable: true, writable: true });
+
 const pending = async () => JSON.parse((await AsyncStorage.getItem('check-ins:pending')) ?? '[]');
 
 beforeEach(async () => {
@@ -72,6 +77,7 @@ beforeEach(async () => {
   useCheckInResponseLog.setState({ received: [] });
   createCheckIn.mockResolvedValue({});
   mockSignedIn = true;
+  setAppState('active');
 });
 
 describe('recording answers', () => {
@@ -177,6 +183,23 @@ describe('handleCheckInResponse', () => {
 
     expect(useNotGreatSheetStore.getState().request?.foodLogId).toBe('meal-1');
     expect(createCheckIn).toHaveBeenCalledWith(expect.objectContaining({ choice: 'not_great' }));
+  });
+
+  it('opens the Not great sheet only once the app is back in the foreground', async () => {
+    setAppState('background');
+    let onChange!: (state: AppStateStatus) => void;
+    const remove = jest.fn();
+    jest.spyOn(AppState, 'addEventListener').mockImplementationOnce((_type, listener) => {
+      onChange = listener;
+      return { remove };
+    });
+
+    await handleCheckInResponse(response('not_great'), 'background', true);
+    expect(useNotGreatSheetStore.getState().request).toBeNull();
+
+    onChange('active');
+    expect(useNotGreatSheetStore.getState().request?.foodLogId).toBe('meal-1');
+    expect(remove).toHaveBeenCalled();
   });
 
   it('waits to save until signed in, and ignores repeats', async () => {

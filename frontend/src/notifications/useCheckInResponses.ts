@@ -74,7 +74,8 @@ export async function handleCheckInResponse(
   useCheckInResponseLog.getState().add({ answer: recorded.answer, receivedAt: new Date(), appState });
   if (!recorded.isNew) return;
   if (recorded.answer === 'not_great') {
-    useNotGreatSheetStore.getState().open({ foodLogId: recorded.foodLogId, answeredAt: new Date() });
+    const request = { foodLogId: recorded.foodLogId, answeredAt: new Date() };
+    whenActive(() => useNotGreatSheetStore.getState().open(request));
   }
   if (signedIn) await flushPendingCheckIns();
 }
