@@ -2,12 +2,13 @@
 
 Links each recipe ingredient to a taxonomy ingredient by matching against
 canonical_name and aliases. Idempotent: re-running skips existing recipes
-(matched by title).
+(matched by title). Pass --recreate to update existing recipes in place.
 
 Requires seed_taxonomy to have been run first.
 
 Usage inside Docker:
     python scripts/seed_recipes.py
+    python scripts/seed_recipes.py --recreate
 """
 
 import csv
@@ -16,7 +17,7 @@ import re
 import sys
 from pathlib import Path
 
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -62,8 +63,29 @@ def _parse_ingredients(raw: str) -> list[str]:
     return [s.strip() for s in raw.split(",") if s.strip()]
 
 
-def seed(db) -> dict[str, int]:
-    """Insert recipes from CSV. Skips duplicates by title."""
+def _read_time(row) -> int | None:
+    """Read time from CSV — supports both 'minutes' (new) and 'total_minutes' (old) column names."""
+    return _optional_int(row.get("minutes")) or _optional_int(row.get("total_minutes"))
+
+
+def _upsert_recipe(db, recipe, raw_ingredients, raw_quantities, lookup):
+    """Set recipe ingredient join rows, clearing any old ones first."""
+    db.execute(delete(RecipeIngredient).where(RecipeIngredient.recipe_id == recipe.id))
+    db.flush()
+    for i, raw_name in enumerate(raw_ingredients):
+        matched = _match_ingredient(raw_name, lookup)
+        qty = raw_quantities[i] if i < len(raw_quantities) else None
+        ri = RecipeIngredient(
+            recipe_id=recipe.id,
+            ingredient_id=matched.id if matched else None,
+            raw_name=raw_name,
+            quantity=qty,
+        )
+        db.add(ri)
+
+
+def seed(db, *, recreate: bool = False) -> dict[str, int]:
+    """Insert recipes from CSV. Skips duplicates by title unless recreate=True."""
     db.execute(text("SELECT pg_advisory_xact_lock(hashtext('seed_recipes'))"))
 
     rows = []
@@ -73,21 +95,35 @@ def seed(db) -> dict[str, int]:
     lookup = _build_ingredient_lookup(db)
 
     created = 0
+    updated = 0
     skipped = 0
 
     for row in rows:
         title = html.unescape(row["name"].strip())
         existing = db.execute(select(Recipe).where(Recipe.title == title)).scalar_one_or_none()
-        if existing:
-            skipped += 1
-            continue
 
         raw_ingredients = _parse_ingredients(row.get("ingredients", ""))
         raw_quantities = _parse_quantities(row.get("quantities", ""))
 
+        if existing and recreate:
+            existing.total_minutes = _read_time(row)
+            existing.servings = _optional_int(row.get("servings"))
+            existing.meal_type = row.get("meal_type", "").strip() or None
+            existing.ingredients = [{"name": ing} for ing in raw_ingredients]
+            existing.steps = _parse_steps(row.get("steps", ""))
+            existing.source_url = row.get("url", "").strip() or None
+            db.flush()
+            _upsert_recipe(db, existing, raw_ingredients, raw_quantities, lookup)
+            updated += 1
+            continue
+
+        if existing:
+            skipped += 1
+            continue
+
         recipe = Recipe(
             title=title,
-            total_minutes=_optional_int(row.get("total_minutes")),
+            total_minutes=_read_time(row),
             servings=_optional_int(row.get("servings")),
             meal_type=row.get("meal_type", "").strip() or None,
             ingredients=[{"name": ing} for ing in raw_ingredients],
@@ -96,21 +132,10 @@ def seed(db) -> dict[str, int]:
         )
         db.add(recipe)
         db.flush()
-
-        for i, raw_name in enumerate(raw_ingredients):
-            matched = _match_ingredient(raw_name, lookup)
-            qty = raw_quantities[i] if i < len(raw_quantities) else None
-            ri = RecipeIngredient(
-                recipe_id=recipe.id,
-                ingredient_id=matched.id if matched else None,
-                raw_name=raw_name,
-                quantity=qty,
-            )
-            db.add(ri)
-
+        _upsert_recipe(db, recipe, raw_ingredients, raw_quantities, lookup)
         created += 1
 
-    return {"created": created, "skipped": skipped}
+    return {"created": created, "updated": updated, "skipped": skipped}
 
 
 def _optional_int(value) -> int | None:
@@ -122,11 +147,11 @@ def _optional_int(value) -> int | None:
         return None
 
 
-def _parse_quantities(raw: str) -> list[str]:
-    """Split the comma-separated quantities string from the CSV."""
+def _parse_quantities(raw: str) -> list[str | None]:
+    """Split the comma-separated quantities string, preserving empty positions as None."""
     if not raw:
         return []
-    return [s.strip() for s in raw.split(",") if s.strip()]
+    return [s.strip() or None for s in raw.split(",")]
 
 
 def _parse_steps(raw: str) -> list[str]:
@@ -142,10 +167,11 @@ def main():
         print("Run the scraping script first, or place the CSV at the expected path.")
         sys.exit(1)
 
-    print("Seeding recipes...")
+    recreate = "--recreate" in sys.argv
+    print(f"Seeding recipes{' (recreate mode)' if recreate else ''}...")
     with SessionLocal.begin() as db:
-        counts = seed(db)
-    print(f"  Created: {counts['created']}, Skipped (already exist): {counts['skipped']}")
+        counts = seed(db, recreate=recreate)
+    print(f"  Created: {counts['created']}, Updated: {counts['updated']}, Skipped: {counts['skipped']}")
     print("Done.")
 
 

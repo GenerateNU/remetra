@@ -47,19 +47,48 @@ BAD = [
  
 BAD_STEP_PHRASES = ["deep fry", "deep-fry", "deep fat", "deep-fat"]
 
+MEAL_TYPE_MAP = {
+    "breakfast": "breakfast",
+    "brunch": "breakfast",
+    "lunch/snacks": "lunch",
+    "lunch": "lunch",
+    "snack": "snack",
+    "dessert": "snack",
+    "cheesecake": "snack",
+    "quick breads": "breakfast",
+}
+
 # so that oat and oatmeal is included but not goat
 GOOD_PATTERNS = [re.compile(r"\b" + re.escape(g)) for g in GOOD]
 BAD_PATTERN = re.compile(
     r"\b(" + "|".join(re.escape(b) for b in BAD) + r")(s|es)?\b"
 )
 
-def parse_r_vector(value):
+def parse_r_vector(value, keep_na=False):
     """
-    This dataset stores lists in R format, e.g. c("kale", "garlic") so need to parse it.
+    This dataset stores lists in R format, e.g. c("kale", NA, "garlic").
+    keep_na=True preserves NA as empty strings so positional alignment is maintained.
     """
     if not isinstance(value, str):
         return []
-    return re.findall(r'"([^"]*)"', value)
+    inner = value.strip()
+    if inner.startswith("c(") and inner.endswith(")"):
+        inner = inner[2:-1]
+    items = []
+    for token in re.split(r",\s*(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)", inner):
+        token = token.strip()
+        if not token:
+            continue
+        m = re.match(r'^"((?:[^"\\]|\\.)*)"$', token)
+        if m:
+            items.append(m.group(1).replace('\\"', '"'))
+        elif token == "NA":
+            items.append("" if keep_na else None)
+        else:
+            items.append(token)
+    if not keep_na:
+        items = [i for i in items if i is not None]
+    return items
 
 def count_good(ingredients):
     """Counts number of good ingredients in recipe"""
@@ -91,22 +120,36 @@ def make_url(row):
     snake = re.sub(r"[^a-z0-9]+", "-", str(row["Name"]).lower().replace("'", "")).strip("-")
     return f"https://www.food.com/recipe/{snake}-{row['RecipeId']}"
 
+def _map_meal_type(category):
+    if not isinstance(category, str):
+        return "dinner"
+    return MEAL_TYPE_MAP.get(category.strip().lower(), "dinner")
+
+
+def _align_quantities(ingredients, quantities):
+    """Return quantities list matching ingredient length. Drop all if lengths differ."""
+    if len(ingredients) == len(quantities):
+        return quantities
+    return [""] * len(ingredients)
+
+
 def main():
     cols = ["RecipeId", "Name", "RecipeCategory", "Keywords",
             "RecipeIngredientParts", "RecipeIngredientQuantities",
-            "RecipeInstructions", "TotalTime", "RecipeServings",
+            "RecipeInstructions", "CookTime", "TotalTime", "RecipeServings",
             "AggregatedRating", "ReviewCount"]
     df = pd.read_csv("backend/data/raw/foodrecipes/recipes.csv", usecols=cols)
 
     df["ingredients"] = df["RecipeIngredientParts"].apply(parse_r_vector)
-    df["quantities"] = df["RecipeIngredientQuantities"].apply(parse_r_vector)
-    df["steps"] = df["RecipeInstructions"].apply(parse_r_vector)
+    df["quantities_raw"] = df["RecipeIngredientQuantities"].apply(lambda v: parse_r_vector(v, keep_na=True))
+    df["steps"] = df["RecipeInstructions"].apply(lambda v: parse_r_vector(v, keep_na=False))
     df["keywords"] = df["Keywords"].apply(parse_r_vector)
+    df["cook_minutes"] = df["CookTime"].apply(parse_iso_duration)
     df["total_minutes"] = df["TotalTime"].apply(parse_iso_duration)
     df["servings"] = pd.to_numeric(df["RecipeServings"], errors="coerce").astype("Int64")
     for c in ["AggregatedRating", "ReviewCount"]:
         df[c] = pd.to_numeric(df[c], errors="coerce")
- 
+
     df["good_count"] = df["ingredients"].apply(count_good)
     good_recipes = (
         (df["good_count"] >= MIN_GOOD_INGREDIENTS)
@@ -116,18 +159,23 @@ def main():
     )
 
     good_recipes &= (df["AggregatedRating"] >= MIN_AVG_RATING) & (df["ReviewCount"] >= MIN_NUM_RATINGS)
- 
+
     result = df[good_recipes].sort_values(
         ["good_count", "AggregatedRating", "ReviewCount"], ascending=False
     ).head(TARGET_COUNT).copy()
- 
+
+    result["quantities"] = result.apply(
+        lambda r: _align_quantities(r["ingredients"], r["quantities_raw"]), axis=1
+    )
+
     result["name"] = result["Name"]
     result["url"] = result.apply(make_url, axis=1)
-    result["meal_type"] = result["RecipeCategory"]
+    result["meal_type"] = result["RecipeCategory"].apply(_map_meal_type)
+    result["minutes"] = result["cook_minutes"].fillna(result["total_minutes"])
     result["ingredients"] = result["ingredients"].apply(", ".join)
     result["steps"] = result["steps"].apply(lambda s: "||".join(s))
     result["quantities"] = result["quantities"].apply(lambda q: ", ".join(q))
-    out_cols = ["name", "url", "ingredients", "total_minutes", "servings",
+    out_cols = ["name", "url", "ingredients", "minutes", "servings",
                 "quantities", "steps", "meal_type"]
     result[out_cols].to_csv(OUTPUT_FILE, index=False)
  
