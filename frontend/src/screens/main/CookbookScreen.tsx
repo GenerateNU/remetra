@@ -186,115 +186,117 @@ export function CookbookScreen() {
 
   const more = recipes.length < total;
 
+  const headerContent = (
+    <View style={styles.header}>
+      {/* Temporary: the Cookbook opens from History until the nav bar's Cookbook tab lands. Remove with the History button. */}
+      <TouchableOpacity
+        onPress={() => navigation.goBack()}
+        accessibilityLabel="Back"
+        style={[ui.backButton, styles.back]}
+      >
+        <ChevronLeft size={20} color={colors.textPrimary} />
+      </TouchableOpacity>
+
+      <View style={styles.topBar}>
+        <Text style={type.overline}>Recipes that fit your profile</Text>
+        <Text style={type.titleLarge}>Cookbook</Text>
+      </View>
+
+      <View style={styles.search}>
+        <Search size={20} color={colors.textTertiary} />
+        <TextInput
+          value={search}
+          onChangeText={(value) => {
+            resetList();
+            setSearch(value);
+          }}
+          placeholder="Search recipes or ingredients"
+          placeholderTextColor={colors.textTertiary}
+          style={[type.bodyLarge, styles.searchInput]}
+          returnKeyType="search"
+        />
+        {searching ? (
+          <TouchableOpacity
+            onPress={() => {
+              resetList();
+              setSearch('');
+            }}
+            accessibilityLabel="Clear search"
+            hitSlop={8}
+          >
+            <X size={18} color={colors.textTertiary} />
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      {!searching ? (
+        <View style={styles.segmented}>
+          {(['library', 'favorites'] as Tab[]).map((value) => {
+            const selected = tab === value;
+            return (
+              <TouchableOpacity
+                key={value}
+                onPress={() => {
+                  resetList();
+                  setTab(value);
+                }}
+                style={[styles.segment, selected && styles.segmentSelected]}
+              >
+                <Text style={[type.label, { color: selected ? colors.textPrimary : colors.textSecondary }]}>
+                  {value === 'library' ? 'Library' : 'Favorites'}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      ) : null}
+
+      {!searching && tab === 'library' ? (
+        <View style={styles.chips}>
+          {CHIPS.map((option) => {
+            const selected = chip.label === option.label;
+            return (
+              <TouchableOpacity
+                key={option.label}
+                onPress={() => {
+                  resetList();
+                  setChip(option);
+                }}
+                style={[styles.chip, selected ? styles.chipSelected : styles.chipDefault]}
+              >
+                {selected ? <Check size={16} color={colors.textPrimary} /> : null}
+                <Text style={selected ? type.label : type.body}>{option.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      ) : null}
+
+      {!searching && tab === 'library' ? (
+        <WeekMealsCard
+          week={weekPlan.week}
+          error={weekPlan.error}
+          onRetry={weekPlan.reload}
+          onPressDay={setPlanningDay}
+        />
+      ) : null}
+
+      {error && recipes.length > 0 ? <Text style={[type.bodySmall, { textAlign: 'center' }]}>{error}</Text> : null}
+    </View>
+  );
+
   return (
     <View style={styles.screen}>
       <CookbookSky />
-      <View style={styles.header}>
-        {/* Temporary: the Cookbook opens from History until the nav bar's Cookbook tab lands. Remove with the History button. */}
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          accessibilityLabel="Back"
-          style={[ui.backButton, styles.back]}
-        >
-          <ChevronLeft size={20} color={colors.textPrimary} />
-        </TouchableOpacity>
-
-        <View style={styles.topBar}>
-          <Text style={type.overline}>Recipes that fit your profile</Text>
-          <Text style={type.titleLarge}>Cookbook</Text>
-        </View>
-
-        <View style={styles.search}>
-          <Search size={20} color={colors.textTertiary} />
-          <TextInput
-            value={search}
-                onChangeText={(value) => {
-                  resetList();
-                  setSearch(value);
-                }}
-            placeholder="Search recipes or ingredients"
-            placeholderTextColor={colors.textTertiary}
-            style={[type.bodyLarge, styles.searchInput]}
-            returnKeyType="search"
-          />
-          {searching ? (
-            <TouchableOpacity
-              onPress={() => {
-                resetList();
-                setSearch('');
-              }}
-              accessibilityLabel="Clear search"
-              hitSlop={8}
-            >
-              <X size={18} color={colors.textTertiary} />
-            </TouchableOpacity>
-          ) : null}
-        </View>
-
-        {!searching ? (
-          <View style={styles.segmented}>
-            {(['library', 'favorites'] as Tab[]).map((value) => {
-              const selected = tab === value;
-              return (
-                <TouchableOpacity
-                  key={value}
-                  onPress={() => {
-                    resetList();
-                    setTab(value);
-                  }}
-                  style={[styles.segment, selected && styles.segmentSelected]}
-                >
-                  <Text style={[type.label, { color: selected ? colors.textPrimary : colors.textSecondary }]}>
-                    {value === 'library' ? 'Library' : 'Favorites'}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        ) : null}
-
-        {!searching && tab === 'library' ? (
-          <View style={styles.chips}>
-            {CHIPS.map((option) => {
-              const selected = chip.label === option.label;
-              return (
-                <TouchableOpacity
-                  key={option.label}
-                  onPress={() => {
-                    resetList();
-                    setChip(option);
-                  }}
-                  style={[styles.chip, selected ? styles.chipSelected : styles.chipDefault]}
-                >
-                  {selected ? <Check size={16} color={colors.textPrimary} /> : null}
-                  <Text style={selected ? type.label : type.body}>{option.label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        ) : null}
-
-        {!searching && tab === 'library' ? (
-          <WeekMealsCard
-            week={weekPlan.week}
-            error={weekPlan.error}
-            onRetry={weekPlan.reload}
-            onPressDay={setPlanningDay}
-          />
-        ) : null}
-
-        {error && recipes.length > 0 ? <Text style={[type.bodySmall, { textAlign: 'center' }]}>{error}</Text> : null}
-      </View>
       <FlatList
         data={loading && recipes.length === 0 ? [] : recipes}
         keyExtractor={(recipe) => recipe.id}
+        ListHeaderComponent={headerContent}
         style={styles.list}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={8}
         windowSize={5}
-        onEndReached={more ? loadMore : undefined}
-        onEndReachedThreshold={0.4}
         ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
         ListEmptyComponent={renderEmpty}
         ListFooterComponent={
@@ -303,7 +305,7 @@ export function CookbookScreen() {
               {loadingMore ? (
                 <ActivityIndicator color={colors.textTertiary} />
               ) : (
-                <Text style={type.label}>{`Show more (${recipes.length} of ${total})`}</Text>
+                <Text style={type.label}>See more</Text>
               )}
             </TouchableOpacity>
           ) : undefined
