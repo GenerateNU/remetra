@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Mic, ScanBarcode, Search, X, type LucideIcon } from 'lucide-react-native';
 
 import { KeyboardAvoider } from './KeyboardAvoider';
+import { ingredientService } from '../api/ingredient_service';
 import { useBankStore } from '../store/bankStore';
 import type { FoodItem } from '../types/logs';
 
@@ -65,11 +66,35 @@ export function IngredientSheet({ visible, current, onAdd, onScan, onClose }: Ad
 
   const q = query.trim();
   const taken = new Set(current.map(norm));
-  const results = q
-    ? ingredientOptions(foods)
-        .filter((option) => !taken.has(norm(option.name)) && norm(option.name).includes(norm(q)))
-        .slice(0, MAX_RESULTS)
+  const [taxonomyResults, setTaxonomyResults] = useState<string[]>([]);
+  const searchId = useRef(0);
+
+  useEffect(() => {
+    const id = ++searchId.current;
+    if (!q) {
+      const frame = requestAnimationFrame(() => {
+        if (id === searchId.current) setTaxonomyResults([]);
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+    const timer = setTimeout(() => {
+      ingredientService.searchTaxonomy(q).then((names) => {
+        if (id === searchId.current) setTaxonomyResults(names);
+      }).catch(() => {});
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [q]);
+
+  const bankOptions = q
+    ? ingredientOptions(foods).filter(
+        (option) => !taken.has(norm(option.name)) && norm(option.name).includes(norm(q))
+      )
     : [];
+  const bankKeys = new Set(bankOptions.map((o) => norm(o.name)));
+  const taxonomyOnly = taxonomyResults
+    .filter((name) => !taken.has(norm(name)) && !bankKeys.has(norm(name)))
+    .map((name) => ({ name, meals: [] as string[] }));
+  const results = [...bankOptions, ...taxonomyOnly].slice(0, MAX_RESULTS);
   const exactMatch = results.some((option) => norm(option.name) === norm(q));
 
   // Clear the search on the way out, so the sheet opens empty next time.
@@ -145,7 +170,7 @@ export function IngredientSheet({ visible, current, onAdd, onScan, onClose }: Ad
                   <ResultRow
                     key={option.name}
                     title={option.name}
-                    subtitle={mealsLabel(option.meals)}
+                    subtitle={option.meals.length > 0 ? mealsLabel(option.meals) : undefined}
                     onPress={() => add(option.name)}
                     last={i === results.length - 1 && exactMatch}
                   />

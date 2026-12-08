@@ -7,6 +7,16 @@ export interface IngredientLabelsPayload {
 }
 
 export const ingredientService = {
+  async searchTaxonomy(q: string): Promise<string[]> {
+    try {
+      const { data } = await apiClient.get<string[]>('/ingredients/search', { params: { q } });
+      return data;
+    } catch (err: any) {
+      const detail = err.response?.data?.detail;
+      throw new ApiError(typeof detail === 'string' ? detail : 'Failed to search ingredients');
+    }
+  },
+
   // GET /users/me/ingredients/labels -> get_my_ingredient_labels()
   // The onboarding food groups (e.g. "Dairy") each list adds up to, so edit screens can show the same chips
   async getLabels(): Promise<IngredientLabelsPayload> {
