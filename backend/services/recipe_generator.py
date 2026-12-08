@@ -3,12 +3,18 @@
 import json
 import logging
 import os
+import re
 
 from google import genai
 from google.genai import types
 
 from schemas.recipe import Recipe
 from services.meal_selector import MealSelection, MealType
+
+logger = logging.getLogger(__name__)
+
+MAX_AVOID_LABELS = 50
+MAX_LABEL_LENGTH = 60
 
 # A recipe with several steps runs longer than a chat reply. Kept loose so a reply cut off mid-JSON fails rarely.
 MAX_OUTPUT_TOKENS = 2048
@@ -52,10 +58,10 @@ class RecipeGenerator:
             )
             return Recipe.model_validate(json.loads(response.text))
         except (json.JSONDecodeError, ValueError, TypeError) as e:
-            logging.error(f"Failed to parse recipe response: {e}")
+            logger.error("Failed to parse recipe response: %s", e)
             raise RecipeError("Could not understand the recipe response") from e
         except Exception as e:
-            logging.error(f"Recipe call failed: {e}")
+            logger.error("Recipe call failed: %s", e)
             raise RecipeError("Recipe service is unavailable") from e
 
 
@@ -71,8 +77,9 @@ def build_prompt(selection: MealSelection, avoid: list[str]) -> str:
         definition = component.definition or "No definition."
         lines.append(f"- {component.display_name}: {definition} {_exposure(chosen.min_exposure)}")
     lines.append("")
-    if avoid:
-        lines.append("Do not use these foods: " + ", ".join(avoid) + ".")
+    labels = _clean_labels(avoid)
+    if labels:
+        lines.append("Do not use these foods: " + ", ".join(labels) + ".")
     else:
         lines.append("The user has no foods to leave out.")
     lines.extend(
@@ -89,6 +96,12 @@ def build_prompt(selection: MealSelection, avoid: list[str]) -> str:
         ]
     )
     return "\n".join(lines)
+
+
+def _clean_labels(avoid: list[str]) -> list[str]:
+    """Avoid labels as plain short text: control characters and extra spaces removed, length and count capped."""
+    cleaned = (re.sub(r"\s+", " ", re.sub(r"[^\w\s,'&()/-]", "", label)).strip()[:MAX_LABEL_LENGTH] for label in avoid)
+    return [label for label in cleaned if label][:MAX_AVOID_LABELS]
 
 
 def _purpose(selection: MealSelection) -> str:

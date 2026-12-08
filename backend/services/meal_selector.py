@@ -6,6 +6,8 @@ The nightly job loads confidences, exposure counts and recent symptoms, then cal
 from dataclasses import dataclass
 from enum import StrEnum
 
+from models.symptom_family import MODELED_FAMILIES
+
 MEAL_SIZE = 4
 
 REST_Q_MAX = 0.15
@@ -16,8 +18,6 @@ RECHECK_E_MIN = 0.67
 EXPLORE_Q_RAISED = 0.30
 MEANINGFUL_E = 0.34  # e at or above this is a meaningful amount
 CONFIRMED_Q_MIN = 0.90
-
-MODELED_FAMILIES = frozenset({"gi", "skin", "head"})
 
 
 class MealType(StrEnum):
@@ -44,10 +44,14 @@ class SelectorComponent:
 
 @dataclass(frozen=True)
 class SymptomSignal:
-    """A symptom already limited to the past 24 hours."""
+    """A symptom already limited to the past 24 hours.
+
+    safety is True for a red-flag or allergy-like symptom. It forces a rest dinner whatever its family or intensity.
+    """
 
     family: str
     intensity: int
+    safety: bool = False
 
 
 @dataclass(frozen=True)
@@ -112,10 +116,11 @@ def _is_confirmed(component: SelectorComponent) -> bool:
 
 
 def _needs_rest(symptoms: list[SymptomSignal]) -> bool:
-    """Rest when a modeled-family symptom is intensity 7 or more, or two of those families appear.
-
-    Red-flag, allergy-like and OTHER symptoms are not modeled families, so they do not count.
+    """Rest when any red-flag or allergy-like symptom appears, a modeled-family symptom is intensity 7 or more,
+    or two modeled families appear. OTHER symptoms do not count.
     """
+    if any(symptom.safety for symptom in symptoms):
+        return True
     counted = [symptom for symptom in symptoms if symptom.family in MODELED_FAMILIES]
     if any(symptom.intensity >= REST_INTENSITY for symptom in counted):
         return True

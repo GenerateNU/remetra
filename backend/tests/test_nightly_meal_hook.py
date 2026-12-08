@@ -48,14 +48,16 @@ def _runner(last_update, suggestion=None, error=None):
     runner.run_repo.get = MagicMock(return_value=SimpleNamespace(last_update=last_update))
     runner.nightly.run_user_night = MagicMock()
     if error is None:
-        runner.meals.suggest = MagicMock(return_value=suggestion or _suggestion())
+        runner.meals.plan = MagicMock(return_value="plan")
+        runner.meals.write = MagicMock(return_value=suggestion or _suggestion())
     else:
-        runner.meals.suggest = MagicMock(side_effect=error)
+        runner.meals.plan = MagicMock(return_value="plan")
+        runner.meals.write = MagicMock(side_effect=error)
     return runner
 
 
 def test_hook_uses_the_last_midnight_when_a_night_ran(caplog):
-    """Two missed nights produce one recipe, for the later midnight, after both nights were applied."""
+    """Two missed nights produce one recipe, from the 24 hours ending now, after both nights were applied."""
     runner = _runner(utc("2026-12-01T05:00Z"))
     db = MagicMock()
 
@@ -64,7 +66,9 @@ def test_hook_uses_the_last_midnight_when_a_night_ran(caplog):
 
     assert nights == 2
     assert runner.nightly.run_user_night.call_count == 2
-    runner.meals.suggest.assert_called_once_with(db, "eli", utc("2026-12-03T05:00Z"))
+    runner.meals.plan.assert_called_once_with(db, "eli", utc("2026-12-03T08:00Z"))
+    runner.meals.write.assert_called_once_with("plan")
+    db.commit.assert_called_once()  # the read transaction ends before the model call
     assert "meal for eli: rest [rice] Rice bowl" in caplog.text
 
 
@@ -86,7 +90,7 @@ def test_hook_skips_a_user_who_is_already_up_to_date():
     summary = runner.run_all_users(db, utc("2026-12-03T08:00Z"))
 
     assert summary.up_to_date == ["eli"]
-    runner.meals.suggest.assert_not_called()
+    runner.meals.plan.assert_not_called()
     runner.nightly.run_user_night.assert_not_called()
 
 

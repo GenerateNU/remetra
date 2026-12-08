@@ -162,3 +162,18 @@ def test_empty_set_skips_the_generator(db_session):
     assert suggestion.selection.components == []
     assert suggestion.recipe is None
     service.generator.generate.assert_not_called()
+
+
+def test_allergy_like_symptom_selects_rest(db_session):
+    """Throat swelling is not a modeled family, but it still turns a re-check night into rest."""
+    token = _ready(db_session)
+    try:
+        _set_slug_log_odds(db_session, "gluten", HIGH)
+        _log(db_session, _symptom(db_session, "Throat", "Swelling", "allergy"), 9, AS_OF - timedelta(hours=1))
+
+        suggestion = _service().suggest(db_session, USERNAME, AS_OF)
+    finally:
+        current_username.reset(token)
+
+    assert suggestion.selection.meal_type is MealType.REST
+    assert all(chosen.component.q <= 0.15 for chosen in suggestion.selection.components)

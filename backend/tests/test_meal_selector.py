@@ -165,6 +165,18 @@ def test_other_family_does_not_force_rest():
     assert selection.meal_type is MealType.EXPLORE
 
 
+def test_allergy_like_or_red_flag_symptom_forces_rest():
+    """A safety signal selects rest at any intensity, even with a re-check candidate waiting."""
+    selection = select_meal(
+        [component("suspect", 0.70), component("rice", 0.05)],
+        [SymptomSignal(family="other", intensity=2, safety=True)],
+    )
+
+    assert selection.meal_type is MealType.REST
+    assert selection.target_id is None
+    assert slugs(selection) == ["rice"]
+
+
 def test_high_q_without_a_recheck_is_still_a_target():
     """Q 0.92 is a confirmed trigger only after a completed re-check. With none, it is the target."""
     selection = select_meal([component("unsure", 0.92, rechecks=0), component("rice", 0.05)], [])

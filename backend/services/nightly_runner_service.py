@@ -120,7 +120,7 @@ class NightlyRunnerService:
 
         Seeds a new user first, so their first night starts at sign-up. Each night is its own run_user_night call
         and commits on its own: that gives exactly what running every night would have. After those nights, one
-        meal is chosen from the latest midnight. A failure there is logged and does not undo the nights.
+        meal is chosen from the 24 hours ending at `now`. A failure there is logged and does not undo the nights.
         Returns how many nights were applied. Callers must wrap it in auth_context.system_access().
         """
         self.onboarding.initialize_user_state(db, username)
@@ -129,13 +129,15 @@ class NightlyRunnerService:
         for night in nights:
             self.nightly.run_user_night(db, username, night)
         if nights:
-            self._choose_meal(db, username, nights[-1])
+            self._choose_meal(db, username, now)
         return len(nights)
 
     def _choose_meal(self, db: Session, username: str, as_of: datetime) -> None:
-        """Log a recipe for the night that just finished. The model update is already committed."""
+        """Log a recipe from the 24 hours ending at as_of. The model update is already committed."""
         try:
-            suggestion = self.meals.suggest(db, username, as_of)
+            plan = self.meals.plan(db, username, as_of)
+            db.commit()  # plan only read: end the transaction so no connection is held during the model call
+            suggestion = self.meals.write(plan)
         except Exception:
             db.rollback()  # a failed read leaves the transaction aborted; committed nights stay committed
             logger.exception("meal choice failed for %s", username)
