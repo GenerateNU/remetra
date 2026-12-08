@@ -51,6 +51,10 @@ seed-rag:
 seed-recipes:
     docker compose run --rm backend sh -c "python scripts/init_db.py && python scripts/seed_recipes.py"
 
+# Re-seed recipes, updating existing rows with fresh CSV data
+seed-recipes-recreate:
+    docker compose run --rm backend sh -c "python scripts/init_db.py && python scripts/seed_recipes.py --recreate"
+
 # --- Taxonomy (ingredients / components / mappings) ---------------------------
 
 psql := "docker compose exec -T test-db psql -U test_user -d test_remetra -P pager=off"
