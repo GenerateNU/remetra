@@ -107,7 +107,7 @@ export function EditFoodsScreen() {
         <View className="pb-5">
           <BackButton onPress={() => navigation.goBack()} />
         </View>
-        <Text accessibilityRole="header" className="font-prata text-[32px] leading-10 text-remetra-text-primary">
+        <Text accessibilityRole="header" className="font-prata text-[32px] leading-[48px] text-remetra-text-primary">
           {copy.title}
         </Text>
         <Text className="font-figtree text-[14px] leading-5 text-remetra-text-secondary">{copy.subtitle}</Text>
