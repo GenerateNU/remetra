@@ -43,6 +43,7 @@ beforeEach(() => {
       id: null,
       email: 'a@b.c',
       name: 'Nicole',
+      firstName: null,
       avatarUrl: null,
       disease: ['Celiac disease', 'IBS'],
       medication: ['Levothyroxine'],

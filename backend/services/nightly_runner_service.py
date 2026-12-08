@@ -5,6 +5,7 @@ midnights fall on for a given timezone; NightlyRunnerService applies each user's
 """
 
 import logging
+import traceback
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -15,6 +16,8 @@ from auth_context import current_username, system_access
 from local_day import parse_timezone
 from repositories.user_model_run_repository import UserModelRunRepository
 from repositories.user_repository import UserRepository
+from services.meal_choice_service import MealChoiceService, MealSuggestion
+from services.nightly_run_log_service import NightlyRunLogService
 from services.nightly_update_service import NightlyUpdateService
 from services.onboarding_service import OnboardingService
 
@@ -79,6 +82,8 @@ class NightlyRunnerService:
         self.run_repo = UserModelRunRepository()
         self.onboarding = OnboardingService()
         self.nightly = NightlyUpdateService()
+        self.meals = MealChoiceService()
+        self.run_logs = NightlyRunLogService()
 
     def run_all_users(self, db: Session, now: datetime) -> NightlyRunSummary:
         """One pass over every user, at time `now`.
@@ -106,6 +111,7 @@ class NightlyRunnerService:
             except Exception:
                 db.rollback()  # a database error leaves Postgres's transaction aborted for every later user
                 logger.exception("nightly night failed for %s", username)
+                self.run_logs.record_failed(db, username, now, traceback.format_exc())
                 summary.failed.append(username)
                 continue
             if nights:
@@ -117,12 +123,34 @@ class NightlyRunnerService:
         """Apply each night that ended at a local midnight in `zone` since the user's last run, oldest first.
 
         Seeds a new user first, so their first night starts at sign-up. Each night is its own run_user_night call
-        and commits on its own: that gives exactly what running every night would have. Returns how many nights
-        were applied. Callers must wrap it in auth_context.system_access().
+        and commits on its own: that gives exactly what running every night would have. After those nights, one
+        meal is chosen from the 24 hours ending at `now`. A failure there is logged and does not undo the nights.
+        Returns how many nights were applied. Callers must wrap it in auth_context.system_access().
         """
         self.onboarding.initialize_user_state(db, username)
         last_update = self.run_repo.get(db, username).last_update  # no lock: run_user_night re-reads it locked
         nights = local_midnights(last_update, now, zone)
         for night in nights:
             self.nightly.run_user_night(db, username, night)
+        if nights:
+            suggestion, error = self._choose_meal(db, username, now)
+            self.run_logs.record_applied(db, username, now, len(nights), suggestion, error)
         return len(nights)
+
+    def _choose_meal(self, db: Session, username: str, as_of: datetime) -> tuple[MealSuggestion | None, str | None]:
+        """Log a recipe from the 24 hours ending at as_of. The model update is already committed.
+
+        Returns the suggestion, or (None, traceback) when the meal step failed.
+        """
+        try:
+            plan = self.meals.plan(db, username, as_of)
+            db.commit()  # plan only read: end the transaction so no connection is held during the model call
+            suggestion = self.meals.write(plan)
+        except Exception:
+            db.rollback()  # a failed read leaves the transaction aborted; committed nights stay committed
+            logger.exception("meal choice failed for %s", username)
+            return None, traceback.format_exc()
+        title = suggestion.recipe.title if suggestion.recipe is not None else "no recipe"
+        slugs = ", ".join(chosen.component.slug for chosen in suggestion.selection.components) or "none"
+        logger.info("meal for %s: %s [%s] %s", username, suggestion.selection.meal_type.value, slugs, title)
+        return suggestion, None

@@ -34,6 +34,8 @@ class ComponentConfidence:
     component_slug: str
     families: Mapping[SymptomFamily, FamilyConfidence]
     exposure_count: int
+    display_name: str
+    definition: str | None
 
 
 class FamilyConfidenceRepository:
@@ -203,4 +205,6 @@ def _to_component_confidence(row: UserComponentConfidence) -> ComponentConfidenc
         component_slug=row.component.slug,
         families=families,
         exposure_count=row.exposure_count,
+        display_name=row.component.display_name,
+        definition=row.component.definition,
     )

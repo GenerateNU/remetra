@@ -35,7 +35,8 @@ export function AskRemetraScreen() {
   const entry = useRoute<RouteProp<MainStackParamList, 'AskRemetra'>>().params?.entry;
   const insets = useSafeAreaInsets();
   const fontsReady = useAskFonts();
-  const name = useAuthStore((state) => state.user.name);
+  // The name they gave at sign-up, never the username
+  const firstName = useAuthStore((state) => state.user.firstName);
 
   const items = useChatStore((state) => state.items);
   const isReplying = useChatStore((state) => state.isReplying);
@@ -151,7 +152,7 @@ export function AskRemetraScreen() {
           onContentSizeChange={() => !isStart && scrollRef.current?.scrollToEnd({ animated: true })}
         >
           {isStart ? (
-            <AskStart name={name} onSend={(text) => void send(text)} disabled={isReplying} />
+            <AskStart name={firstName} onSend={(text) => void send(text)} disabled={isReplying} />
           ) : (
             items.map(renderItem)
           )}
