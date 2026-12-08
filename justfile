@@ -35,6 +35,10 @@ mock-clear:
 mock-check:
     docker compose run --rm backend python -m scripts.mock_users.check
 
+# Run one nightly model update pass for every user now (or as of an ISO time: just nightly 2026-12-05T08:00:00Z)
+nightly now="":
+    docker compose run --rm backend python scripts/run_nightly.py {{ if now == "" { "" } else { "--now " + now } }}
+
 # Drop all tables and recreate schema from scratch (destructive — local use only)
 reset-db:
     docker compose run --rm backend python scripts/init_db.py --reset
@@ -42,6 +46,10 @@ reset-db:
 # Ingest all PDFs from backend/data/raw/ into the RAG knowledge base
 seed-rag:
     curl -X POST http://localhost:8000/ingest/folder
+
+# Seed recipes from CSV into the database (requires seed-taxonomy first; safe to re-run)
+seed-recipes:
+    docker compose run --rm backend sh -c "python scripts/init_db.py && python scripts/seed_recipes.py"
 
 # --- Taxonomy (ingredients / components / mappings) ---------------------------
 

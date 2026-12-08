@@ -2,10 +2,6 @@
  * LogDateTimePicker
  *
  * A consistent date+time picker used across log creation and editing.
- *
- * iOS:  tapping the button reveals an inline spinner that stays open.
- *       A "Done" bar confirms the selection.
- * Android: tapping opens the native date dialog followed by the time dialog.
  */
 
 import React, { useState } from 'react';
@@ -17,8 +13,9 @@ interface LogDateTimePickerProps {
   onChange: (date: Date) => void;
   /** Defaults to now (can't log in the future) */
   maximumDate?: Date;
-  /** Tint colour for the trigger button label and Done bar */
   accentColor?: string;
+  /** Replaces the default trigger button; call `open` to show the picker */
+  renderTrigger?: (open: () => void) => React.ReactNode;
 }
 
 function pad(n: number) {
@@ -66,12 +63,16 @@ function IOSPicker({
           </TouchableOpacity>
         </View>
 
-        {/* Spinner */}
+        {/* Spinner. The sheet is always white, so the spinner must always use its light look: if the phone is in
+            dark mode it would otherwise draw light text, invisible on white (#225). */}
         <View className="bg-white pb-8">
           <DateTimePicker
+            testID="log-date-time-picker"
             value={draft}
             mode="datetime"
             display="spinner"
+            themeVariant="light"
+            textColor="#3B2A24" /* remetra-text-primary */
             maximumDate={maximumDate}
             onChange={(_: DateTimePickerEvent, selected?: Date) => {
               if (selected) setDraft(selected);
@@ -84,57 +85,6 @@ function IOSPicker({
   );
 }
 
-// ─── Android two-step picker ──────────────────────────────────────────────────
-
-function AndroidPicker({
-  value,
-  maximumDate,
-  onDone,
-  onCancel,
-}: {
-  value: Date;
-  maximumDate: Date;
-  onDone: (date: Date) => void;
-  onCancel: () => void;
-}) {
-  const [step, setStep] = useState<'date' | 'time'>('date');
-  const [dateDraft, setDateDraft] = useState(value);
-
-  const handleDateChange = (_: DateTimePickerEvent, selected?: Date) => {
-    if (!selected) { onCancel(); return; }
-    setDateDraft(selected);
-    setStep('time');
-  };
-
-  const handleTimeChange = (_: DateTimePickerEvent, selected?: Date) => {
-    if (!selected) { onCancel(); return; }
-    const combined = new Date(dateDraft);
-    combined.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
-    onDone(combined);
-  };
-
-  if (step === 'date') {
-    return (
-      <DateTimePicker
-        value={dateDraft}
-        mode="date"
-        display="default"
-        maximumDate={maximumDate}
-        onChange={handleDateChange}
-      />
-    );
-  }
-
-  return (
-    <DateTimePicker
-      value={dateDraft}
-      mode="time"
-      display="default"
-      onChange={handleTimeChange}
-    />
-  );
-}
-
 // ─── public component ─────────────────────────────────────────────────────────
 
 export function LogDateTimePicker({
@@ -142,6 +92,7 @@ export function LogDateTimePicker({
   onChange,
   maximumDate,
   accentColor = '#B8624F', /* remetra-burgundy */
+  renderTrigger,
 }: LogDateTimePickerProps) {
   const [open, setOpen] = useState(false);
   const maxDate = maximumDate ?? (() => { const d = new Date(); d.setHours(23, 59, 59, 999); return d; })();
@@ -155,14 +106,18 @@ export function LogDateTimePicker({
 
   return (
     <>
-      <TouchableOpacity
-        onPress={() => setOpen(true)}
-        activeOpacity={0.7}
-        className="flex-row items-center border border-remetra-border rounded-[10px] px-3.5 py-3 bg-remetra-surface gap-2.5"
-      >
-        <Text className="text-[15px] text-neutral-700 flex-1">{formatDisplay(value)}</Text>
-        <Text style={{ fontSize: 12, color: accentColor, fontWeight: '600' }}>Change</Text>
-      </TouchableOpacity>
+      {renderTrigger ? (
+        renderTrigger(() => setOpen(true))
+      ) : (
+        <TouchableOpacity
+          onPress={() => setOpen(true)}
+          activeOpacity={0.7}
+          className="flex-row items-center border border-remetra-border rounded-[10px] px-3.5 py-3 bg-remetra-surface gap-2.5"
+        >
+          <Text className="text-[15px] text-neutral-700 flex-1">{formatDisplay(value)}</Text>
+          <Text style={{ fontSize: 12, color: accentColor, fontWeight: '600' }}>Change</Text>
+        </TouchableOpacity>
+      )}
 
       {open && Platform.OS === 'ios' && (
         <IOSPicker
@@ -171,15 +126,6 @@ export function LogDateTimePicker({
           onDone={handleDone}
           onCancel={handleCancel}
           accentColor={accentColor}
-        />
-      )}
-
-      {open && Platform.OS === 'android' && (
-        <AndroidPicker
-          value={value}
-          maximumDate={maxDate}
-          onDone={handleDone}
-          onCancel={handleCancel}
         />
       )}
     </>

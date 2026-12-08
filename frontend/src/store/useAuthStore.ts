@@ -2,10 +2,11 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authService, MeResponse } from '../api/auth_service';
-import { clerkSignIn, clerkSignOut, clerkSignUp } from '../auth/clerkSession';
+import { clerkFinishSignUp, clerkSignIn, clerkSignOut } from '../auth/clerkSession';
 import { useBankStore } from './bankStore';
 import { useOnboardingStore } from './onboardingStore';
 import { useCalendarStore } from './calendarStore';
+import { deviceTimeZone } from '../utils/timezone';
 
 interface UserProfile {
   id: string | null;
@@ -17,6 +18,8 @@ interface UserProfile {
   weight: number | null;
   disease: string[];
   medication: string[];
+  timezone: string | null;
+  createdAt: string | null; // when the account was made; shown as "Planted <date>" on Profile
 }
 
 interface LoginPayload {
@@ -24,21 +27,22 @@ interface LoginPayload {
   password: string;
 }
 
-interface RegisterPayload {
-  username: string;
-  email: string;
-  password: string;
-}
-
 interface AuthState {
   isAuthenticated: boolean;
   hasCompletedOnboarding: boolean;
+  /**
+   * True while login/finishSignUp runs. Clerk reports signed-in partway through, before /auth/me
+   * says whether onboarding is done; the navigator keeps the auth screen up until this clears.
+   * Not persisted.
+   */
+  isSigningIn: boolean;
   user: UserProfile;
 }
 
 interface AuthActions {
   login: (payload: LoginPayload) => Promise<void>;
-  register: (payload: RegisterPayload) => Promise<void>;
+  /** Starts the session for a sign-up whose email was just verified, then loads the profile. */
+  finishSignUp: () => Promise<void>;
   setSignedIn: () => void;
   clearLocal: () => void;
   logout: () => void;
@@ -60,6 +64,8 @@ const initialUserProfile: UserProfile = {
   weight: null,
   disease: [],
   medication: [],
+  timezone: null,
+  createdAt: null,
 };
 
 const mapMeToUser = (me: MeResponse): UserProfile => ({
@@ -72,7 +78,19 @@ const mapMeToUser = (me: MeResponse): UserProfile => ({
   weight: me.weight ?? null,
   disease: me.disease ?? [],
   medication: me.medication ?? [],
+  timezone: me.timezone ?? null,
+  createdAt: me.created_at ?? null,
 });
+
+// A user with no saved timezone gets the device's. A failed save must not block sign-in.
+async function withTimezone(me: MeResponse): Promise<MeResponse> {
+  if (me.timezone) return me;
+  try {
+    return await authService.updateProfile({ timezone: deviceTimeZone() });
+  } catch {
+    return me;
+  }
+}
 
 // disease stays null until onboarding is saved. [] means they finished and skipped conditions.
 const marksOnboarding = (me: MeResponse) => me.disease != null;
@@ -80,12 +98,14 @@ const marksOnboarding = (me: MeResponse) => me.disease != null;
 const clearedSession = {
   isAuthenticated: false,
   hasCompletedOnboarding: false,
+  isSigningIn: false,
   user: initialUserProfile,
 };
 
 const initialState: AuthState = {
   isAuthenticated: false,
   hasCompletedOnboarding: false,
+  isSigningIn: false,
   user: initialUserProfile,
 };
 
@@ -95,23 +115,33 @@ export const useAuthStore = create<AuthStore>()(
       ...initialState,
 
       login: async (payload) => {
-        await clerkSignIn(payload.username, payload.password);
-        const me = await authService.getMe();
-        set({
-          user: mapMeToUser(me),
-          isAuthenticated: true,
-          hasCompletedOnboarding: marksOnboarding(me),
-        });
+        set({ isSigningIn: true });
+        try {
+          await clerkSignIn(payload.username, payload.password);
+          const me = await withTimezone(await authService.getMe());
+          set({
+            user: mapMeToUser(me),
+            isAuthenticated: true,
+            hasCompletedOnboarding: marksOnboarding(me),
+          });
+        } finally {
+          set({ isSigningIn: false });
+        }
       },
 
-      register: async (payload) => {
-        await clerkSignUp(payload.username, payload.email, payload.password);
-        const me = await authService.getMe();
-        set({
-          user: mapMeToUser(me),
-          isAuthenticated: true,
-          hasCompletedOnboarding: marksOnboarding(me),
-        });
+      finishSignUp: async () => {
+        set({ isSigningIn: true });
+        try {
+          await clerkFinishSignUp();
+          const me = await withTimezone(await authService.getMe());
+          set({
+            user: mapMeToUser(me),
+            isAuthenticated: true,
+            hasCompletedOnboarding: marksOnboarding(me),
+          });
+        } finally {
+          set({ isSigningIn: false });
+        }
       },
 
       setSignedIn: () => set({ isAuthenticated: true }),
@@ -146,7 +176,7 @@ export const useAuthStore = create<AuthStore>()(
         }),
 
       refreshProfile: async () => {
-        const me = await authService.getMe();
+        const me = await withTimezone(await authService.getMe());
         set({
           user: mapMeToUser(me),
           hasCompletedOnboarding: marksOnboarding(me),

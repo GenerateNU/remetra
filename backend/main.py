@@ -4,6 +4,8 @@ Remetra API - Main application entry point.
 This module initializes the FastAPI application and registers all route handlers.
 """
 
+import asyncio
+import contextlib
 import logging
 from contextlib import asynccontextmanager
 
@@ -24,11 +26,15 @@ from routers.food_router import router as food_router
 from routers.health_router import router as health_router
 from routers.ingest_router import router as ingest_router
 from routers.meal_follow_up_router import router as meal_follow_up_router
+from routers.meal_plan_router import router as meal_plan_router
+from routers.recipe_router import router as recipe_router
 from routers.symptom_log_router import router as symptom_log_router
 from routers.symptom_router import router as symptom_router
 from routers.tag_router import router as tag_router
 from routers.user_ingredient_router import router as user_ingredient_router
 from routers.voice_router import router as voice_router
+from routers.weekly_results_router import router as weekly_results_router
+from services.nightly_scheduler import nightly_loop, scheduler_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +73,12 @@ async def lifespan(app: FastAPI):
             conn.commit()
         Base.metadata.create_all(bind=engine)
         _sync_schema()
+    task = asyncio.create_task(nightly_loop()) if engine is not None and scheduler_enabled() else None
     yield
+    if task is not None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 app = FastAPI(
@@ -133,8 +144,11 @@ app.include_router(tag_router)
 app.include_router(health_router)
 app.include_router(user_ingredient_router)
 app.include_router(meal_follow_up_router)
+app.include_router(recipe_router)
+app.include_router(meal_plan_router)
 app.include_router(voice_router)
 app.include_router(chat_router)
+app.include_router(weekly_results_router)
 
 
 @app.get("/scalar", include_in_schema=False)

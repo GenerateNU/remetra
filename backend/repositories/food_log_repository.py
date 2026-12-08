@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from models.food_log import FoodLog
 from schemas.food_log import FoodLogCreate, FoodLogUpdate
@@ -41,9 +41,10 @@ class FoodLogRepository:
     def get_food_logs_by_username_between(
         self, db: Session, username: str, start: datetime, end: datetime
     ) -> list[FoodLog]:
-        """Food logs for a user with start <= timestamp <= end, oldest first."""
+        """Food logs for a user with start <= timestamp <= end, oldest first, each with its food loaded."""
         return (
             db.query(FoodLog)
+            .options(joinedload(FoodLog.food))
             .filter(FoodLog.username == username, FoodLog.timestamp >= start, FoodLog.timestamp <= end)
             .order_by(FoodLog.timestamp.asc())
             .all()

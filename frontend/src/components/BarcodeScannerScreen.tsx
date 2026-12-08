@@ -3,10 +3,12 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { ArrowLeft } from "lucide-react-native";
 import { useState, useRef } from "react";
-import { useBankStore } from "../store/bankStore";
+import { useBankStore, type ScanReturn } from "../store/bankStore";
 
 export const BarcodeScannerScreen = () => {
   const navigation = useNavigation<any>();
+  // Whoever opened the scanner says where the result goes; the food log by default
+  const returnTo: ScanReturn = (useRoute().params as { returnTo?: ScanReturn } | undefined)?.returnTo ?? "log";
   const { setScannedFood } = useBankStore();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
@@ -59,7 +61,7 @@ export const BarcodeScannerScreen = () => {
           .filter(Boolean)
       : [];
 
-        setScannedFood({ name, ingredients });
+        setScannedFood({ name, ingredients, returnTo });
         navigation.goBack();
       } catch (err) {
         console.error("Barcode lookup failed:", err);

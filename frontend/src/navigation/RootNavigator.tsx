@@ -10,6 +10,7 @@ import { MainStack } from './stacks/MainStack';
 export const RootNavigator = () => {
   const { isLoaded, isSignedIn } = useAuth();
   const hasCompletedOnboarding = useAuthStore((s) => s.hasCompletedOnboarding);
+  const isSigningIn = useAuthStore((s) => s.isSigningIn);
   const [hydrated, setHydrated] = useState(() => useAuthStore.persist.hasHydrated());
 
   useEffect(() => {
@@ -17,7 +18,13 @@ export const RootNavigator = () => {
     return useAuthStore.persist.onFinishHydration(() => setHydrated(true));
   }, [hydrated]);
 
-  if (!hydrated || !isLoaded) {
+  // Only block on the very first load. If Clerk briefly reports !isLoaded later (e.g. while it signs
+  // out a leftover session), swapping in the spinner would unmount the navigator and send the user
+  // back to the first screen, losing the form they were filling in.
+  const [hasLoaded, setHasLoaded] = useState(false);
+  if (hydrated && isLoaded && !hasLoaded) setHasLoaded(true);
+
+  if (!hasLoaded) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
         <ActivityIndicator color="#b2939b" />
@@ -26,7 +33,9 @@ export const RootNavigator = () => {
   }
 
   const renderStack = () => {
-    if (!isSignedIn) return <AuthStack />;
+    // Clerk flips to signed-in before /auth/me says whether onboarding is done. Stay on the auth
+    // screen (its button is still spinning) until it does, so onboarding doesn't flash on login.
+    if (!isSignedIn || isSigningIn) return <AuthStack />;
     if (!hasCompletedOnboarding) return <OnboardingStack />;
     return <MainStack />;
   };

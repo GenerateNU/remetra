@@ -18,6 +18,19 @@ jest.mock('../../screens/main/AboutScreen', () => ({ AboutScreen: () => null }))
 jest.mock('../../screens/main/EditWeightScreen', () => ({ EditWeightScreen: () => null }));
 jest.mock('../../screens/main/EditConditionsScreen', () => ({ EditConditionsScreen: () => null }));
 jest.mock('../../screens/main/EditMedicationsScreen', () => ({ EditMedicationsScreen: () => null }));
+jest.mock('../../screens/main/SymptomsOverTimeScreen', () => ({ SymptomsOverTimeScreen: () => null }));
+jest.mock('../../screens/main/AskRemetraScreen', () => ({ AskRemetraScreen: () => null }));
+jest.mock('../../screens/main/NotificationSettingsScreen', () => ({ NotificationSettingsScreen: () => null }));
+jest.mock('../../screens/main/EditFoodsScreen', () => ({ EditFoodsScreen: () => null }));
+jest.mock('../../screens/main/CookbookScreen', () => ({ CookbookScreen: () => null }));
+jest.mock('../../screens/main/RecipeDetailScreen', () => ({ RecipeDetailScreen: () => null }));
+jest.mock('../../screens/main/CookScreen', () => ({ CookScreen: () => null }));
+jest.mock('../../screens/main/EditTimezoneScreen', () => ({ EditTimezoneScreen: () => null }));
+jest.mock('../../screens/main/EditDobScreen', () => ({ EditDobScreen: () => null }));
+jest.mock('../../screens/main/EditGenderScreen', () => ({ EditGenderScreen: () => null }));
+jest.mock('../../screens/main/AddFoodScreen', () => ({ AddFoodScreen: () => null }));
+jest.mock('../../screens/main/FoodDetailsScreen', () => ({ FoodDetailsScreen: () => null }));
+jest.mock('../../screens/main/LogHistoryScreen', () => ({ LogHistoryScreen: () => null }));
 
 const renderStack = () =>
   render(

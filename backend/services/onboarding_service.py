@@ -5,16 +5,11 @@ from pathlib import Path
 import yaml
 from sqlalchemy.orm import Session
 
-from analysis.model_constants import INITIAL_LOG_ODDS, initial_background_rate
-from analysis.nightly_refresh import lookback, nightly_refresh
+from analysis.model_constants import INITIAL_LOG_ODDS
 from models.symptom_family import MODELED_FAMILIES
-from models.user_component_state import UserComponentState
-from repositories.food_log_repository import FoodLogRepository
-from repositories.symptom_log_repository import SymptomLogRepository
-from repositories.user_component_state_repository import UserComponentStateRepository
-from schemas.food_log import FoodLogResponse
-from schemas.symptom_log import SymptomLogResponse
-from services.symptom_log_service import to_symptom_log_response
+from repositories.family_confidence_repository import FamilyConfidenceRepository
+from repositories.user_model_run_repository import UserModelRunRepository
+from repositories.user_repository import UserRepository
 
 CONDITION_FILE = Path(__file__).resolve().parent.parent / "data" / "taxonomy" / "condition_multipliers.yaml"
 
@@ -36,85 +31,35 @@ def _compute_multiplier(user_diseases: list[str], component_slug: str, config: d
 
 class OnboardingService:
     def __init__(self):
-        self.repo = UserComponentStateRepository()
-        self.food_repo = FoodLogRepository()
-        self.symptom_repo = SymptomLogRepository()
+        self.repo = FamilyConfidenceRepository()
+        self.run_repo = UserModelRunRepository()
+        self.user_repo = UserRepository()
 
     def initialize_user_state(self, db: Session, username: str) -> int:
-        """Create one row per component per modeled family for a new user. Returns row count, 0 if already seeded."""
-        if self.repo.has_state(db, username):
-            return 0
+        """Seed a new user's model state: a confidence row per component, with every family raised by their
+        onboarding conditions and n_c at 0; background totals; and the nightly run marker (last_update = sign-up,
+        so their first night covers everything logged since then).
 
-        user = self.repo.get_user(db, username)
-        components = self.repo.get_all_components(db)
-        if not components:
-            raise ValueError("No components in the database; run scripts/seed_taxonomy.py first")
-        config = _load_condition_multipliers()
-        user_diseases = user.disease or []
-        now = datetime.now(timezone.utc)
-
-        rows = []
-        for component in components:
-            log_odds = INITIAL_LOG_ODDS + math.log(_compute_multiplier(user_diseases, component.slug, config))
-            for family in MODELED_FAMILIES:
-                rows.append(
-                    UserComponentState(
-                        username=username,
-                        component_id=component.id,
-                        family=family.value,
-                        log_odds=log_odds,
-                        expected_reactions=0.0,
-                        exposure_count=0,
-                        background_rate=initial_background_rate(family),
-                        background_total=0.0,
-                        hours_since_onboarding=0.0,
-                        last_update=now,
-                    )
-                )
-
-        self.repo.bulk_insert(db, rows)
-        return len(rows)
-
-    def collect_night_logs(
-        self, db: Session, username: str, last_update: datetime, as_of: datetime
-    ) -> tuple[list[FoodLogResponse], list[SymptomLogResponse]]:
-        """Logs a nightly run needs to observe everything in (last_update, as_of].
-
-        Symptoms: every modeled-family symptom logged in the window.
-        Meals: every meal in the window. When there are symptoms, the meal window is widened back to the
-        earliest point any of them could have been caused (symptom time - its family's lookback), so meals
-        eaten before last_update are included as candidate causes. With no symptoms, no older meals are read.
+        Returns the number of family confidences created (components x families), 0 if the user already had them.
+        Safe to call again: each piece is only created if it is missing.
         """
-        symptoms = [
-            to_symptom_log_response(log)
-            for log in self.symptom_repo.get_by_username_between(db, username, last_update, as_of)
-            if log.timestamp > last_update
-        ]
-        symptoms = [s for s in symptoms if s.family in MODELED_FAMILIES]
+        user = self.user_repo.get_by_username(db, username)
+        if user is None:
+            raise ValueError(f"User '{username}' not found")
+        created = 0
+        if not self.repo.has_confidences(db, username):
+            components = self.repo.get_all_components(db)
+            if not components:
+                raise ValueError("No components in the database; run scripts/seed_taxonomy.py first")
+            config = _load_condition_multipliers()
+            user_diseases = user.disease or []
+            starting_log_odds = {
+                component.id: INITIAL_LOG_ODDS + math.log(_compute_multiplier(user_diseases, component.slug, config))
+                for component in components
+            }
+            self.repo.initialize_for_user(db, username, starting_log_odds)
+            created = len(components) * len(MODELED_FAMILIES)
 
-        meal_start = min([last_update, *(s.timestamp - lookback(s.family) for s in symptoms)])
-        meals = [
-            FoodLogResponse.model_validate(log)
-            for log in self.food_repo.get_food_logs_by_username_between(db, username, meal_start, as_of)
-        ]
-        return meals, symptoms
-
-    def run_user_night(self, db: Session, username: str, as_of: datetime) -> None:
-        """Observe everything logged since the user's last nightly run, then move last_update to as_of.
-
-        Runs outside a request, so callers must wrap it in auth_context.system_access().
-        """
-        states = self.repo.get_states_for_user(db, username)
-        if not states:
-            self.initialize_user_state(db, username)
-            states = self.repo.get_states_for_user(db, username)
-
-        last_update = min(s.last_update for s in states)
-        if as_of <= last_update:
-            return
-
-        meals, symptoms = self.collect_night_logs(db, username, last_update, as_of)
-        nightly_refresh(meals, symptoms, as_of, last_update, states)
-        for s in states:
-            s.last_update = as_of
-        self.repo.update_states(db, states)
+        if self.run_repo.get(db, username) is None:
+            self.run_repo.create(db, username, user.created_at or datetime.now(timezone.utc))
+        return created

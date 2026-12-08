@@ -44,7 +44,6 @@ jest.mock('../../../api/ingredient_service', () => ({
 }));
 jest.mock('../../../auth/clerkSession', () => ({
   clerkSignIn: jest.fn(),
-  clerkSignUp: jest.fn(),
   clerkSignOut: jest.fn(),
 }));
 

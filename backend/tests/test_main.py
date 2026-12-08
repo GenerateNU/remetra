@@ -73,3 +73,54 @@ class TestSyncSchema:
 
         with patch("main.sa_inspect", return_value=mock_inspector):
             _sync_schema()  # Covers the no-drift branch (line 53)
+
+
+class TestDropAllTables:
+    def test_drops_legacy_tables_before_the_model_tables(self):
+        """Legacy tables still hold foreign keys to users and components, so they go first."""
+        from database import Base, drop_all_tables
+
+        bind = MagicMock()
+        conn = bind.begin.return_value.__enter__.return_value
+        with patch.object(Base.metadata, "drop_all") as drop_all:
+            drop_all_tables(bind)
+
+        dropped = [str(call.args[0]) for call in conn.execute.call_args_list]
+        assert "DROP TABLE IF EXISTS user_family_confidences" in dropped
+        assert "DROP TABLE IF EXISTS user_component_states" in dropped
+        drop_all.assert_called_once_with(bind=bind)
+
+
+class TestNightlyLifespan:
+    """The lifespan starts the nightly loop in the background and cancels it on shutdown."""
+
+    async def test_enabled_starts_and_cancels_the_loop(self, monkeypatch):
+        import asyncio
+
+        import main
+
+        monkeypatch.setenv("NIGHTLY_SCHEDULER_ENABLED", "true")
+        started = asyncio.Event()
+        state = {"cancelled": False}
+
+        async def fake_loop():
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                state["cancelled"] = True
+                raise
+
+        with patch("main.nightly_loop", fake_loop):
+            async with main.lifespan(main.app):
+                await asyncio.wait_for(started.wait(), 1)
+                assert state["cancelled"] is False
+        assert state["cancelled"] is True
+
+    def test_disabled_never_starts_the_loop(self, monkeypatch):
+        monkeypatch.setenv("NIGHTLY_SCHEDULER_ENABLED", "false")
+        loop = MagicMock()
+        with patch("main.nightly_loop", loop):
+            with TestClient(app):
+                pass
+        loop.assert_not_called()

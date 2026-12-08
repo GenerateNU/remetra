@@ -5,6 +5,9 @@ from models import (
     daily_health_metrics as daily_health_metrics,
 )
 from models import (
+    favorite as favorite,
+)
+from models import (
     food as food,
 )
 from models import (
@@ -23,7 +26,16 @@ from models import (
     knowledge_chunk as knowledge_chunk,
 )
 from models import (
+    meal_plan as meal_plan,
+)
+from models import (
     metrics as metrics,
+)
+from models import (
+    recipe as recipe,
+)
+from models import (
+    recipe_ingredient as recipe_ingredient,
 )
 from models import (
     symptom as symptom,
@@ -41,11 +53,11 @@ from models import (
     user_background_total as user_background_total,
 )
 from models import (
-    user_component_state as user_component_state,
-)
-from models import (
-    user_family_confidence as user_family_confidence,
+    user_component_confidence as user_component_confidence,
 )
 from models import (
     user_ingredient as user_ingredient,
+)
+from models import (
+    user_model_run as user_model_run,
 )

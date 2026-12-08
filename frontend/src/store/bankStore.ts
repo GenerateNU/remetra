@@ -4,17 +4,24 @@ import { FoodItem, SymptomItem } from "../types/logs";
 import { foodService } from "../api/food_service";
 import { symptomService } from "../api/symptom_service";
 
+/**
+ * Where a barcode scan's result should go. 'log' (the default) opens the food log with it; 'screen' means the
+ * screen that opened the scanner picks it up itself, so the food log must stay closed.
+ */
+export type ScanReturn = 'log' | 'screen';
+export type ScannedFood = { name: string; ingredients: string[]; returnTo?: ScanReturn };
+
 interface BankStore {
   foods: FoodItem[];
   symptoms: SymptomItem[];
-  scannedFood: { name: string; ingredients: string[] } | null;
+  scannedFood: ScannedFood | null;
   fetchFoods: () => Promise<void>;
   fetchSymptoms: () => Promise<void>;
   addFood: (name: string, ingredients: string[]) => Promise<string | null>;
   addSymptom: (name: string, location: string, sensation: string) => Promise<string | null>;
   removeFood: (id: string) => Promise<boolean>;
   removeSymptom: (id: string) => Promise<boolean>;
-  setScannedFood: (food: { name: string; ingredients: string[] } | null) => void;
+  setScannedFood: (food: ScannedFood | null) => void;
   clearBank: () => void;
 }
 

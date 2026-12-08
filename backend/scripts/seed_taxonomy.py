@@ -1,14 +1,20 @@
 """Seed taxonomy data from CSV/YAML files into the database.
 
-The taxonomy is read-only reference data that ships with the code, so each run replaces the
-three tables' contents in a single transaction. Re-running never duplicates rows, edited
-values are updated, and rows removed from the files are removed from the database. If any
-row is invalid (e.g. a mapping references an unknown slug) the whole run rolls back.
+The taxonomy is read-only reference data that ships with the code. Each run makes the three
+tables match the files in a single transaction, and runs on every container start (scripts/start.sh).
+
+Ingredients and components are upserted by slug, so existing rows keep their ids and the user rows
+that point at them (user_ingredients, user_component_confidences) survive a reseed. Edited values are
+updated in place, new slugs are inserted, and slugs removed from the files are deleted. Deleting a
+slug cascades to the user rows that point at it, which is intended: that ingredient or component no
+longer exists. Ingredient-component mappings have no user rows pointing at them, so they are replaced
+wholesale. Re-running never duplicates rows. If any row is invalid (e.g. a mapping references an
+unknown slug) the whole run rolls back.
 
 Expects the schema to exist already (run scripts/init_db.py first).
 
 Usage inside Docker:
-    python scripts/seed_taxonomy.py              # replace taxonomy rows
+    python scripts/seed_taxonomy.py              # sync taxonomy rows with the files
     python scripts/seed_taxonomy.py --recreate   # drop + recreate the 3 taxonomy tables first
                                                  # (local use, after changing their models)
 """
@@ -19,7 +25,8 @@ import sys
 from pathlib import Path
 
 import yaml
-from sqlalchemy import delete, insert, select, text
+from sqlalchemy import delete, func, insert, select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -94,19 +101,30 @@ def mapping_row(row: dict, ingredient_ids: dict, component_ids: dict) -> dict:
     }
 
 
+def _sync_by_slug(db, model, rows: list[dict]) -> None:
+    """Make the model's table hold exactly these rows, matched by slug so existing rows keep their ids.
+
+    Deleting a slug that is no longer in `rows` cascades to the user rows that point at it.
+    """
+    db.execute(delete(model).where(model.slug.not_in([row["slug"] for row in rows])))
+    upsert = pg_insert(model)
+    # Column.onupdate does not run for ON CONFLICT updates, so set updated_at here.
+    edited = {name: upsert.excluded[name] for name in rows[0] if name != "slug"} | {"updated_at": func.now()}
+    db.execute(upsert.on_conflict_do_update(index_elements=[model.slug], set_=edited), rows)
+
+
 def seed(db) -> dict[str, int]:
-    """Replace all taxonomy rows. Caller owns the transaction."""
+    """Sync the taxonomy tables with the data files (see the module docstring). Caller owns the transaction."""
     # Serialize concurrent seeders (e.g. several replicas starting at once); released at commit.
     db.execute(text("SELECT pg_advisory_xact_lock(hashtext('seed_taxonomy'))"))
     ingredients = [ingredient_row(r) for r in _read_csv(INGREDIENTS_CSV)]
     components = [component_row(c) for c in yaml.safe_load(COMPONENTS_YAML.read_text())["components"]]
     mapping_csv = _read_csv(INGREDIENT_COMPONENTS_CSV)
 
+    # Nothing references a mapping row, so replace them all instead of matching them up.
     db.execute(delete(IngredientComponent))
-    db.execute(delete(Ingredient))
-    db.execute(delete(Component))
-    db.execute(insert(Ingredient), ingredients)
-    db.execute(insert(Component), components)
+    _sync_by_slug(db, Ingredient, ingredients)
+    _sync_by_slug(db, Component, components)
 
     ingredient_ids = dict(db.execute(select(Ingredient.slug, Ingredient.id)).all())
     component_ids = dict(db.execute(select(Component.slug, Component.id)).all())

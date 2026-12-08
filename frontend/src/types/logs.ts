@@ -18,6 +18,7 @@ export interface FoodLogEntry {
   ingredients: string[];
   servings: number;
   timestamp: Date;
+  logId?: string; // the created food log, so it can be undone
 }
 
 export interface SymptomLogEntry {
@@ -29,9 +30,22 @@ export interface SymptomLogEntry {
   intensity: number; // 1-10
   timestamp: Date;
   durationMinutes: number | null;
+  logId?: string; // the created symptom log, so it can be undone
 }
 
 export type LogEntry = FoodLogEntry | SymptomLogEntry;
 
 export type LogType = "food" | "symptom";
 export type ModalStep = "select_type" | "food" | "symptom";
+
+/** Opens the food form in "new food" mode with these fields filled in. */
+export interface FoodPrefill {
+  name: string;
+  ingredients: string[];
+  timestamp?: Date;
+}
+
+/**
+ * What the food form starts with when the log modal opens: a saved food already selected, or a new-food prefill.
+ */
+export type FoodLogStart = { food: FoodItem } | { prefill: FoodPrefill };
