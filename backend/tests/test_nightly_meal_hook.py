@@ -46,6 +46,7 @@ def _runner(last_update, suggestion=None, error=None, existing=None):
     runner = NightlyRunnerService()
     runner.dinners.repo = MagicMock()
     runner.dinners.repo.get.return_value = existing
+    runner.dinners.avoided_foods = MagicMock(return_value=frozenset())  # eli avoids nothing
     runner.user_repo.get_nightly_users = MagicMock(return_value=[("eli", "America/New_York", True)])
     runner.onboarding.initialize_user_state = MagicMock()
     runner.run_repo.get = MagicMock(return_value=SimpleNamespace(last_update=last_update))

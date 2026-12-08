@@ -1,30 +1,35 @@
 """Load one user's meal inputs and ask for a dinner. The recipe is returned, not stored."""
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
 from models.symptom_family import MODELED_FAMILIES
 from repositories.family_confidence_repository import ComponentConfidence, FamilyConfidenceRepository
+from repositories.ingredient_repository import IngredientRepository
 from repositories.symptom_log_repository import SymptomLogRepository
 from schemas.recipe import Recipe
 from schemas.symptom_log import SymptomRouteType
 from services.meal_selector import MealSelection, SelectorComponent, SymptomSignal, select_meal
 from services.onboarding_groups import ONBOARDING_GROUPS
-from services.recipe_generator import RecipeGenerator
+from services.recipe_generator import RecipeGenerator, use_taxonomy_names
 from services.symptom_routing import route_symptom
 from services.user_ingredient_service import UserIngredientService
 
 
 @dataclass(frozen=True)
 class MealSuggestion:
-    """What the nightly job logs: the choice, the recipe when one was written, and the foods left out."""
+    """What the nightly job logs: the choice, the recipe when one was written, and the foods left out.
+
+    taxonomy holds every ingredient's (name, aliases), so the recipe names its ingredients the way the model counts.
+    """
 
     selection: MealSelection
     recipe: Recipe | None
     avoid: list[str]
+    taxonomy: list[tuple[str, list[str]]] = field(default_factory=list)
 
 
 class MealChoiceService:
@@ -34,6 +39,7 @@ class MealChoiceService:
         self.confidence_repo = FamilyConfidenceRepository()
         self.symptom_repo = SymptomLogRepository()
         self.ingredients = UserIngredientService()
+        self.ingredient_repo = IngredientRepository()
         self.generator = RecipeGenerator()
 
     def suggest(self, db: Session, username: str, as_of: datetime) -> MealSuggestion:
@@ -49,14 +55,23 @@ class MealChoiceService:
         avoid = self.ingredients.get_labels(db, username).avoid
         components = self._components(db, username, _excluded_slugs(avoid))
         selection = select_meal(components, self._symptoms(db, username, as_of))
-        return MealSuggestion(selection=selection, recipe=None, avoid=avoid)
+        taxonomy = self.ingredient_repo.get_names_and_aliases(db) if selection.components else []
+        return MealSuggestion(selection=selection, recipe=None, avoid=avoid, taxonomy=taxonomy)
 
     def write(self, plan: MealSuggestion) -> MealSuggestion:
-        """The model half: no database access. An empty selection returns the plan unchanged."""
+        """The model half: no database access. An empty selection returns the plan unchanged.
+
+        The recipe names its ingredients with taxonomy names; any it writes as an alias are renamed after.
+        """
         if not plan.selection.components:
             return plan
+        names = [name for name, _ in plan.taxonomy]
+        recipe = self.generator.generate(plan.selection, plan.avoid, names=names)
         return MealSuggestion(
-            selection=plan.selection, recipe=self.generator.generate(plan.selection, plan.avoid), avoid=plan.avoid
+            selection=plan.selection,
+            recipe=use_taxonomy_names(recipe, plan.taxonomy),
+            avoid=plan.avoid,
+            taxonomy=plan.taxonomy,
         )
 
     def _components(self, db: Session, username: str, excluded: set[str]) -> list[SelectorComponent]:

@@ -32,7 +32,7 @@ def no_recipe_model(monkeypatch):
     """These tests apply real nights. Meal choice may run afterwards; it must not call Gemini."""
     monkeypatch.setattr(
         "services.meal_choice_service.RecipeGenerator.generate",
-        lambda self, selection, avoid: Recipe(
+        lambda self, selection, avoid, names=(): Recipe(
             title="Test dinner",
             ingredients=[RecipeIngredient(name="rice", quantity="1 cup")],
             steps=["Cook."],

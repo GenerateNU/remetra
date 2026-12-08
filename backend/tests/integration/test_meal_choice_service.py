@@ -119,6 +119,30 @@ def test_avoid_label_drops_that_component(db_session):
     assert service.generator.generate.call_args.args[1] == ["Shellfish"]
 
 
+def test_the_recipe_is_written_with_taxonomy_names(db_session):
+    """The prompt gets the taxonomy's names, and an alias in the reply is renamed so the nightly update counts it."""
+    load_components(db_session)
+    db_session.add(Ingredient(slug="meal_garlic", canonical_name="meal garlic", aliases=["meal garlic cloves"]))
+    db_session.flush()
+    token = _ready(db_session)
+    try:
+        service = MealChoiceService()
+        service.generator.generate = MagicMock(
+            return_value=Recipe(
+                title="Garlic rice",
+                ingredients=[RecipeIngredient(name="Meal garlic cloves", quantity="2, minced")],
+                steps=["Cook."],
+                servings=1,
+            )
+        )
+        suggestion = service.suggest(db_session, USERNAME, AS_OF)
+    finally:
+        current_username.reset(token)
+
+    assert "meal garlic" in service.generator.generate.call_args.kwargs["names"]
+    assert [(i.name, i.quantity) for i in suggestion.recipe.ingredients] == [("meal garlic", "2, minced")]
+
+
 def test_intense_symptom_selects_rest(db_session):
     """Intensity 8 in the past 24 hours selects rest. A symptom exactly 24 hours earlier does not count."""
     token = _ready(db_session)

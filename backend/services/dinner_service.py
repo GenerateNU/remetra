@@ -3,6 +3,8 @@
 The nightly job writes a user's dinner right after their model update. Asking before one exists (a new user on
 their first day, or after the recipe model failed) answers "not ready" and writes one in the background.
 The meal type stays on the server: the app never says what a dinner is testing.
+
+Every recipe is checked against what the user avoids before it is stored (avoided_foods, recipe_problems).
 """
 
 import datetime as dt
@@ -17,7 +19,9 @@ from auth_context import current_username, system_access
 from database import SessionLocal
 from local_day import to_local_date, user_zone
 from models.daily_dinner import EXCLUDED, FAILED, FINISHED, READY
+from models.user_ingredient import IngredientPreference
 from repositories.daily_dinner_repository import DailyDinnerRepository
+from repositories.user_ingredient_repository import UserIngredientRepository
 from repositories.user_repository import UserRepository
 from schemas.dinner import DinnerRecipe, KitchenSwap, NoDinnerReason, TonightsDinnerResponse
 from schemas.recipe import Recipe
@@ -29,6 +33,30 @@ logger = logging.getLogger(__name__)
 
 # A dinner left pending or failed for this long is written again on the next request.
 RETRY_AFTER = timedelta(minutes=15)
+
+# Recipes written before giving up on the day when each one contains something the user avoids
+MAX_RECIPE_ATTEMPTS = 3
+
+
+class UnsafeRecipeError(Exception):
+    """Every recipe written contained something the user avoids, or a food that could not be checked."""
+
+
+def recipe_problems(recipe: Recipe, known: set[str], avoided: frozenset[str]) -> list[str]:
+    """The recipe's ingredients the user must not be served, each with why. Empty means the recipe is safe.
+
+    `avoided` holds the lower-cased taxonomy names of every food the user avoids (choosing a group in onboarding
+    saves each food in it). `known` is every taxonomy name, lower-cased: a food outside it can't be checked, so it
+    fails too.
+    """
+    problems = []
+    for ingredient in recipe.ingredients:
+        name = ingredient.name.strip().lower()
+        if name not in known:
+            problems.append(f"{ingredient.name} (not in the food list, so it can't be checked)")
+        elif name in avoided:
+            problems.append(f"{ingredient.name} (avoided)")
+    return problems
 
 
 @dataclass(frozen=True)
@@ -59,10 +87,13 @@ KITCHEN_SWAPS = (
 )
 
 
-def kitchen_swaps(recipe: Recipe, keep: Optional[str] = None) -> list[KitchenSwap]:
+def kitchen_swaps(
+    recipe: Recipe, keep: Optional[str] = None, avoided: frozenset[str] = frozenset()
+) -> list[KitchenSwap]:
     """The swaps for this recipe's ingredients, at most one per ingredient, in recipe order.
 
     `keep` is a component slug the dinner must keep (a re-check target): swaps that take it out are left off.
+    A swap to a food in `avoided` (lower-cased names) is never offered.
     """
     swaps = []
     for ingredient in recipe.ingredients:
@@ -72,6 +103,7 @@ def kitchen_swaps(recipe: Recipe, keep: Optional[str] = None) -> list[KitchenSwa
                 rule
                 for rule in KITCHEN_SWAPS
                 if rule.removes != keep
+                and rule.swap.lower() not in avoided
                 and any(word in name for word in rule.matches)
                 and not any(word in name for word in rule.already)
             ),
@@ -98,6 +130,7 @@ class DinnerService:
         self.user_repo = UserRepository()
         self.meals = MealChoiceService()
         self.onboarding = OnboardingService()
+        self.user_ingredients = UserIngredientRepository()
 
     def tonight(self, db: Session, username: str, now: datetime) -> tuple[TonightsDinnerResponse, bool]:
         """Today's dinner on the user's stored clock, and whether the caller should write it now.
@@ -119,8 +152,9 @@ class DinnerService:
     def make_dinner(self, db: Session, username: str, day: dt.date, as_of: datetime) -> Optional[MealSuggestion]:
         """Choose and write the dinner for `day` from the 24 hours ending at as_of, and store it.
 
-        Returns None, without calling the model, when the day already has a finished dinner. On a failure the day
-        is stored as failed, so a later request tries again, and the error is raised.
+        Returns None, without calling the model, when the day already has a finished dinner. A recipe with anything
+        the user avoids is written again, up to MAX_RECIPE_ATTEMPTS times. On a failure, including no safe recipe,
+        the day is stored as failed, so a later request tries again, and the error is raised.
         Callers must wrap it in auth_context.system_access().
         """
         try:
@@ -128,8 +162,9 @@ class DinnerService:
             if existing is not None and existing.status in FINISHED:
                 return None
             plan = self.meals.plan(db, username, as_of)
+            avoided = self.avoided_foods(db, username)
             db.commit()  # plan only read: end the transaction so no connection is held during the model call
-            suggestion = self.meals.write(plan)
+            suggestion = self._write_safe(username, plan, avoided)
         except Exception:
             db.rollback()  # a failed read leaves the transaction aborted
             self._record_failure(db, username, day, as_of)
@@ -140,10 +175,40 @@ class DinnerService:
         else:
             recipe = DinnerRecipe(
                 **suggestion.recipe.model_dump(),
-                swaps=kitchen_swaps(suggestion.recipe, keep=_target_slug(suggestion.selection)),
+                swaps=kitchen_swaps(suggestion.recipe, keep=_target_slug(suggestion.selection), avoided=avoided),
             )
             self.repo.save(db, username, day, READY, as_of, meal_type=meal_type, recipe=recipe.model_dump(mode="json"))
         return suggestion
+
+    def avoided_foods(self, db: Session, username: str) -> frozenset[str]:
+        """The lower-cased taxonomy names of every food the user avoids, allergies included.
+
+        Onboarding asks which avoided foods are allergies but saves only the names, so every avoided food is
+        treated as one.
+        """
+        return frozenset(
+            ingredient.canonical_name.lower()
+            for preference, ingredient in self.user_ingredients.get_with_ingredients(db, username)
+            if preference == IngredientPreference.AVOID
+        )
+
+    def _write_safe(self, username: str, plan: MealSuggestion, avoided: frozenset[str]) -> MealSuggestion:
+        """Write the recipe, writing it again while it contains anything the user avoids.
+
+        A user who avoids nothing isn't checked. Raises UnsafeRecipeError when no attempt is safe.
+        """
+        for attempt in range(1, MAX_RECIPE_ATTEMPTS + 1):
+            suggestion = self.meals.write(plan)
+            if suggestion.recipe is None or not avoided:
+                return suggestion
+            known = {name.lower() for name, _ in suggestion.taxonomy}
+            problems = recipe_problems(suggestion.recipe, known, avoided)
+            if not problems:
+                return suggestion
+            logger.warning(
+                "recipe %d of %d for %s rejected: %s", attempt, MAX_RECIPE_ATTEMPTS, username, "; ".join(problems)
+            )
+        raise UnsafeRecipeError(f"No recipe without avoided foods after {MAX_RECIPE_ATTEMPTS} tries")
 
     def _record_failure(self, db: Session, username: str, day: dt.date, at: datetime) -> None:
         """Store the day as failed. Logged, not raised, so the original error is the one the caller sees."""

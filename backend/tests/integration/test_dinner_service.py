@@ -12,14 +12,26 @@ from sqlalchemy.orm import Session
 
 from auth_context import current_username, system_access
 from local_day import DEFAULT_ZONE, to_local_date
+from models.component import Component
 from models.daily_dinner import EXCLUDED, FAILED, PENDING, READY, DailyDinner
+from models.ingredient import Ingredient
+from models.ingredient_component import IngredientComponent
 from models.user import User
+from models.user_ingredient import IngredientPreference, UserIngredient
 from repositories.daily_dinner_repository import DailyDinnerRepository
 from schemas.recipe import Recipe, RecipeIngredient
-from services.dinner_service import RETRY_AFTER, DinnerService, make_dinner_in_background
+from schemas.user import UserIngredientLabelsUpdate
+from services.dinner_service import (
+    MAX_RECIPE_ATTEMPTS,
+    RETRY_AFTER,
+    DinnerService,
+    UnsafeRecipeError,
+    make_dinner_in_background,
+)
 from services.meal_choice_service import MealSuggestion
 from services.meal_selector import MealSelection, MealType
 from services.recipe_generator import RecipeError
+from services.user_ingredient_service import UserIngredientService
 from tests.taxonomy import load_components
 
 NOW = datetime(2026, 12, 3, 23, 30, tzinfo=timezone.utc)  # 6:30 pm in New York
@@ -255,7 +267,7 @@ def test_background_writer_seeds_a_new_user_then_writes_their_first_dinner(db_se
     """A user who just onboarded has no model state yet; the background writer seeds it before choosing."""
     load_components(db_session)
     _user(db_session)
-    monkeypatch.setattr("services.meal_choice_service.RecipeGenerator.generate", lambda self, s, a: _recipe())
+    monkeypatch.setattr("services.meal_choice_service.RecipeGenerator.generate", lambda self, s, a, names=(): _recipe())
     signed_in = current_username.set("someone-else")
 
     try:
@@ -271,6 +283,101 @@ def test_background_writer_logs_instead_of_raising(own_db, caplog):
     make_dinner_in_background("nobody", DAY, NOW, session_factory=lambda: own_db)
 
     assert "tonight's dinner failed for nobody" in caplog.text
+
+
+# --- allergy check ---
+
+
+def _food(db, name, components=()):
+    """A taxonomy food, with (component slug, level) pairs."""
+    food = Ingredient(slug=name.replace(" ", "_"), canonical_name=name)
+    db.add(food)
+    db.flush()
+    for slug, level in components:
+        component_id = db.query(Component.id).filter(Component.slug == slug).scalar()
+        db.add(
+            IngredientComponent(
+                ingredient_id=food.id, component_id=component_id, concentration_level=level, confidence="high"
+            )
+        )
+    db.flush()
+    return food
+
+
+def _dish(*names):
+    return Recipe(
+        title=" and ".join(names),
+        ingredients=[RecipeIngredient(name=name, quantity="1 cup") for name in names],
+        steps=["Cook."],
+        servings=1,
+    )
+
+
+def _avoiding(db):
+    """An onboarded user who avoids peanuts, with a few taxonomy foods to cook with."""
+    service = _seeded(db)
+    _food(db, "dinner rice")
+    _food(db, "dinner greens")
+    peanuts = _food(db, "dinner peanuts", [("peanut", 3)])
+    db.add(UserIngredient(username=USERNAME, ingredient_id=peanuts.id, preference=IngredientPreference.AVOID))
+    db.flush()
+    return service
+
+
+def test_a_recipe_with_an_avoided_food_is_written_again(db_session, caplog):
+    service = _avoiding(db_session)
+    service.meals.generator.generate = MagicMock(
+        side_effect=[_dish("dinner rice", "dinner peanuts"), _dish("dinner rice", "dinner greens")]
+    )
+
+    with system_access():
+        service.make_dinner(db_session, USERNAME, DAY, NOW)
+
+    stored = DailyDinnerRepository().get(db_session, USERNAME, DAY)
+    assert stored.status == READY
+    assert [i["name"] for i in stored.recipe["ingredients"]] == ["dinner rice", "dinner greens"]
+    assert service.meals.generator.generate.call_count == 2
+    assert "dinner peanuts (avoided)" in caplog.text
+
+
+def test_foods_avoided_through_an_onboarding_group_are_caught(db_session):
+    """Avoiding Gluten in onboarding saves each gluten food, so a recipe with one is written again."""
+    service = _seeded(db_session)
+    _food(db_session, "dinner rice")
+    _food(db_session, "dinner noodles", [("gluten", 3)])
+    UserIngredientService().replace_from_labels(db_session, USERNAME, UserIngredientLabelsUpdate(avoid=["Gluten"]))
+    service.meals.generator.generate = MagicMock(
+        side_effect=[_dish("dinner rice", "dinner noodles"), _dish("dinner rice")]
+    )
+
+    with system_access():
+        service.make_dinner(db_session, USERNAME, DAY, NOW)
+
+    stored = DailyDinnerRepository().get(db_session, USERNAME, DAY)
+    assert [i["name"] for i in stored.recipe["ingredients"]] == ["dinner rice"]
+
+
+def test_no_safe_recipe_stores_the_day_as_failed(db_session, own_db):
+    """A food the taxonomy doesn't know can't be checked, so for someone who avoids foods it never passes."""
+    service = _avoiding(db_session)
+    service.meals.generator.generate = MagicMock(return_value=_dish("dinner rice", "pesto"))
+
+    with system_access(), pytest.raises(UnsafeRecipeError):
+        service.make_dinner(own_db, USERNAME, DAY, NOW)
+
+    assert service.meals.generator.generate.call_count == MAX_RECIPE_ATTEMPTS
+    assert DailyDinnerRepository().get(own_db, USERNAME, DAY).status == FAILED
+
+
+def test_someone_who_avoids_nothing_is_not_checked(db_session):
+    service = _seeded(db_session)
+    service.meals.generator.generate = MagicMock(return_value=_dish("pesto"))
+
+    with system_access():
+        service.make_dinner(db_session, USERNAME, DAY, NOW)
+
+    assert service.meals.generator.generate.call_count == 1
+    assert DailyDinnerRepository().get(db_session, USERNAME, DAY).status == READY
 
 
 # --- route ---
