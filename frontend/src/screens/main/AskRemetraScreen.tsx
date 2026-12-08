@@ -22,6 +22,7 @@ import type { MainStackParamList } from '../../navigation/stacks/MainStack';
 import { useAuthStore } from '../../store/useAuthStore';
 import { draftIngredients, useChatStore } from '../../store/useChatStore';
 import type { ThreadItem } from '../../types/chat';
+import { mealOfDay } from '../../utils/todayHub';
 
 type DraftEdit =
   | { kind: 'food'; id: string; prefill: FoodPrefill }
@@ -190,6 +191,8 @@ export function AskRemetraScreen() {
           if (editing.kind === 'food' && logged.type === 'food') {
             markDraftSaved(editing.id, {
               food: logged.name,
+              // The time may have changed in the form, so the meal label follows it
+              meal: mealOfDay(logged.timestamp),
               loggedAt: logged.timestamp.toISOString(),
               ingredients: logged.ingredients,
             });

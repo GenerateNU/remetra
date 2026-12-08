@@ -125,15 +125,16 @@ describe('useChatStore', () => {
 
     useChatStore.getState().markDraftSaved('draft-1', {
       food: 'Turkey wrap',
-      loggedAt: '2026-10-20T17:30:00.000Z',
+      meal: 'Dinner',
+      loggedAt: '2026-10-20T23:30:00.000Z',
       ingredients: ['turkey', 'tortilla'],
     });
 
     expect(lastCard().card).toMatchObject({
       type: 'draft_food',
       food: 'Turkey wrap',
-      meal: 'Lunch',
-      loggedAt: '2026-10-20T17:30:00.000Z',
+      meal: 'Dinner',
+      loggedAt: '2026-10-20T23:30:00.000Z',
       ingredients: ['turkey', 'tortilla'],
       status: 'saved',
     });

@@ -97,7 +97,10 @@ interface ChatState {
   start: (entry?: AskEntry) => void;
   send: (text: string, marker?: ThreadMarker) => Promise<void>;
   saveDraft: (id: string) => Promise<void>;
-  markDraftSaved: (id: string, logged?: { food: string; loggedAt: string; ingredients: string[] }) => void;
+  markDraftSaved: (
+    id: string,
+    logged?: { food: string; meal: string; loggedAt: string; ingredients: string[] }
+  ) => void;
   saveSymptom: (id: string) => Promise<void>;
   markSymptomSaved: (
     id: string,
