@@ -81,7 +81,10 @@ Router → Service → Repository → Database
 - `FoodResponse` and `FoodLogResponse` use `model_config = ConfigDict(from_attributes=True)`
 
 **Auth:**
-- JWT bearer tokens via `OAuth2PasswordBearer`; `get_current_user()` dependency at `backend/routers/auth.py`
+- Clerk handles sign-up, login, email verification and password reset; the backend issues no tokens of its own
+- `get_current_user()` dependency at `backend/routers/auth.py` verifies the Clerk session token (`Authorization: Bearer`, via `clerk_backend_api`) and resolves or creates the local user by Clerk user id (`AuthService.resolve_user`)
+- Config: `CLERK_SECRET_KEY` (required), `CLERK_JWT_KEY` and `CLERK_AUTHORIZED_PARTIES` (optional) — see `clerk_auth_options()` in `services/auth_service.py`
+- `backend/auth_context.py` sets `current_username` per request; session events hide other users' rows and stamp new rows with the current user (`system_access()` opts out, e.g. for seed scripts and the nightly runner)
 - `LoggingMiddleware` at `backend/middleware/logging_middleware.py` logs all requests/responses to `app.log`
 - CORS is open (all origins) — configured in `backend/main.py`
 
@@ -121,18 +124,18 @@ Screen (View) → Zustand Store / Local State → API Service → Backend
 
 - **Screens** (`frontend/src/screens/`) — UI rendering; local state via `useState`/`useCallback`
 - **API** (`frontend/src/api/`) — Axios client and typed service classes (e.g. `foodService.createFood()`)
-- **Store** (`frontend/src/store/`) — Zustand global state (auth tokens, user info); `useAuthStore` is persisted via AsyncStorage
+- **Store** (`frontend/src/store/`) — Zustand global state (signed-in state, user profile, onboarding status); `useAuthStore` is persisted via AsyncStorage
 - **Components** (`frontend/src/components/`) — reusable UI
-- Bearer token interceptor wires the auth store to all API calls (`frontend/src/api/client.ts`)
+- **Auth** (`frontend/src/auth/`, `frontend/src/screens/auth/`) — Clerk (`@clerk/expo`); `ClerkSessionBridge` registers Clerk's token getter, and the Axios request interceptor attaches the Clerk session token to every API call (`frontend/src/api/client.ts`)
 
 ### Testing
 
 **Backend test fixtures** (`backend/conftest.py`):
 - `db_session` — transactional isolation per test (rolls back after each test)
 - `test_client` — FastAPI `TestClient` with `get_db` overridden to use `db_session`
-- `authenticated_user` — creates a real user + JWT token; use this for auth-protected endpoints
+- `authenticated_user` — creates a real local user and overrides `get_current_user` so auth-protected endpoints work without calling Clerk
 - `sample_food_data`, `sample_symptom_data` — standard test data builders
-- Bcrypt rounds are reduced to 4 in tests (vs 12 in prod) for speed
+- Gemini is replaced by a fake in tests (`tests/fake_gemini.py`); the live chat eval suite in `tests/live` only runs with `RUN_LIVE_CHAT_EVAL=1`
 
 Coverage is measured only on `services/`, `repositories/`, and `main.py` (routers excluded). Threshold is 90%.
 
