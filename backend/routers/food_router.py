@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from database import get_db
+from routers.ai_consent import require_ai_consent
 from routers.auth import get_current_user
 from schemas.food import FoodCreate, FoodResponse, FoodSuggestionRequest
 from schemas.tag import SuggestedTagsAndIngredientsResponse
@@ -29,7 +30,11 @@ async def create_food(
 
 
 # suggest ingredients and trigger buckets — must be above /{food_id} to avoid route clash
-@router.post("/suggestions", response_model=SuggestedTagsAndIngredientsResponse)
+@router.post(
+    "/suggestions",
+    response_model=SuggestedTagsAndIngredientsResponse,
+    dependencies=[Depends(require_ai_consent)],
+)
 async def suggest_tags(
     body: FoodSuggestionRequest,
     db: Session = Depends(get_db),

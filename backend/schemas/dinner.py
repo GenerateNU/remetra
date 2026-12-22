@@ -30,6 +30,7 @@ class NoDinnerReason(StrEnum):
 
     EXCLUDED = "excluded"  # nothing fits: every component is excluded or a confirmed trigger
     NOT_READY = "not_ready"  # not written yet, or the recipe model failed; ask again later
+    NO_AI_CONSENT = "no_ai_consent"  # recipes are written by Gemini and the user hasn't agreed to that
 
 
 class TonightsDinnerResponse(BaseModel):

@@ -4,12 +4,15 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from database import get_db
+from routers.ai_consent import require_ai_consent
 from routers.auth import get_current_user
 from schemas.user import UserResponse
 from schemas.voice import VoiceParseResponse
 from services.voice_parse_service import VoiceParseError, VoiceParseService
 
-router = APIRouter(prefix="/voice", tags=["Voices"], dependencies=[Depends(get_current_user)])
+router = APIRouter(
+    prefix="/voice", tags=["Voices"], dependencies=[Depends(get_current_user), Depends(require_ai_consent)]
+)
 
 
 @router.post("/parse", response_model=VoiceParseResponse)

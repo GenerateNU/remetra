@@ -28,8 +28,8 @@ export interface DinnerRecipe {
   swaps?: KitchenSwap[];
 }
 
-/** Why there's no recipe: nothing fits today (excluded), or it isn't written yet (not_ready). */
-export type NoDinnerReason = 'excluded' | 'not_ready';
+/** Why there's no recipe: nothing fits today (excluded), it isn't written yet (not_ready), or the user hasn't agreed to the AI features (no_ai_consent). */
+export type NoDinnerReason = 'excluded' | 'not_ready' | 'no_ai_consent';
 
 /** What GET /dinner/tonight returns. `recipe` is null exactly when `reason` is set. */
 export interface TonightsDinnerResponse {
