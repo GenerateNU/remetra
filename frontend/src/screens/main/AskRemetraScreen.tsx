@@ -94,6 +94,9 @@ export function AskRemetraScreen() {
 
   const waitingForWeekly = entry === 'weekly_update' && items.length === 0;
   const isStart = items.length === 0 && !waitingForWeekly;
+  // The greeting and starter chips stay at the top of a normal chat so a user can go back and pick
+  // another; a chat opened from the weekly update starts with that update instead.
+  const showStarters = entry !== 'weekly_update';
   const hasUser = items.some((item) => item.type === 'user');
 
   const renderItem = (item: ThreadItem) => {
@@ -151,11 +154,10 @@ export function AskRemetraScreen() {
           keyboardDismissMode="interactive"
           onContentSizeChange={() => !isStart && scrollRef.current?.scrollToEnd({ animated: true })}
         >
-          {isStart ? (
+          {showStarters && (
             <AskStart name={firstName} onSend={(text) => void send(text)} disabled={isReplying} />
-          ) : (
-            items.map(renderItem)
           )}
+          {items.map(renderItem)}
           {(isReplying || waitingForWeekly) && <TypingBubble />}
         </ScrollView>
         <View className="gap-2 px-2 pt-2" style={{ paddingBottom: Math.max(insets.bottom, 8) }}>
