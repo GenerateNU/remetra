@@ -1,15 +1,27 @@
 """Integration tests for Clerk."""
 
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
+from models.food import Food
+from models.food_log import FoodLog
+from models.symptom import Symptom
+from models.symptom_log import SymptomLog
 from models.user import User
 from repositories.user_repository import UserRepository
 from schemas.user import UserUpdate
-from services.auth_service import AuthService, clerk_auth_options, fetch_clerk_profile, profile_from_clerk_user
+from services.auth_service import (
+    AuthService,
+    clerk_auth_options,
+    delete_clerk_user,
+    fetch_clerk_profile,
+    profile_from_clerk_user,
+)
 
 
 def _clerk_user(username="ada", email="ada@example.com", primary_id="em_1"):
@@ -364,3 +376,148 @@ class TestTimezone:
 
         assert "timezone" in response.json()
         assert response.json()["timezone"] is None
+
+
+class _DeletingClerk:
+    """Fake Clerk client that records deleted user ids, or raises the given error."""
+
+    deleted: list[str] = []
+    error: Exception | None = None
+
+    def __init__(self, bearer_auth):
+        self.users = self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def delete(self, user_id):
+        if _DeletingClerk.error is not None:
+            raise _DeletingClerk.error
+        _DeletingClerk.deleted.append(user_id)
+
+
+@pytest.fixture
+def fake_clerk(monkeypatch):
+    monkeypatch.setenv("CLERK_SECRET_KEY", "sk_test")
+    _DeletingClerk.deleted = []
+    _DeletingClerk.error = None
+    monkeypatch.setattr("services.auth_service.Clerk", _DeletingClerk)
+    return _DeletingClerk
+
+
+def _count(db_session, table, username):
+    return db_session.execute(
+        text(f"SELECT count(*) FROM {table} WHERE username = :u"),
+        {"u": username},
+    ).scalar_one()
+
+
+class TestDeleteAccount:
+    """DELETE /auth/me removes the user, everything they own and their Clerk login."""
+
+    def test_delete_me_removes_user_and_owned_rows(self, test_client, db_session, authenticated_user, fake_clerk):
+        username = authenticated_user["username"]
+        food = Food(name="toast", username=username)
+        symptom = Symptom(name="bloating", location="stomach", sensation="bloating", username=username)
+        db_session.add_all([food, symptom])
+        db_session.flush()
+        db_session.add_all(
+            [
+                FoodLog(food_id=food.id, username=username, timestamp=datetime.now(timezone.utc)),
+                SymptomLog(symptom_id=symptom.id, username=username, intensity=4, timestamp=datetime.now(timezone.utc)),
+            ]
+        )
+        db_session.commit()
+
+        response = test_client.delete("/auth/me")
+
+        assert response.status_code == 204
+        db_session.expire_all()
+        assert db_session.get(User, username) is None
+        for table in ("foods", "food_logs", "symptoms", "symptom_logs"):
+            assert _count(db_session, table, username) == 0, table
+        assert fake_clerk.deleted == [authenticated_user["clerk_user_id"]]
+
+    def test_delete_me_leaves_other_users(self, test_client, db_session, authenticated_user, fake_clerk):
+        UserRepository().create(db_session, username="other", email="other@example.com")
+
+        response = test_client.delete("/auth/me")
+
+        assert response.status_code == 204
+        assert db_session.get(User, "other") is not None
+
+    def test_delete_me_treats_missing_clerk_user_as_deleted(
+        self, test_client, db_session, authenticated_user, fake_clerk
+    ):
+        fake_clerk.error = _clerk_error(404)
+
+        response = test_client.delete("/auth/me")
+
+        assert response.status_code == 204
+        assert db_session.get(User, authenticated_user["username"]) is None
+
+    def test_delete_me_reports_clerk_failure(self, test_client, db_session, authenticated_user, fake_clerk):
+        fake_clerk.error = _clerk_error(500)
+
+        response = test_client.delete("/auth/me")
+
+        assert response.status_code == 502
+        # Local data is already gone; a retry re-provisions an empty row and calls Clerk again.
+        assert db_session.get(User, authenticated_user["username"]) is None
+
+    def test_delete_me_requires_auth(self, test_client):
+        response = test_client.delete("/auth/me")
+
+        assert response.status_code == 401
+
+    def test_delete_account_unknown_user(self, db_session, fake_clerk):
+        with pytest.raises(HTTPException) as exc_info:
+            AuthService().delete_account(db_session, "ghost")
+
+        assert exc_info.value.status_code == 404
+        assert fake_clerk.deleted == []
+
+    def test_delete_account_skips_clerk_without_clerk_id(self, db_session, fake_clerk):
+        UserRepository().create(db_session, username="local", email="local@example.com")
+
+        AuthService().delete_account(db_session, "local")
+
+        assert db_session.get(User, "local") is None
+        assert fake_clerk.deleted == []
+
+    def test_delete_clerk_user_requires_secret(self, monkeypatch):
+        monkeypatch.delenv("CLERK_SECRET_KEY", raising=False)
+
+        with pytest.raises(HTTPException) as exc_info:
+            delete_clerk_user("user_clerk_1")
+
+        assert exc_info.value.status_code == 500
+
+    def test_delete_clerk_user_reads_raw_response_status(self, fake_clerk):
+        error = RuntimeError("not found")
+        error.raw_response = SimpleNamespace(status_code=404)
+        fake_clerk.error = error
+
+        delete_clerk_user("user_clerk_1")
+
+    def test_repository_delete_missing_user(self, db_session):
+        assert UserRepository().delete(db_session, "ghost") is False
+
+    def test_repository_delete_rolls_back_on_error(self, db_session, monkeypatch):
+        UserRepository().create(db_session, username="ada", email="ada@example.com")
+
+        def fail():
+            raise RuntimeError("db down")
+
+        monkeypatch.setattr(db_session, "commit", fail)
+        with pytest.raises(RuntimeError):
+            UserRepository().delete(db_session, "ada")
+
+
+def _clerk_error(code):
+    error = RuntimeError(f"clerk {code}")
+    error.status_code = code
+    return error

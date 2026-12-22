@@ -42,4 +42,14 @@ export const authService = {
       throw new ApiError(err.response?.data?.detail ?? 'Failed to update profile');
     }
   },
+
+  // DELETE /auth/me -> delete_me(): deletes all the user's data and their Clerk account.
+  // Sign out locally afterwards; the Clerk session is no longer valid.
+  async deleteAccount(): Promise<void> {
+    try {
+      await apiClient.delete('/auth/me');
+    } catch (err: any) {
+      throw new ApiError(err.response?.data?.detail ?? 'Failed to delete account');
+    }
+  },
 };

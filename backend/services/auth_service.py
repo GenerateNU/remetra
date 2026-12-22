@@ -72,6 +72,48 @@ class AuthService:
         updated_user = self.user_repo.update_user(db, username, user_update)
         return UserResponse.model_validate(updated_user)
 
+    def delete_account(self, db: Session, username: str) -> None:
+        """Delete the user's data, then their Clerk account.
+
+        Local data goes first. If Clerk then fails, the user is still signed in,
+        so a retry re-provisions an empty row, deletes it and calls Clerk again.
+        """
+        user = self.user_repo.get_by_username(db, username)
+        if not user:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        clerk_user_id = user.clerk_user_id
+        self.user_repo.delete(db, username)
+        if clerk_user_id:
+            delete_clerk_user(clerk_user_id)
+
+
+def delete_clerk_user(clerk_user_id: str) -> None:
+    """Delete a Clerk user. A user Clerk no longer has counts as deleted."""
+    secret = os.getenv("CLERK_SECRET_KEY")
+    if not secret:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="CLERK_SECRET_KEY is not configured",
+        )
+
+    try:
+        with Clerk(bearer_auth=secret) as clerk:
+            clerk.users.delete(user_id=clerk_user_id)
+    except Exception as exc:
+        if _status_code(exc) == status.HTTP_404_NOT_FOUND:
+            return
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not delete Clerk user",
+        ) from exc
+
+
+def _status_code(exc: Exception) -> Optional[int]:
+    code = getattr(exc, "status_code", None)
+    if code is None:
+        code = getattr(getattr(exc, "raw_response", None), "status_code", None)
+    return code
+
 
 def fetch_clerk_profile(clerk_user_id: str) -> tuple[str, str]:
     """Load username and primary email for a Clerk user. Called once per new account."""

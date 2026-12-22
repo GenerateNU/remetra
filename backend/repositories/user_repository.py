@@ -88,6 +88,29 @@ class UserRepository:
             db.rollback()
             raise
 
+    def delete(self, db: Session, username: str) -> bool:
+        """
+        Delete a user. Their rows in every user-owned table go with them
+        through the ON DELETE CASCADE foreign keys on users.username.
+
+        Args:
+            db: SQLAlchemy database session
+            username: The username of the user to delete
+
+        Returns:
+            bool: True if a user was deleted, False if none matched
+        """
+        user = self.get_by_username(db, username)
+        if not user:
+            return False
+        try:
+            db.delete(user)
+            db.commit()
+            return True
+        except Exception:
+            db.rollback()
+            raise
+
     def update_user(self, db: Session, username: str, user_update: UserUpdate) -> User:
         """
         Update an existing user's information.
