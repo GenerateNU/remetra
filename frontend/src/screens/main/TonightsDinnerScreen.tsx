@@ -14,6 +14,7 @@ import { DinnerSwapSheet } from '../../components/today/DinnerSwapSheet';
 import { LargeButton } from '../../components/today/TodayParts';
 import { useTonightsDinner } from '../../hooks/useTonightsDinner';
 import { useAppNavigation } from '../../navigation/hooks';
+import { useAiConsentStore } from '../../store/aiConsentStore';
 import { useDinnerStore } from '../../store/dinnerStore';
 import { colors as palette } from '../../theme/palette';
 import { swapLines } from '../../utils/dinner';
@@ -39,6 +40,7 @@ export function TonightsDinnerScreen() {
   const { width } = useWindowDimensions();
   const { dinner, reason, loading, error, day, reload } = useTonightsDinner();
   const setSwap = useDinnerStore((s) => s.setSwap);
+  const openAiConsent = useAiConsentStore((s) => s.open);
   const [swapping, setSwapping] = useState(false);
 
   // Straight after onboarding there's nothing underneath, so leaving opens the tabs
@@ -71,6 +73,19 @@ export function TonightsDinnerScreen() {
     return (
       <View style={ui.centered}>
         <ActivityIndicator size="large" color={colors.textTertiary} accessibilityLabel="Loading tonight’s dinner" />
+        {back}
+      </View>
+    );
+  }
+
+  if (!dinner && reason === 'no_ai_consent') {
+    return (
+      <View style={ui.centered}>
+        <Text style={[type.titleMedium, { textAlign: 'center' }]}>Dinner ideas use AI</Text>
+        <Text style={[type.body, { color: colors.textSecondary, textAlign: 'center' }]}>
+          Turn on AI features and we’ll put together an idea for tonight.
+        </Text>
+        <LargeButton label="Turn on AI features" type="ghost" className="mt-2" onPress={openAiConsent} />
         {back}
       </View>
     );

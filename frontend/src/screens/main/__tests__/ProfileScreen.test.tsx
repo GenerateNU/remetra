@@ -52,6 +52,7 @@ beforeEach(() => {
       gender: 'Female',
       createdAt: '2026-10-07T14:00:00',
       timezone: 'America/New_York',
+      aiConsentAt: null,
     },
     refreshProfile: jest.fn().mockResolvedValue(undefined),
     logout: mockLogout,

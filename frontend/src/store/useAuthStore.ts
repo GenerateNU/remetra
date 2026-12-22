@@ -22,6 +22,7 @@ interface UserProfile {
   disease: string[];
   medication: string[];
   timezone: string | null;
+  aiConsentAt: string | null; // when they agreed to the AI features; null until they do
   createdAt: string | null; // when the account was made; shown as "Planted <date>" on Profile
 }
 
@@ -69,6 +70,7 @@ const initialUserProfile: UserProfile = {
   disease: [],
   medication: [],
   timezone: null,
+  aiConsentAt: null,
   createdAt: null,
 };
 
@@ -84,6 +86,7 @@ const mapMeToUser = (me: MeResponse): UserProfile => ({
   disease: me.disease ?? [],
   medication: me.medication ?? [],
   timezone: me.timezone ?? null,
+  aiConsentAt: me.ai_consent_at ?? null,
   createdAt: me.created_at ?? null,
 });
 

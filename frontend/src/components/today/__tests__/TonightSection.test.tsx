@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { ApiError } from '../../../api/client';
 import { SAMPLE_RECIPE } from '../../../api/__fixtures__/dinner';
 import { dinnerService } from '../../../api/dinner_service';
+import { useAiConsentStore } from '../../../store/aiConsentStore';
 import { useDinnerStore } from '../../../store/dinnerStore';
 import { toDayKey } from '../../../utils/dayKey';
 import { TonightSection } from '../TonightSection';
@@ -108,6 +109,22 @@ test('while the dinner is being written, it says so and Check again loads it', a
   fireEvent.press(screen.getByText('Check again'));
 
   expect(await screen.findByText(SAMPLE_RECIPE.title)).toBeTruthy();
+});
+
+test('without AI consent, it asks for it instead of waiting for a dinner', async () => {
+  jest.useFakeTimers();
+  useAiConsentStore.setState({ visible: false });
+  mockGet.mockResolvedValue({ date: today, recipe: null, reason: 'no_ai_consent' });
+  render(<TonightSection />);
+
+  expect(await screen.findByText('Dinner ideas use AI')).toBeTruthy();
+  expect(screen.queryByText('Tonight’s dinner is on its way')).toBeNull();
+  fireEvent.press(screen.getByText('Turn on AI features'));
+  expect(useAiConsentStore.getState().visible).toBe(true);
+
+  act(() => jest.advanceTimersByTime(10 * 60 * 1000));
+  expect(mockGet).toHaveBeenCalledTimes(1); // no rechecks while it waits on consent
+  jest.useRealTimers();
 });
 
 test('a failed load says so, and Try again loads it', async () => {

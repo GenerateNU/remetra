@@ -4,6 +4,7 @@ import Check from '../../assets/dinner/check.svg';
 import Lock from '../../assets/dinner/lock.svg';
 import { useTonightsDinner } from '../../hooks/useTonightsDinner';
 import { useAppNavigation } from '../../navigation/hooks';
+import { useAiConsentStore } from '../../store/aiConsentStore';
 import { useDinnerStore } from '../../store/dinnerStore';
 import { appliedSwaps, madeLabel } from '../../utils/dinner';
 import { DinnerCard } from '../DinnerCard';
@@ -45,6 +46,7 @@ function Strong({ children }: { children: string }) {
  */
 export function TonightSection() {
   const navigation = useAppNavigation();
+  const openAiConsent = useAiConsentStore((s) => s.open);
   const { dinner, reason, loading, error, day, reload } = useTonightsDinner();
   const setNotTonight = useDinnerStore((s) => s.setNotTonight);
   const setSwap = useDinnerStore((s) => s.setSwap);
@@ -114,6 +116,19 @@ export function TonightSection() {
           <Strong>Couldn’t load tonight’s dinner</Strong>
           <Body>{error}</Body>
           <LargeButton label="Try again" type="ghost" onPress={reload} />
+        </Message>
+      </View>
+    );
+  }
+
+  if (!dinner && reason === 'no_ai_consent') {
+    return (
+      <View className="gap-4">
+        {stateHeader}
+        <Message>
+          <Strong>Dinner ideas use AI</Strong>
+          <Body>Turn on AI features and we’ll put together an idea for tonight.</Body>
+          <LargeButton label="Turn on AI features" type="ghost" onPress={openAiConsent} />
         </Message>
       </View>
     );

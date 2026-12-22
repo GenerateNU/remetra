@@ -1,4 +1,4 @@
-import { apiClient, ApiError } from './client';
+import { apiClient, ApiError, isAiConsentRequired } from './client';
 import { createMockChatEngine, SAFETY_CARD } from './mock_chat_engine';
 import type { ChatCard, ChatReply, ReplyBlock } from '../types/chat';
 
@@ -14,6 +14,7 @@ const ERROR_MESSAGES = {
   tooLong: 'That message is too long. Try asking in fewer words.',
   offline: 'I can’t reach Remetra right now. Check your connection and try again.',
   unavailable: 'Sorry, I couldn’t answer just now. Please try again in a moment.',
+  aiConsent: 'Ask Remetra uses AI. Agree to the AI features to start asking questions.',
 };
 
 interface ChatApiResponse {
@@ -121,6 +122,7 @@ export function toChatReply(data: ChatApiResponse): ChatReply {
 
 function toChatError(err: any): ApiError {
   const status: number | undefined = err.response?.status;
+  if (isAiConsentRequired(err)) return new ApiError(ERROR_MESSAGES.aiConsent);
   if (status === 401 || status === 403) return new ApiError(ERROR_MESSAGES.unauthorized);
   if (status === 422) return new ApiError(ERROR_MESSAGES.tooLong);
   if (!err.response) return new ApiError(ERROR_MESSAGES.offline);
