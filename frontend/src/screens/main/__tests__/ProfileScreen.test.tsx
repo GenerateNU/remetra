@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ProfileScreen } from '../ProfileScreen';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { useAiConsentStore } from '../../../store/aiConsentStore';
+import { authService } from '../../../api/auth_service';
 
 const mockNavigate = jest.fn();
 const mockLogout = jest.fn();
@@ -137,4 +139,67 @@ test('Date of birth and Gender open their editors', async () => {
 
   expect(mockNavigate).toHaveBeenCalledWith('EditDob');
   expect(mockNavigate).toHaveBeenCalledWith('EditGender');
+});
+
+describe('AI features toggle', () => {
+  const withdrawAiConsent = jest.spyOn(authService, 'withdrawAiConsent');
+
+  beforeEach(() => {
+    useAiConsentStore.setState({ visible: false, turnedOff: false });
+  });
+
+  test('is off until they agree, and turning it on shows what’s shared first', async () => {
+    render(<ProfileScreen />);
+    const toggle = await screen.findByRole('switch', { name: 'AI features' });
+
+    expect(toggle.props.accessibilityState.checked).toBe(false);
+    fireEvent.press(toggle);
+
+    expect(useAiConsentStore.getState().visible).toBe(true);
+  });
+
+  test('turning it off asks first, and Keep leaves it on', async () => {
+    useAuthStore.setState((s) => ({ user: { ...s.user, aiConsentAt: '2026-12-20T10:00:00Z' } }));
+    render(<ProfileScreen />);
+    const toggle = await screen.findByRole('switch', { name: 'AI features' });
+    expect(toggle.props.accessibilityState.checked).toBe(true);
+
+    fireEvent.press(toggle);
+    expect(screen.getByText('Turn off AI features?')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Keep AI features on'));
+
+    expect(withdrawAiConsent).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().user.aiConsentAt).toBe('2026-12-20T10:00:00Z');
+  });
+
+  test('Turn off withdraws consent and stops the launch prompt', async () => {
+    useAuthStore.setState((s) => ({ user: { ...s.user, aiConsentAt: '2026-12-20T10:00:00Z' } }));
+    withdrawAiConsent.mockResolvedValue({
+      username: 'Nicole',
+      email: 'a@b.c',
+      disease: ['Celiac disease', 'IBS'],
+      ai_consent_at: null,
+      created_at: '2026-10-07T14:00:00',
+    });
+    render(<ProfileScreen />);
+
+    fireEvent.press(await screen.findByRole('switch', { name: 'AI features' }));
+    fireEvent.press(screen.getByLabelText('Turn off'));
+
+    await waitFor(() => expect(useAuthStore.getState().user.aiConsentAt).toBeNull());
+    expect(useAiConsentStore.getState().turnedOff).toBe(true);
+  });
+
+  test('a failed turn-off says so and keeps it on', async () => {
+    useAuthStore.setState((s) => ({ user: { ...s.user, aiConsentAt: '2026-12-20T10:00:00Z' } }));
+    withdrawAiConsent.mockRejectedValue(new Error('offline'));
+    render(<ProfileScreen />);
+
+    fireEvent.press(await screen.findByRole('switch', { name: 'AI features' }));
+    fireEvent.press(screen.getByLabelText('Turn off'));
+
+    expect(await screen.findByText(/Couldn’t save your choice/)).toBeTruthy();
+    expect(useAuthStore.getState().user.aiConsentAt).toBe('2026-12-20T10:00:00Z');
+    expect(useAiConsentStore.getState().turnedOff).toBe(false);
+  });
 });

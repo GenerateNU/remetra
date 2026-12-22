@@ -7,15 +7,18 @@ import { ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
-import { Bell, Cake, Globe, Info, Leaf, Pill, Scale, TriangleAlert, User, Utensils, X } from 'lucide-react-native';
+import { Bell, Cake, Globe, Info, Leaf, Pill, Scale, Sparkles, TriangleAlert, User, Utensils, X } from 'lucide-react-native';
 import { Card, LargeTopBar, ListRow, PillButton, SectionTitle, Sky } from '../../components/profile/ProfileKit';
 import { SignOutSheet } from '../../components/profile/SignOutSheet';
+import { AiOffSheet } from '../../components/consent/AiOffSheet';
 import { useAskFonts } from '../../components/ask/useAskFonts';
 import { PLANT_HEIGHT, PLANT_WIDTH, plantSvg } from '../../assets/profile/plant';
 import { algorithmService } from '../../api/algorithm_service';
+import { authService } from '../../api/auth_service';
 import { foodLogService } from '../../api/food_log_service';
 import { ingredientService, IngredientLabelsPayload } from '../../api/ingredient_service';
 import { symptomLogService } from '../../api/symptom_log_service';
+import { useAiConsentStore } from '../../store/aiConsentStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useUIStore } from '../../store/uiStore';
 import { useAppNavigation, useTabBarClearance } from '../../navigation/hooks';
@@ -70,6 +73,30 @@ export function ProfileScreen() {
   const [stats, setStats] = useState<GardenStats | null>(null);
   const [labels, setLabels] = useState<IngredientLabelsPayload | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [turningOffAi, setTurningOffAi] = useState(false);
+  const [savingAi, setSavingAi] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const openAiConsent = useAiConsentStore((s) => s.open);
+
+  const closeAiOff = () => {
+    setTurningOffAi(false);
+    setAiError(null);
+  };
+
+  const turnOffAi = async () => {
+    setSavingAi(true);
+    setAiError(null);
+    try {
+      const me = await authService.withdrawAiConsent();
+      useAuthStore.getState().setUserFromMe(me);
+      useAiConsentStore.getState().setTurnedOff(true);
+      setTurningOffAi(false);
+    } catch {
+      setAiError('Couldn’t save your choice. Check your connection and try again.');
+    } finally {
+      setSavingAi(false);
+    }
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -210,6 +237,17 @@ export function ProfileScreen() {
               onPress={() => navigation.navigate('EditTimezone')}
             />
             <ListRow
+              Icon={Sparkles}
+              title="AI features"
+              detail="Ask Remetra, Say it and dinner ideas"
+              right={{
+                kind: 'toggle',
+                value: Boolean(user.aiConsentAt),
+                // Turning on shows what's shared first; turning off asks to confirm
+                onChange: (on) => (on ? openAiConsent() : setTurningOffAi(true)),
+              }}
+            />
+            <ListRow
               Icon={Info}
               title="About Remetra"
               detail="Version, terms and privacy"
@@ -221,6 +259,14 @@ export function ProfileScreen() {
 
         <PillButton label="Sign out" variant="text" onPress={() => setSigningOut(true)} />
       </ScrollView>
+
+      <AiOffSheet
+        visible={turningOffAi}
+        saving={savingAi}
+        error={aiError}
+        onKeep={closeAiOff}
+        onTurnOff={turnOffAi}
+      />
 
       <SignOutSheet
         visible={signingOut}

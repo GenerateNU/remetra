@@ -6,7 +6,7 @@ import { useAiConsentStore } from '../../../store/aiConsentStore';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useDinnerStore } from '../../../store/dinnerStore';
 import { AiConsentGate } from '../AiConsentGate';
-import { AI_DATA_SENT } from '../AiConsentSheet';
+import { AI_BENEFITS, AI_DATA_DISCLOSURE } from '../AiConsentSheet';
 
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
 jest.mock('@clerk/expo', () => ({ useAuth: jest.fn(() => ({ isSignedIn: true })) }));
@@ -26,19 +26,33 @@ function signedIn({ consentedAt = null as string | null, onboarded = true } = {}
 beforeEach(() => {
   jest.clearAllMocks();
   (useAuth as jest.Mock).mockReturnValue({ isSignedIn: true });
-  useAiConsentStore.setState({ visible: false, promptedThisLaunch: false });
+  useAiConsentStore.setState({ visible: false, promptedThisLaunch: false, turnedOff: false });
   useDinnerStore.setState({ reason: null });
 });
 
 describe('AiConsentGate', () => {
-  it('asks a signed-in user who hasn’t agreed, and says what goes to Gemini', () => {
+  it('asks a signed-in user who hasn’t agreed, leading with the benefits and saying what goes to Gemini', () => {
     signedIn();
 
     render(<AiConsentGate />);
 
-    expect(screen.getByText('Turn on AI features?')).toBeTruthy();
-    for (const line of AI_DATA_SENT) expect(screen.getByText(line)).toBeTruthy();
-    expect(screen.getByText(/never sent/)).toBeTruthy();
+    expect(screen.getByText('Get more from Remetra')).toBeTruthy();
+    for (const { title, detail } of AI_BENEFITS) {
+      expect(screen.getByText(title)).toBeTruthy();
+      expect(screen.getByText(detail)).toBeTruthy();
+    }
+    expect(screen.getByText(AI_DATA_DISCLOSURE)).toBeTruthy();
+    expect(AI_DATA_DISCLOSURE).toMatch(/Google Gemini/);
+    expect(AI_DATA_DISCLOSURE).toMatch(/never sent/);
+  });
+
+  it('doesn’t ask on launch someone who turned AI off in Profile', () => {
+    signedIn();
+    useAiConsentStore.setState({ turnedOff: true });
+
+    render(<AiConsentGate />);
+
+    expect(useAiConsentStore.getState().visible).toBe(false);
   });
 
   it('doesn’t ask someone who already agreed', () => {
@@ -46,7 +60,7 @@ describe('AiConsentGate', () => {
 
     render(<AiConsentGate />);
 
-    expect(screen.queryByText('Turn on AI features?')).toBeNull();
+    expect(screen.queryByText('Get more from Remetra')).toBeNull();
   });
 
   it('waits until onboarding is done', () => {
@@ -54,7 +68,7 @@ describe('AiConsentGate', () => {
 
     render(<AiConsentGate />);
 
-    expect(screen.queryByText('Turn on AI features?')).toBeNull();
+    expect(screen.queryByText('Get more from Remetra')).toBeNull();
   });
 
   it('doesn’t ask when signed out', () => {
@@ -63,7 +77,7 @@ describe('AiConsentGate', () => {
 
     render(<AiConsentGate />);
 
-    expect(screen.queryByText('Turn on AI features?')).toBeNull();
+    expect(screen.queryByText('Get more from Remetra')).toBeNull();
   });
 
   it('saves consent on Agree and closes', async () => {
@@ -71,11 +85,12 @@ describe('AiConsentGate', () => {
     giveAiConsent.mockResolvedValue({ ...ME, ai_consent_at: '2026-12-22T12:00:00Z' });
     render(<AiConsentGate />);
 
-    fireEvent.press(screen.getByLabelText('Agree and continue'));
+    fireEvent.press(screen.getByLabelText('Turn on AI features'));
 
     await waitFor(() => expect(useAiConsentStore.getState().visible).toBe(false));
     expect(giveAiConsent).toHaveBeenCalledTimes(1);
     expect(useAuthStore.getState().user.aiConsentAt).toBe('2026-12-22T12:00:00Z');
+    expect(useAiConsentStore.getState().turnedOff).toBe(false);
   });
 
   it('reloads tonight’s dinner when it was waiting on consent', async () => {
@@ -85,7 +100,7 @@ describe('AiConsentGate', () => {
     giveAiConsent.mockResolvedValue({ ...ME, ai_consent_at: '2026-12-22T12:00:00Z' });
     render(<AiConsentGate />);
 
-    fireEvent.press(screen.getByLabelText('Agree and continue'));
+    fireEvent.press(screen.getByLabelText('Turn on AI features'));
 
     await waitFor(() => expect(loadDinner).toHaveBeenCalled());
   });
@@ -95,7 +110,7 @@ describe('AiConsentGate', () => {
     giveAiConsent.mockRejectedValue(new Error('offline'));
     render(<AiConsentGate />);
 
-    fireEvent.press(screen.getByLabelText('Agree and continue'));
+    fireEvent.press(screen.getByLabelText('Turn on AI features'));
 
     expect(await screen.findByText(/Couldn’t save your choice/)).toBeTruthy();
     expect(useAiConsentStore.getState().visible).toBe(true);

@@ -8,6 +8,7 @@ import { useBankStore } from './bankStore';
 import { useOnboardingStore } from './onboardingStore';
 import { useCalendarStore } from './calendarStore';
 import { useDinnerStore } from './dinnerStore';
+import { useAiConsentStore } from './aiConsentStore';
 import { deviceTimeZone } from '../utils/timezone';
 
 interface UserProfile {
@@ -159,6 +160,7 @@ export const useAuthStore = create<AuthStore>()(
         useOnboardingStore.getState().reset();
         useCalendarStore.getState().clearCalendar();
         useDinnerStore.getState().clearDinner();
+        useAiConsentStore.setState({ turnedOff: false, visible: false });
         set(clearedSession);
       },
 
@@ -167,6 +169,7 @@ export const useAuthStore = create<AuthStore>()(
         useOnboardingStore.getState().reset();
         useCalendarStore.getState().clearCalendar();
         useDinnerStore.getState().clearDinner();
+        useAiConsentStore.setState({ turnedOff: false, visible: false });
         set(clearedSession);
         void clerkSignOut().catch(() => {});
       },
