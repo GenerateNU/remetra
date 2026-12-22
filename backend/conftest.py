@@ -31,6 +31,17 @@ from models.user import User
 
 __all__ = ["User", "Symptom", "SymptomLog", "Food", "FoodLog"]
 
+
+@pytest.fixture(autouse=True)
+def reset_rate_limits():
+    """Start every test with empty rate-limit counters, so earlier tests can't trip a limit."""
+    from services.rate_limiter import chat_limiter, suggestions_limiter, voice_limiter
+
+    for limiter in (chat_limiter, voice_limiter, suggestions_limiter):
+        limiter.reset()
+    yield
+
+
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "postgresql://test_user:test_password@test-db:5432/test_remetra")
 engine = create_engine(TEST_DATABASE_URL)
 

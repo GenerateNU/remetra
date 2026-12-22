@@ -2,9 +2,10 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 
-from main import app
+from main import app, cors_origins, docs_urls, is_dev_environment
 
 client = TestClient(app)
 
@@ -124,3 +125,40 @@ class TestNightlyLifespan:
             with TestClient(app):
                 pass
         loop.assert_not_called()
+
+
+class TestProductionSettings:
+    """Docs, ingest and CORS are locked down unless ENVIRONMENT says development."""
+
+    @pytest.mark.parametrize("value", ["development", "test", " Development "])
+    def test_dev_environments(self, monkeypatch, value):
+        monkeypatch.setenv("ENVIRONMENT", value)
+        assert is_dev_environment() is True
+
+    @pytest.mark.parametrize("value", ["production", "staging", ""])
+    def test_everything_else_is_production(self, monkeypatch, value):
+        monkeypatch.setenv("ENVIRONMENT", value)
+        assert is_dev_environment() is False
+
+    def test_unset_environment_is_production(self, monkeypatch):
+        monkeypatch.delenv("ENVIRONMENT", raising=False)
+        assert is_dev_environment() is False
+
+    def test_docs_urls_off_in_production(self):
+        assert docs_urls(False) == {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
+    def test_docs_urls_on_in_development(self):
+        assert docs_urls(True)["openapi_url"] == "/openapi.json"
+
+    def test_cors_origins_default_to_none(self, monkeypatch):
+        monkeypatch.delenv("CORS_ORIGINS", raising=False)
+        assert cors_origins() == []
+
+    def test_cors_origins_from_env(self, monkeypatch):
+        monkeypatch.setenv("CORS_ORIGINS", "http://localhost:8081, https://remetra.app,")
+        assert cors_origins() == ["http://localhost:8081", "https://remetra.app"]
+
+    def test_scalar_is_404_without_openapi(self, monkeypatch):
+        monkeypatch.setattr(app, "openapi_url", None)
+        response = client.get("/scalar")
+        assert response.status_code == 404

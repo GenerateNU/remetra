@@ -16,6 +16,10 @@ export function voiceErrorMessage(err: any): string {
     switch (err.response?.status) {
         case 400:
             return "We didn't catch any audio. Try recording again.";
+        case 413:
+            return 'That recording is too long. Try a shorter voice note.';
+        case 429:
+            return "You've used voice logging a lot this hour. Try again later, or type your meal instead.";
         case 502:
             return VOICE_PARSE_FAILED;
     }

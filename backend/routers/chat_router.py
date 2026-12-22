@@ -6,13 +6,15 @@ from starlette.concurrency import run_in_threadpool
 
 from database import get_db
 from routers.auth import get_current_user
+from routers.rate_limit import rate_limited
 from schemas.chat import ChatRequest, ChatResponse
 from services.chat_service import ChatError, ChatService
+from services.rate_limiter import chat_limiter
 
 router = APIRouter(prefix="/chat", tags=["Chat"], dependencies=[Depends(get_current_user)])
 
 
-@router.post("", response_model=ChatResponse)
+@router.post("", response_model=ChatResponse, dependencies=[rate_limited(chat_limiter)])
 async def ask_chatbot(
     payload: ChatRequest,
     db: Session = Depends(get_db),

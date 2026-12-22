@@ -7,11 +7,13 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from routers.auth import get_current_user
+from routers.rate_limit import rate_limited
 from schemas.food import FoodCreate, FoodResponse, FoodSuggestionRequest
 from schemas.tag import SuggestedTagsAndIngredientsResponse
 from schemas.user import UserResponse
 from services.food_service import FoodService
 from services.RAGTaggingService import RAGTaggingService
+from services.rate_limiter import suggestions_limiter
 
 router = APIRouter(prefix="/food", tags=["Food"], dependencies=[Depends(get_current_user)])
 
@@ -29,7 +31,11 @@ async def create_food(
 
 
 # suggest ingredients and trigger buckets — must be above /{food_id} to avoid route clash
-@router.post("/suggestions", response_model=SuggestedTagsAndIngredientsResponse)
+@router.post(
+    "/suggestions",
+    response_model=SuggestedTagsAndIngredientsResponse,
+    dependencies=[rate_limited(suggestions_limiter)],
+)
 async def suggest_tags(
     body: FoodSuggestionRequest,
     db: Session = Depends(get_db),

@@ -96,6 +96,7 @@ describe('chatService (live POST /chat)', () => {
   it.each([
     [{ response: { status: 401 } }, 'Your session has expired. Sign in again to keep chatting.'],
     [{ response: { status: 422 } }, 'That message is too long. Try asking in fewer words.'],
+    [{ response: { status: 429 } }, 'You’ve asked a lot of questions this hour. Take a breather and try again a bit later.'],
     [{ response: { status: 502, data: { detail: 'Chatbot service is unavailable' } } }, 'Sorry, I couldn’t answer just now. Please try again in a moment.'],
     [{ message: 'Network Error' }, 'I can’t reach Remetra right now. Check your connection and try again.'],
   ])('turns %j into a readable error', async (error, message) => {

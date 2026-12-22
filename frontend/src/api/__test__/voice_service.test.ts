@@ -18,6 +18,16 @@ describe('voiceErrorMessage', () => {
     expect(voiceErrorMessage(httpError(400))).toBe("We didn't catch any audio. Try recording again.");
   });
 
+  test('413 means the recording was too long', () => {
+    expect(voiceErrorMessage(httpError(413))).toBe('That recording is too long. Try a shorter voice note.');
+  });
+
+  test('429 means the hourly voice limit was hit', () => {
+    expect(voiceErrorMessage(httpError(429))).toBe(
+      "You've used voice logging a lot this hour. Try again later, or type your meal instead.",
+    );
+  });
+
   test('502 means the backend could not parse the audio', () => {
     expect(voiceErrorMessage(httpError(502))).toBe(VOICE_PARSE_FAILED);
   });
