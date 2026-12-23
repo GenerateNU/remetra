@@ -57,3 +57,12 @@ async def update_profile(
         return AuthService().update_user(db, current_user.username, user_update)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_me(
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Delete the signed-in user's account, all their data and their Clerk login."""
+    AuthService().delete_account(db, current_user.username)
