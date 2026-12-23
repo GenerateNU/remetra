@@ -7,7 +7,7 @@
     "icon": "./src/assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "com.remetra",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -37,11 +37,29 @@
       "expo-font",
       "@react-native-community/datetimepicker",
       "@clerk/expo",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       "expo-web-browser",
       "expo-sharing",
       "expo-notifications",
-      "expo-audio"
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Remetra records a short voice note when you tap Say it, so you can log a meal by describing it."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Remetra uses the camera to scan barcodes on food packaging so you can log what you ate.",
+          "microphonePermission": "Remetra records a short voice note when you tap Say it, so you can log a meal by describing it.",
+          "recordAudioAndroid": false
+        }
+      ]
     ],
     "extra": {
       "eas": {
