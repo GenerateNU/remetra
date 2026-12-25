@@ -42,3 +42,10 @@ test('reports each pick, so Today can open the symptom log on Not great', () => 
   expect(onChoose).toHaveBeenCalledWith({ choice: 'not_great', at: at() });
   expect(screen.getByText("You're not feeling great")).toBeTruthy();
 });
+
+test('shows a check-in saved earlier as already answered', () => {
+  render(<CheckInCard now={at} saved={{ choice: 'good', at: new Date(2026, 11, 1, 9, 5) }} />);
+
+  expect(screen.getByText("You're feeling good")).toBeTruthy();
+  expect(screen.getByText(/Checked in at 9:05\sAM/)).toBeTruthy();
+});
