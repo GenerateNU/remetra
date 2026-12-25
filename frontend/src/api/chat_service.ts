@@ -14,6 +14,7 @@ const ERROR_MESSAGES = {
   tooLong: 'That message is too long. Try asking in fewer words.',
   offline: 'I can’t reach Remetra right now. Check your connection and try again.',
   unavailable: 'Sorry, I couldn’t answer just now. Please try again in a moment.',
+  rateLimited: 'You’ve asked a lot of questions this hour. Take a breather and try again a bit later.',
 };
 
 interface ChatApiResponse {
@@ -123,6 +124,7 @@ function toChatError(err: any): ApiError {
   const status: number | undefined = err.response?.status;
   if (status === 401 || status === 403) return new ApiError(ERROR_MESSAGES.unauthorized);
   if (status === 422) return new ApiError(ERROR_MESSAGES.tooLong);
+  if (status === 429) return new ApiError(ERROR_MESSAGES.rateLimited);
   if (!err.response) return new ApiError(ERROR_MESSAGES.offline);
   return new ApiError(ERROR_MESSAGES.unavailable);
 }
