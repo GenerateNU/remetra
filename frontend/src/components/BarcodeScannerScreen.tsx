@@ -5,38 +5,53 @@ import { ArrowLeft } from "lucide-react-native";
 import { useState, useRef } from "react";
 import { useBankStore, type ScanReturn } from "../store/bankStore";
 
+type ScanStatus = "scanning" | "looking" | "not_found" | "error";
+
+const MESSAGES = {
+  not_found: {
+    title: "We couldn’t find this product",
+    body: "Items from bakeries and local shops often aren’t in the food database. You can type it in instead.",
+  },
+  error: {
+    title: "Couldn’t look that up",
+    body: "Check your connection and try again.",
+  },
+};
+
 export const BarcodeScannerScreen = () => {
   const navigation = useNavigation<any>();
   // Whoever opened the scanner says where the result goes; the food log by default
   const returnTo: ScanReturn = (useRoute().params as { returnTo?: ScanReturn } | undefined)?.returnTo ?? "log";
   const { setScannedFood } = useBankStore();
   const [permission, requestPermission] = useCameraPermissions();
-  const [scanned, setScanned] = useState(false);
-  const scannedRef = useRef(false);
+  // scanning: camera on; looking: one lookup in flight; not_found / error: stopped until the user picks what's next
+  const [status, setStatus] = useState<ScanStatus>("scanning");
+  // The camera reports the same code many times a second, so only the first one starts a lookup
+  const busyRef = useRef(false);
+
+  const scanAgain = () => {
+    busyRef.current = false;
+    setStatus("scanning");
+  };
 
   const handleBarCodeScanned = async ({ data }: { data: string }) => {
-    if (scannedRef.current) return;
-    scannedRef.current = true;
-    setScanned(true); 
+    if (busyRef.current) return;
+    // Product barcodes are digits only; anything else can't be in the food database
+    if (!/^\d{6,14}$/.test(data)) return;
+    busyRef.current = true;
+    setStatus("looking");
 
     try {
-      const res = await fetch(
-        `https://world.openfoodfacts.org/api/v0/product/${data}.json`
-      );
-
+      const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${data}.json`);
       if (!res.ok) {
-        console.error('API error:', res.status);
-        scannedRef.current = false;
-        setScanned(false);
+        setStatus("error");
         return;
       }
 
       const json = await res.json();
       const product = json.product;
-
       if (!product) {
-        scannedRef.current = false;
-        setScanned(false);
+        setStatus("not_found");
         return;
       }
 
@@ -49,26 +64,24 @@ export const BarcodeScannerScreen = () => {
         /^to maintain/i,
       ];
 
-
       const ingredients = product.ingredients
-      ? product.ingredients
-          .filter((i: any) => 
-            i.rank !== undefined && 
-            i.percent_estimate > 2 &&
-            !skipPatterns.some(p => p.test(i.text))
-          )
-          .map((i: any) => i.text?.toLowerCase().trim())
-          .filter(Boolean)
-      : [];
+        ? product.ingredients
+            .filter((i: any) =>
+              i.rank !== undefined &&
+              i.percent_estimate > 2 &&
+              !skipPatterns.some(p => p.test(i.text))
+            )
+            .map((i: any) => i.text?.toLowerCase().trim())
+            .filter(Boolean)
+        : [];
 
-        setScannedFood({ name, ingredients, returnTo });
-        navigation.goBack();
-      } catch (err) {
-        console.error("Barcode lookup failed:", err);
-        scannedRef.current = false;
-        setScanned(false);
-      }
-    };
+      setScannedFood({ name, ingredients, returnTo });
+      navigation.goBack();
+    } catch {
+      setStatus("error");
+    }
+  };
+
   if (!permission?.granted) {
     return (
       <View style={styles.container}>
@@ -88,22 +101,36 @@ export const BarcodeScannerScreen = () => {
       <CameraView
         style={StyleSheet.absoluteFill}
         facing="back"
-        onBarcodeScanned={handleBarCodeScanned}
+        onBarcodeScanned={status === "scanning" ? handleBarCodeScanned : undefined}
         barcodeScannerSettings={{ barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e"] }}
       />
       <View style={styles.overlay}>
-        <Text style={styles.instructions}>Point at a barcode</Text>
+        {status === "not_found" || status === "error" ? (
+          <View style={styles.message}>
+            <Text style={styles.messageTitle}>{MESSAGES[status].title}</Text>
+            <Text style={styles.messageBody}>{MESSAGES[status].body}</Text>
+            {status === "not_found" && (
+              <TouchableOpacity style={styles.btn} onPress={() => navigation.goBack()}>
+                <Text style={styles.btnText}>Enter it manually</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={status === "error" ? styles.btn : styles.cancelBtn} onPress={scanAgain}>
+              <Text style={status === "error" ? styles.btnText : styles.cancelText}>
+                {status === "error" ? "Try again" : "Scan another"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <Text style={styles.instructions}>
+            {status === "looking" ? "Looking it up…" : "Point at the barcode on the package"}
+          </Text>
+        )}
         <TouchableOpacity style={styles.cancelBtn} onPress={() => navigation.goBack()}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <ArrowLeft size={18} color="#eea487" strokeWidth={2} />
             <Text style={styles.cancelText}>Cancel</Text>
           </View>
         </TouchableOpacity>
-        {scanned && (
-          <TouchableOpacity style={styles.btn} onPress={() => setScanned(false)}>
-            <Text style={styles.btnText}>Scan Again</Text>
-          </TouchableOpacity>
-        )}
       </View>
     </View>
   );
@@ -119,4 +146,7 @@ const styles = StyleSheet.create({
   btn: { backgroundColor: "#C85A4A", borderRadius: 25, paddingVertical: 14, paddingHorizontal: 32 },
   btnText: { color: "#fff", fontSize: 16, fontWeight: "600" },
   text: { color: "#fff", fontSize: 16, marginBottom: 20 },
+  message: { backgroundColor: "rgba(0,0,0,0.75)", borderRadius: 20, padding: 20, marginHorizontal: 24, alignItems: "center", gap: 10 },
+  messageTitle: { color: "#fff", fontSize: 18, fontWeight: "600", textAlign: "center" },
+  messageBody: { color: "#ddd", fontSize: 15, textAlign: "center", marginBottom: 4 },
 });
