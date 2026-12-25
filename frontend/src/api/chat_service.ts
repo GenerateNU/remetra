@@ -15,6 +15,7 @@ const ERROR_MESSAGES = {
   offline: 'I can’t reach Remetra right now. Check your connection and try again.',
   unavailable: 'Sorry, I couldn’t answer just now. Please try again in a moment.',
   aiConsent: 'Ask Remetra uses AI. Agree to the AI features to start asking questions.',
+  rateLimited: 'You’ve asked a lot of questions this hour. Take a breather and try again a bit later.',
 };
 
 interface ChatApiResponse {
@@ -125,6 +126,7 @@ function toChatError(err: any): ApiError {
   if (isAiConsentRequired(err)) return new ApiError(ERROR_MESSAGES.aiConsent);
   if (status === 401 || status === 403) return new ApiError(ERROR_MESSAGES.unauthorized);
   if (status === 422) return new ApiError(ERROR_MESSAGES.tooLong);
+  if (status === 429) return new ApiError(ERROR_MESSAGES.rateLimited);
   if (!err.response) return new ApiError(ERROR_MESSAGES.offline);
   return new ApiError(ERROR_MESSAGES.unavailable);
 }

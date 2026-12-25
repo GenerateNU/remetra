@@ -1,9 +1,11 @@
 import logging
+import sys
 
 from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
 
-logging.basicConfig(filename="app.log", level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+# Log to stdout so Railway and `docker compose logs` keep the logs; a file in the container is lost on redeploy.
+logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 

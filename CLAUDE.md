@@ -85,8 +85,10 @@ Router → Service → Repository → Database
 - `get_current_user()` dependency at `backend/routers/auth.py` verifies the Clerk session token (`Authorization: Bearer`, via `clerk_backend_api`) and resolves or creates the local user by Clerk user id (`AuthService.resolve_user`)
 - Config: `CLERK_SECRET_KEY` (required), `CLERK_JWT_KEY` and `CLERK_AUTHORIZED_PARTIES` (optional) — see `clerk_auth_options()` in `services/auth_service.py`
 - `backend/auth_context.py` sets `current_username` per request; session events hide other users' rows and stamp new rows with the current user (`system_access()` opts out, e.g. for seed scripts and the nightly runner)
-- `LoggingMiddleware` at `backend/middleware/logging_middleware.py` logs all requests/responses to `app.log`
-- CORS is open (all origins) — configured in `backend/main.py`
+- `LoggingMiddleware` at `backend/middleware/logging_middleware.py` logs all requests/responses to stdout (`just logs-backend`)
+- CORS is off unless `CORS_ORIGINS` lists browser origins (the mobile app doesn't need it) — configured in `backend/main.py`
+- `ENVIRONMENT=development` (set by docker-compose) or `test` (CI) turns on `/docs`, `/scalar`, `/openapi.json` and the `/ingest` routes; any other value, or unset, is production and turns them off
+- `/chat`, `/voice/parse` and `/food/suggestions` have per-user hourly rate limits (`services/rate_limiter.py`, in memory, so assumes one replica); voice uploads are capped at 10 MB
 - AI consent: `users.ai_consent_at` records when the user agreed to their data going to Google Gemini (`POST`/`DELETE /auth/me/ai-consent`). With `AI_CONSENT_REQUIRED=true`, `/chat`, `/voice/parse` and `/food/suggestions` return 403 `ai_consent_required` without it (`routers/ai_consent.py`), and tonight's dinner isn't written (`no_ai_consent`). Off by default
 
 ### RAG Pipeline
@@ -100,7 +102,7 @@ Router → Service → Repository → Database
 4. Retrieved chunks + food name/ingredients are passed to Gemini LLM (`google-genai`) which returns structured ingredient + trigger bucket suggestions
 5. Suggestions are **never persisted** — returned in response only, user confirms before saving
 
-**Seeding endpoints:**
+**Seeding endpoints (development only):**
 - `POST /ingest/pdf` — upload a single PDF file
 - `POST /ingest/folder` — seed all PDFs from `backend/data/raw/` (idempotent, clears by source before re-inserting)
 

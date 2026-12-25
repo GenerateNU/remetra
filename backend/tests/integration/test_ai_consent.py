@@ -11,6 +11,7 @@ from models.user import User
 from repositories.user_repository import UserRepository
 from schemas.chat import ChatResponse
 from services.ai_consent_service import AI_CONSENT_REQUIRED, AiConsentService, allows_ai, consent_required
+from services.rate_limiter import chat_limiter, suggestions_limiter, voice_limiter
 
 NOW = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)
 AUDIO = {"file": ("note.m4a", b"fake-audio", "audio/mp4")}
@@ -177,6 +178,20 @@ class TestEnforcement:
         monkeypatch.delenv("AI_CONSENT_REQUIRED", raising=False)
 
         assert [r.status_code for r in _ai_requests(test_client)] == [200, 200, 200]
+
+    def test_consent_is_checked_before_the_rate_limit(
+        self, test_client, db_session, authenticated_user, enforced, ai_services, monkeypatch
+    ):
+        """Without consent it's 403, not 429, and the refused requests don't use up the hourly limit."""
+        for limiter in (chat_limiter, voice_limiter, suggestions_limiter):
+            monkeypatch.setattr(limiter, "limit", 1)
+
+        refused = _ai_requests(test_client) + _ai_requests(test_client)
+        assert [r.status_code for r in refused] == [403] * 6
+
+        _signed_in_with_consent(db_session, authenticated_user["username"])
+        assert [r.status_code for r in _ai_requests(test_client)] == [200, 200, 200]
+        assert [r.status_code for r in _ai_requests(test_client)] == [429, 429, 429]
 
     def test_signed_out_is_401_not_403(self, test_client, enforced, ai_services):
         assert [r.status_code for r in _ai_requests(test_client)] == [401, 401, 401]

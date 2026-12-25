@@ -7,9 +7,10 @@ This module initializes the FastAPI application and registers all route handlers
 import asyncio
 import contextlib
 import logging
+import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from scalar_fastapi import get_scalar_api_reference
 from sqlalchemy import inspect as sa_inspect
@@ -40,6 +41,29 @@ from routers.weekly_results_router import router as weekly_results_router
 from services.nightly_scheduler import nightly_loop, scheduler_enabled
 
 logger = logging.getLogger(__name__)
+
+DEV_ENVIRONMENTS = {"development", "test"}
+
+
+def is_dev_environment() -> bool:
+    """True locally and in CI. Anything else, including an unset ENVIRONMENT, is treated as production."""
+    return os.getenv("ENVIRONMENT", "").strip().lower() in DEV_ENVIRONMENTS
+
+
+def cors_origins() -> list[str]:
+    """Browser origins allowed to call the API, from CORS_ORIGINS (comma separated).
+
+    The mobile app isn't a browser and doesn't need CORS, so the default is none.
+    """
+    raw = os.getenv("CORS_ORIGINS", "")
+    return [origin.strip() for origin in raw.split(",") if origin.strip()]
+
+
+def docs_urls(dev: bool) -> dict[str, str | None]:
+    """Interactive docs and the OpenAPI schema are only served in development."""
+    if dev:
+        return {"docs_url": "/docs", "redoc_url": "/redoc", "openapi_url": "/openapi.json"}
+    return {"docs_url": None, "redoc_url": None, "openapi_url": None}
 
 
 def _sync_schema() -> None:
@@ -90,6 +114,7 @@ app = FastAPI(
     description="Backend API for Remetra 😛",
     version="0.1.0",
     lifespan=lifespan,
+    **docs_urls(is_dev_environment()),
 )
 
 
@@ -128,13 +153,14 @@ app.openapi = custom_openapi
 app.add_middleware(LoggingMiddleware)
 
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+if cors_origins():
+    # Auth is a bearer token, not a cookie, so credentials stay off.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins(),
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 app.include_router(auth_router)
 app.include_router(algorithm_router)
@@ -143,7 +169,9 @@ app.include_router(symptom_log_router)
 app.include_router(symptom_router)
 app.include_router(food_router)
 app.include_router(ingredient_router)
-app.include_router(ingest_router)
+if is_dev_environment():
+    # Ingest writes to the knowledge base every user's AI answers draw on. Seed it locally only.
+    app.include_router(ingest_router)
 app.include_router(food_log_router)
 app.include_router(tag_router)
 app.include_router(health_router)
@@ -163,11 +191,13 @@ async def scalar_html():
     """
     Scalar API documentation endpoint.
 
-    Access at /scalar for interactive API docs.
+    Access at /scalar for interactive API docs. Development only.
 
     Returns:
         HTMLResponse: Scalar documentation page
     """
+    if app.openapi_url is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
     return get_scalar_api_reference(
         openapi_url=app.openapi_url,
         title=app.title,

@@ -105,8 +105,21 @@ describe('AskRemetraScreen', () => {
     fireEvent.press(screen.getByText('Explain my latest insight'));
 
     expect(await screen.findByText('Onion & garlic family')).toBeTruthy();
-    expect(screen.getByText('Explain my latest insight')).toBeTruthy();
+    // Once as the sent message, once as the chip that stays at the top
+    expect(screen.getAllByText('Explain my latest insight')).toHaveLength(2);
     expect(screen.getByText('What can I do next?')).toBeTruthy();
+  });
+
+  it('keeps the greeting and starter chips at the top after a question is sent', async () => {
+    render(<AskRemetraScreen />);
+
+    fireEvent.press(screen.getByText('Explain my latest insight'));
+    await screen.findByText('Onion & garlic family');
+
+    expect(screen.getByText(/what would help today/)).toBeTruthy();
+    for (const starter of ['What can I eat tonight?', 'Summarize my week', 'Help me plan meals']) {
+      expect(screen.getByText(starter)).toBeTruthy();
+    }
   });
 
   it('sends typed messages from the composer and shows the safety banner (screen 11)', async () => {
