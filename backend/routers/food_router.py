@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from database import get_db
+from routers.ai_consent import require_ai_consent
 from routers.auth import get_current_user
 from routers.rate_limit import rate_limited
 from schemas.food import FoodCreate, FoodResponse, FoodSuggestionRequest
@@ -34,7 +35,8 @@ async def create_food(
 @router.post(
     "/suggestions",
     response_model=SuggestedTagsAndIngredientsResponse,
-    dependencies=[rate_limited(suggestions_limiter)],
+    # Consent first, so a user who hasn't agreed isn't charged against their hourly limit
+    dependencies=[Depends(require_ai_consent), rate_limited(suggestions_limiter)],
 )
 async def suggest_tags(
     body: FoodSuggestionRequest,

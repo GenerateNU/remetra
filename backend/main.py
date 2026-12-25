@@ -16,7 +16,7 @@ from scalar_fastapi import get_scalar_api_reference
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import text
 
-from database import Base, engine
+from database import Base, add_missing_columns, engine
 from middleware.logging_middleware import LoggingMiddleware
 from routers.algorithm_router import router as algorithm_router
 from routers.auth import router as auth_router
@@ -99,6 +99,7 @@ async def lifespan(app: FastAPI):
             conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
             conn.commit()
         Base.metadata.create_all(bind=engine)
+        add_missing_columns(engine)
         _sync_schema()
     task = asyncio.create_task(nightly_loop()) if engine is not None and scheduler_enabled() else None
     yield

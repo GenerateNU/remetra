@@ -89,6 +89,7 @@ Router → Service → Repository → Database
 - CORS is off unless `CORS_ORIGINS` lists browser origins (the mobile app doesn't need it) — configured in `backend/main.py`
 - `ENVIRONMENT=development` (set by docker-compose) or `test` (CI) turns on `/docs`, `/scalar`, `/openapi.json` and the `/ingest` routes; any other value, or unset, is production and turns them off
 - `/chat`, `/voice/parse` and `/food/suggestions` have per-user hourly rate limits (`services/rate_limiter.py`, in memory, so assumes one replica); voice uploads are capped at 10 MB
+- AI consent: `users.ai_consent_at` records when the user agreed to their data going to Google Gemini (`POST`/`DELETE /auth/me/ai-consent`). With `AI_CONSENT_REQUIRED=true`, `/chat`, `/voice/parse` and `/food/suggestions` return 403 `ai_consent_required` without it (`routers/ai_consent.py`), and tonight's dinner isn't written (`no_ai_consent`). Off by default
 
 ### RAG Pipeline
 
@@ -147,7 +148,7 @@ Coverage is measured only on `services/`, `repositories/`, and `main.py` (router
 - pgAdmin UI: `http://localhost:5050` (one-time server setup: host=`test-db`, port=`5432`, user=`test_user`, pass=`test_password`, db=`test_remetra`)
 - Backend API: `http://localhost:8000`, docs at `/scalar`
 - Vector extension enabled automatically on startup via `CREATE EXTENSION IF NOT EXISTS vector`
-- Tables created automatically on startup via `Base.metadata.create_all`
+- Tables created automatically on startup via `Base.metadata.create_all`. There are no migrations: a new nullable column on an existing table goes in `ADDED_COLUMNS` in `backend/database.py`, which adds it at startup
 - Startup also runs a schema drift check — warns in logs if expected columns are missing
 - Environment variables: copy `.env.example` to `.env`. Docker overrides `DATABASE_URL` to point at local `test-db`
 - The nightly model update runs inside the API process (at the top of every hour, plus once at startup). `NIGHTLY_SCHEDULER_ENABLED=false` turns it off; `just nightly` runs a pass by hand

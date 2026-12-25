@@ -1,5 +1,7 @@
 """Authentication routes for user registration and login."""
 
+from datetime import datetime, timezone
+
 from clerk_backend_api import authenticate_request_async
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -8,6 +10,7 @@ from sqlalchemy.orm import Session
 from auth_context import current_username
 from database import get_db
 from schemas.user import UserResponse, UserUpdate
+from services.ai_consent_service import AiConsentService
 from services.auth_service import AuthService, clerk_auth_options
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -57,3 +60,21 @@ async def update_profile(
         return AuthService().update_user(db, current_user.username, user_update)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.post("/me/ai-consent", response_model=UserResponse)
+async def give_ai_consent(
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Record that the user agreed to their data being sent to Google Gemini for the AI features."""
+    return AiConsentService().give(db, current_user.username, datetime.now(timezone.utc))
+
+
+@router.delete("/me/ai-consent", response_model=UserResponse)
+async def withdraw_ai_consent(
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Withdraw the user's AI consent."""
+    return AiConsentService().withdraw(db, current_user.username)

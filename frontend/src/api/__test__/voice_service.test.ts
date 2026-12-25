@@ -32,6 +32,13 @@ describe('voiceErrorMessage', () => {
     expect(voiceErrorMessage(httpError(502))).toBe(VOICE_PARSE_FAILED);
   });
 
+  test('403 ai_consent_required asks for AI consent', () => {
+    const refused = { response: { status: 403, data: { detail: 'ai_consent_required' } } };
+    expect(voiceErrorMessage(refused)).toBe(
+      'Say it uses AI. Agree to the AI features to log by voice, or type your meal instead.',
+    );
+  });
+
   test('a timeout is reported as a connection problem', () => {
     expect(voiceErrorMessage({ code: 'ECONNABORTED' })).toBe(
       "Couldn't reach the server. Check your connection.",

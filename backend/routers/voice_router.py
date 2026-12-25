@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from database import get_db
+from routers.ai_consent import require_ai_consent
 from routers.auth import get_current_user
 from routers.rate_limit import rate_limited
 from schemas.user import UserResponse
@@ -11,7 +12,9 @@ from schemas.voice import VoiceParseResponse
 from services.rate_limiter import voice_limiter
 from services.voice_parse_service import VoiceParseError, VoiceParseService
 
-router = APIRouter(prefix="/voice", tags=["Voices"], dependencies=[Depends(get_current_user)])
+router = APIRouter(
+    prefix="/voice", tags=["Voices"], dependencies=[Depends(get_current_user), Depends(require_ai_consent)]
+)
 
 # A voice note is a few seconds of AAC, well under 1 MB. 10 MB leaves room without letting
 # anyone send a huge file through to Gemini.

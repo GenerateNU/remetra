@@ -1,5 +1,6 @@
 """User repository for database operations."""
 
+from datetime import datetime
 from typing import Optional
 
 from sqlalchemy.orm import Session
@@ -81,6 +82,30 @@ class UserRepository:
         )
         try:
             db.add(user)
+            db.commit()
+            db.refresh(user)
+            return user
+        except Exception:
+            db.rollback()
+            raise
+
+    def set_ai_consent(self, db: Session, username: str, consented_at: Optional[datetime]) -> Optional[User]:
+        """
+        Record when the user agreed to the AI features, or clear it with None.
+
+        Args:
+            db: SQLAlchemy database session
+            username: The username of the user
+            consented_at: When they agreed, or None to withdraw
+
+        Returns:
+            Optional[User]: The updated user, or None if no user matched
+        """
+        user = self.get_by_username(db, username)
+        if not user:
+            return None
+        try:
+            user.ai_consent_at = consented_at
             db.commit()
             db.refresh(user)
             return user

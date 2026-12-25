@@ -5,13 +5,14 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from database import get_db
+from routers.ai_consent import require_ai_consent
 from routers.auth import get_current_user
 from routers.rate_limit import rate_limited
 from schemas.chat import ChatRequest, ChatResponse
 from services.chat_service import ChatError, ChatService
 from services.rate_limiter import chat_limiter
 
-router = APIRouter(prefix="/chat", tags=["Chat"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/chat", tags=["Chat"], dependencies=[Depends(get_current_user), Depends(require_ai_consent)])
 
 
 @router.post("", response_model=ChatResponse, dependencies=[rate_limited(chat_limiter)])

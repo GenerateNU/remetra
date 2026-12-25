@@ -8,6 +8,7 @@ import { useBankStore } from './bankStore';
 import { useOnboardingStore } from './onboardingStore';
 import { useCalendarStore } from './calendarStore';
 import { useDinnerStore } from './dinnerStore';
+import { useAiConsentStore } from './aiConsentStore';
 import { deviceTimeZone } from '../utils/timezone';
 
 interface UserProfile {
@@ -22,6 +23,7 @@ interface UserProfile {
   disease: string[];
   medication: string[];
   timezone: string | null;
+  aiConsentAt: string | null; // when they agreed to the AI features; null until they do
   createdAt: string | null; // when the account was made; shown as "Planted <date>" on Profile
 }
 
@@ -69,6 +71,7 @@ const initialUserProfile: UserProfile = {
   disease: [],
   medication: [],
   timezone: null,
+  aiConsentAt: null,
   createdAt: null,
 };
 
@@ -84,6 +87,7 @@ const mapMeToUser = (me: MeResponse): UserProfile => ({
   disease: me.disease ?? [],
   medication: me.medication ?? [],
   timezone: me.timezone ?? null,
+  aiConsentAt: me.ai_consent_at ?? null,
   createdAt: me.created_at ?? null,
 });
 
@@ -156,6 +160,7 @@ export const useAuthStore = create<AuthStore>()(
         useOnboardingStore.getState().reset();
         useCalendarStore.getState().clearCalendar();
         useDinnerStore.getState().clearDinner();
+        useAiConsentStore.setState({ turnedOff: false, visible: false });
         set(clearedSession);
       },
 
@@ -164,6 +169,7 @@ export const useAuthStore = create<AuthStore>()(
         useOnboardingStore.getState().reset();
         useCalendarStore.getState().clearCalendar();
         useDinnerStore.getState().clearDinner();
+        useAiConsentStore.setState({ turnedOff: false, visible: false });
         set(clearedSession);
         void clerkSignOut().catch(() => {});
       },

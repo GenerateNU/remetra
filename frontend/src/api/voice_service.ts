@@ -1,4 +1,4 @@
-import { apiClient, ApiError } from './client';
+import { apiClient, ApiError, isAiConsentRequired } from './client';
 
 export interface VoiceParseResponse {
   transcript: string; 
@@ -11,6 +11,10 @@ export const VOICE_PARSE_FAILED = "We couldn't understand that. Try recording ag
 export function voiceErrorMessage(err: any): string {
     if (err?.code === 'ECONNABORTED' || !err?.response) {
       return "Couldn't reach the server. Check your connection.";
+    }
+
+    if (isAiConsentRequired(err)) {
+        return 'Say it uses AI. Agree to the AI features to log by voice, or type your meal instead.';
     }
 
     switch (err.response?.status) {

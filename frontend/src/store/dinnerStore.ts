@@ -81,7 +81,7 @@ export const useDinnerStore = create<DinnerStore>()(
             error: null,
             day: dayFor(state.day, date),
           }));
-          if (!recipe && reason !== 'excluded' && rechecks < MAX_RECHECKS) {
+          if (!recipe && reason !== 'excluded' && reason !== 'no_ai_consent' && rechecks < MAX_RECHECKS) {
             recheckTimer = setTimeout(() => fetchDinner(rechecks + 1), RECHECK_MS);
           }
         } catch (err) {

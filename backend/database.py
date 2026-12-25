@@ -33,6 +33,19 @@ def drop_all_tables(bind) -> None:
     Base.metadata.drop_all(bind=bind)
 
 
+# Columns added to tables that already exist in production. create_all only creates missing tables, and there are no
+# migrations, so each new column on an existing table is added here at startup. ADD COLUMN IF NOT EXISTS makes it safe
+# to run every time. Only nullable columns belong here.
+ADDED_COLUMNS = (("users", "ai_consent_at", "TIMESTAMP WITH TIME ZONE"),)
+
+
+def add_missing_columns(bind) -> None:
+    """Add every column in ADDED_COLUMNS that the live table doesn't have yet."""
+    with bind.begin() as conn:
+        for table, column, sql_type in ADDED_COLUMNS:
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {sql_type}"))
+
+
 from auth_context import register_ownership_filter  # noqa: E402
 
 register_ownership_filter()

@@ -21,5 +21,7 @@ class User(Base):
     gender = Column(String, nullable=True)
     medication = Column(ARRAY(String), nullable=True)
     timezone = Column(String, nullable=True)
+    # When the user agreed to their data being sent to Google Gemini for the AI features. NULL: not agreed.
+    ai_consent_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

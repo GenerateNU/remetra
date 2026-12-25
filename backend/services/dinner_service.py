@@ -27,6 +27,7 @@ from repositories.user_ingredient_repository import UserIngredientRepository
 from repositories.user_repository import UserRepository
 from schemas.dinner import DinnerRecipe, KitchenSwap, NoDinnerReason, TonightsDinnerResponse
 from schemas.recipe import Recipe
+from services.ai_consent_service import allows_ai
 from services.meal_choice_service import MealChoiceService, MealSuggestion
 from services.meal_selector import MealSelection
 from services.onboarding_service import OnboardingService
@@ -154,7 +155,8 @@ class DinnerService:
         """Today's dinner on the user's stored clock, and whether the caller should write it now.
 
         True means this call claimed the day: pass it to make_dinner_in_background. A user who hasn't finished
-        onboarding gets "not ready" and no dinner is written, the same as the nightly job.
+        onboarding gets "not ready" and no dinner is written, the same as the nightly job. A user who hasn't agreed to
+        the AI features (when that's enforced) gets "no AI consent" and no dinner is written, since Gemini writes it.
         """
         user = self.user_repo.get_by_username(db, username)
         day = to_local_date(now, user_zone(user.timezone if user else None))
@@ -163,6 +165,8 @@ class DinnerService:
             return TonightsDinnerResponse(date=day, recipe=DinnerRecipe.model_validate(dinner.recipe)), False
         if dinner is not None and dinner.status == EXCLUDED:
             return TonightsDinnerResponse(date=day, reason=NoDinnerReason.EXCLUDED), False
+        if user is not None and not allows_ai(user.ai_consent_at):
+            return TonightsDinnerResponse(date=day, reason=NoDinnerReason.NO_AI_CONSENT), False
         onboarded = user is not None and user.disease is not None
         write = onboarded and self.repo.claim(db, username, day, now, now - RETRY_AFTER)
         return TonightsDinnerResponse(date=day, reason=NoDinnerReason.NOT_READY), write
@@ -170,7 +174,8 @@ class DinnerService:
     def make_dinner(self, db: Session, username: str, day: dt.date, as_of: datetime) -> Optional[MealSuggestion]:
         """Choose and write the dinner for `day` from the 24 hours ending at as_of, and store it.
 
-        Returns None, without calling the model, when the day already has a finished dinner. A recipe with anything
+        Returns None, without calling the model, when the day already has a finished dinner or the user hasn't agreed
+        to the AI features (when that's enforced). A recipe with anything
         the user avoids is written again, up to MAX_RECIPE_ATTEMPTS times. On a failure, including no safe recipe,
         the day is stored as failed, so a later request tries again, and the error is raised.
         Callers must wrap it in auth_context.system_access().
@@ -178,6 +183,9 @@ class DinnerService:
         try:
             existing = self.repo.get(db, username, day)
             if existing is not None and existing.status in FINISHED:
+                return None
+            user = self.user_repo.get_by_username(db, username)
+            if user is not None and not allows_ai(user.ai_consent_at):
                 return None
             plan = self.meals.plan(db, username, as_of)
             avoided = self.avoided_foods(db, username)
