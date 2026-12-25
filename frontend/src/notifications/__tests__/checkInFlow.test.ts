@@ -9,7 +9,7 @@ import { useNotificationPrefsStore } from '../../store/notificationPrefsStore';
 import { handleBackgroundNotification } from '../backgroundTask';
 import { recordCheckInResponse, scheduleCheckIn } from '../checkInNotification';
 import { scheduleMealFollowUp, startMealFollowUps } from '../mealFollowUp';
-import { enqueueCheckIn, flushPendingCheckIns } from '../pendingCheckIns';
+import { enqueueCheckIn, flushPendingCheckIns, saveInAppCheckIn } from '../pendingCheckIns';
 import { handleCheckInResponse, useCheckInResponseLog, useCheckInResponses } from '../useCheckInResponses';
 
 jest.mock('expo-notifications', () => ({
@@ -122,6 +122,28 @@ describe('flushPendingCheckIns', () => {
       source: 'notification',
     });
     expect(await pending()).toEqual([]);
+  });
+
+  it("saves Today's check-in card as an in-app check-in", async () => {
+    await saveInAppCheckIn('okay', new Date('2026-12-05T18:30:00.000Z'));
+
+    expect(createCheckIn).toHaveBeenCalledWith({
+      choice: 'okay',
+      checked_in_at: '2026-12-05T18:30:00.000Z',
+      food_log_id: null,
+      source: 'in_app',
+    });
+    expect(await pending()).toEqual([]);
+  });
+
+  it("keeps Today's check-in to retry when the server can't be reached", async () => {
+    createCheckIn.mockRejectedValueOnce(new CheckInSaveError('offline'));
+
+    await saveInAppCheckIn('good', new Date('2026-12-05T19:00:00.000Z'));
+
+    expect(await pending()).toEqual([
+      expect.objectContaining({ choice: 'good', source: 'in_app', checkedInAt: '2026-12-05T19:00:00.000Z' }),
+    ]);
   });
 
   it('keeps answers the server could not take yet, and drops ones it rejected', async () => {

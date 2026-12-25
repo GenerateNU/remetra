@@ -40,6 +40,16 @@ export const checkInService = {
     }
   },
 
+  // list_check_ins(): the day's check-ins on the user's clock, oldest first
+  async listCheckIns(date: string, tz: string): Promise<CheckInResponse[]> {
+    try {
+      const { data } = await apiClient.get<CheckInResponse[]>('/check-ins', { params: { date, tz } });
+      return data;
+    } catch (err: any) {
+      throw new ApiError(err.response?.data?.detail ?? 'Failed to load check-ins');
+    }
+  },
+
   // get_meal_follow_up(): when to ask how a meal went
   async getMealFollowUp(foodLogId: string): Promise<MealFollowUpResponse> {
     try {

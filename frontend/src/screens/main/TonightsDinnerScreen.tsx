@@ -31,7 +31,7 @@ function MetaItem({ icon: Icon, label }: { icon: typeof Clock; label: string }) 
 
 /**
  * Figma "07 Meal details": tonight's dinner in full, with quantities, applied kitchen swaps and steps.
- * Opened from the dinner card on Today, and straight after onboarding ("See tonight's dinner").
+ * Opened from the dinner card on Today.
  */
 export function TonightsDinnerScreen() {
   useAskFonts();

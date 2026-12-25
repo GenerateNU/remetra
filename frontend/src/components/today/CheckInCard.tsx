@@ -108,19 +108,29 @@ function MoodSun({ choice }: { choice: CheckInChoice }) {
 }
 
 interface Props {
-  /** Called after each pick, with when it was made. Today lists it and opens the symptom log on "Not great". */
+  /** Called after each pick, with when it was made. Today saves and lists it, and opens the symptom log on "Not great". */
   onChoose?: (checkIn: CheckIn) => void;
+  /** Today's check-in loaded from the server, shown as already answered. */
+  saved?: CheckIn | null;
   /** For tests: a fixed clock. */
   now?: () => Date;
 }
 
-/** Quick check-in. UI state only for now: nothing is saved. */
-export function CheckInCard({ onChoose, now = () => new Date() }: Props) {
-  const [checkIn, setCheckIn] = useState<{ option: Option; at: Date } | null>(null);
+/** Quick check-in: "How are you feeling right now?". Today saves each pick. */
+export function CheckInCard({ onChoose, saved, now = () => new Date() }: Props) {
+  const [picked, setPicked] = useState<CheckIn | null>(null);
+  const [changing, setChanging] = useState(false);
+
+  // A pick made here wins; otherwise a check-in saved earlier today (e.g. before the app was closed)
+  // shows as answered. Change shows the options again until the next pick.
+  const shown = changing ? null : (picked ?? saved ?? null);
+  const shownOption = shown && OPTIONS.find((o) => o.choice === shown.choice);
+  const checkIn = shown && shownOption ? { option: shownOption, at: shown.at } : null;
 
   const choose = (option: Option) => {
     const at = now();
-    setCheckIn({ option, at });
+    setPicked({ choice: option.choice, at });
+    setChanging(false);
     onChoose?.({ choice: option.choice, at });
   };
 
@@ -138,7 +148,7 @@ export function CheckInCard({ onChoose, now = () => new Date() }: Props) {
             Checked in at {formatClockTime(checkIn.at)}
           </Text>
         </View>
-        <SmallButton type="text" label="Change" accessibilityLabel="Change check-in" onPress={() => setCheckIn(null)} />
+        <SmallButton type="text" label="Change" accessibilityLabel="Change check-in" onPress={() => setChanging(true)} />
       </View>
     );
   }

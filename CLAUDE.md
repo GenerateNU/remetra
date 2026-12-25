@@ -115,6 +115,7 @@ Router → Service → Repository → Database
 
 - Tags live on `Food` via the `FoodTag` join table — **not** on `FoodLog`
 - `Tag` model has `is_system` (bool) — True for predefined trigger buckets, False for user-defined custom tags
+- Custom tags belong to the user who made them (`tags.username`): `GET /tags` returns the built-in tags plus the user's own, and a tag that isn't built-in or theirs can't be attached to a food. `POST /tags` always makes a custom tag
 - System tags are seeded at startup: gluten, FODMAPs, nightshades, histamines, added sugar, artificial additives, dairy, FDA Big 9 allergens
 - Tag confirmation flow: RAG suggests tags → user confirms → `POST /food/{food_id}/tags` persists confirmed tags
 - `add_tags_to_food` in service re-fetches full `Tag` objects after inserting join rows to return `list[TagResponse]`

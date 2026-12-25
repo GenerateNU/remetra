@@ -17,6 +17,7 @@ import { WeekStrip } from '../../components/today/WeekStrip';
 import { YourMeals } from '../../components/today/YourMeals';
 import { VoiceLogSheet } from '../../components/voice/VoiceLogSheet';
 import { useVoiceSheet } from '../../components/voice/useVoiceSheet';
+import { checkInService } from '../../api/check_in_service';
 import { foodLogService } from '../../api/food_log_service';
 import { symptomLogService } from '../../api/symptom_log_service';
 import { useSavedMealSheet } from '../../hooks/useSavedMealSheet';
@@ -30,7 +31,9 @@ import { useUIStore } from '../../store/uiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import type { FoodItem, FoodPrefill, LogEntry } from '../../types/logs';
 import type { TimelineEntry } from '../../types/timeline';
+import { saveInAppCheckIn } from '../../notifications/pendingCheckIns';
 import { toDayKey } from '../../utils/dayKey';
+import { deviceTimeZone } from '../../utils/timezone';
 import { greeting, hasLoggedBefore, hubState, mealOfDay, monthsOf, weekLabel, weekOf } from '../../utils/todayHub';
 import { toTimelineEntries } from '../../utils/timelineEntries';
 
@@ -204,8 +207,29 @@ export function TodayScreen() {
   const todaysCheckIn = checkIn && toDayKey(checkIn.at) === today ? checkIn : null;
   const onCheckIn = (picked: CheckIn) => {
     setCheckIn(picked);
+    saveInAppCheckIn(picked.choice, picked.at).catch(() => undefined);
     if (picked.choice === 'not_great') addSymptom();
   };
+
+  // Show the check-in made on Today earlier today, e.g. before the app was closed. Answers to the
+  // meal notification aren't "how are you right now", so only in-app ones fill the card.
+  useEffect(() => {
+    let cancelled = false;
+    checkInService.listCheckIns(today, deviceTimeZone()).then(
+      (rows) => {
+        const inApp = rows.filter((row) => row.source === 'in_app');
+        const latest = inApp[inApp.length - 1];
+        if (cancelled || !latest) return;
+        const loaded: CheckIn = { choice: latest.choice, at: new Date(latest.checked_in_at) };
+        // A pick made while this was loading is newer, so it wins
+        setCheckIn((current) => (current && current.at >= loaded.at ? current : loaded));
+      },
+      () => undefined
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [today]);
 
   const now = new Date();
   const dateLabel = now
@@ -243,7 +267,7 @@ export function TodayScreen() {
         </View>
 
         {/* Keyed by day so a check-in from yesterday doesn't carry over: the card opens fresh each morning */}
-        <CheckInCard key={today} onChoose={onCheckIn} />
+        <CheckInCard key={today} onChoose={onCheckIn} saved={todaysCheckIn} />
 
         <LogMealCard
           foods={foods}

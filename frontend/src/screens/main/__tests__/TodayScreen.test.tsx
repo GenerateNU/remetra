@@ -12,6 +12,8 @@ import { foodLogService } from '../../../api/food_log_service';
 import { SAMPLE_RECIPE } from '../../../api/__fixtures__/dinner';
 import { dinnerService } from '../../../api/dinner_service';
 import { useDinnerStore } from '../../../store/dinnerStore';
+import { checkInService } from '../../../api/check_in_service';
+import { saveInAppCheckIn } from '../../../notifications/pendingCheckIns';
 
 const mockNavigate = jest.fn();
 jest.mock('../../../navigation/hooks', () => ({
@@ -35,6 +37,8 @@ jest.mock('../../../api/dinner_service', () => ({
 }));
 jest.mock('../../../api/food_log_service', () => ({ foodLogService: { deleteFoodLog: jest.fn(), createFoodLog: jest.fn() } }));
 jest.mock('../../../components/LogTimeRow', () => ({ TimeRow: () => null }));
+jest.mock('../../../api/check_in_service', () => ({ checkInService: { listCheckIns: jest.fn() } }));
+jest.mock('../../../notifications/pendingCheckIns', () => ({ saveInAppCheckIn: jest.fn() }));
 jest.mock('../../../api/symptom_log_service', () => ({ symptomLogService: { deleteSymptomLog: jest.fn(), updateSymptomLog: jest.fn() } }));
 type MockVoiceSheetProps = {
   visible: boolean;
@@ -119,6 +123,8 @@ beforeEach(() => {
   serve();
   getTonightsDinner.mockResolvedValue({ date: '2026-12-07', recipe: null, reason: 'excluded' });
   useDinnerStore.getState().clearDinner();
+  (checkInService.listCheckIns as jest.Mock).mockResolvedValue([]);
+  (saveInAppCheckIn as jest.Mock).mockResolvedValue(undefined);
 });
 
 test('greets the user by their first name, not their username', async () => {
@@ -438,4 +444,44 @@ test('a check-in from yesterday clears at midnight, so the card asks again', asy
   } finally {
     jest.useRealTimers();
   }
+});
+
+describe('check-in', () => {
+  const checkIn = (choice: string, source: string, at: Date) => ({
+    id: `${choice}-${source}`,
+    choice,
+    checked_in_at: at.toISOString(),
+    food_log_id: null,
+    source,
+  });
+
+  test('saves each pick, with when it was made', async () => {
+    render(<TodayScreen />);
+
+    fireEvent.press(await screen.findByLabelText('Okay'));
+
+    expect(saveInAppCheckIn).toHaveBeenCalledWith('okay', expect.any(Date));
+    expect(checkInService.listCheckIns).toHaveBeenCalledWith(toDayKey(new Date()), expect.any(String));
+  });
+
+  test('shows the check-in made on Today earlier, e.g. before the app was closed', async () => {
+    const earlier = new Date();
+    earlier.setSeconds(0, 0);
+    (checkInService.listCheckIns as jest.Mock).mockResolvedValue([checkIn('good', 'in_app', earlier)]);
+
+    render(<TodayScreen />);
+
+    expect(await screen.findByText("You're feeling good")).toBeTruthy();
+    expect(saveInAppCheckIn).not.toHaveBeenCalled();
+  });
+
+  test('a meal notification answer does not fill the card', async () => {
+    (checkInService.listCheckIns as jest.Mock).mockResolvedValue([checkIn('not_great', 'notification', new Date())]);
+
+    render(<TodayScreen />);
+
+    await waitFor(() => expect(checkInService.listCheckIns).toHaveBeenCalled());
+    expect(await screen.findByLabelText('Okay')).toBeTruthy();
+    expect(screen.queryByText("You're not feeling great")).toBeNull();
+  });
 });

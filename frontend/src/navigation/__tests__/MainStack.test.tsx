@@ -1,7 +1,6 @@
 import { NavigationContainer } from '@react-navigation/native';
 import { render, screen } from '@testing-library/react-native';
 import { MainStack } from '../stacks/MainStack';
-import { useUIStore } from '../../store/uiStore';
 
 // Stand-ins for every screen, so the test only checks which one the stack opens on
 jest.mock('../MainTabs', () => {
@@ -39,10 +38,6 @@ const renderStack = () =>
     </NavigationContainer>
   );
 
-beforeEach(() => {
-  useUIStore.setState({ openDinnerOnEnter: false });
-});
-
 test('opens on the tabs normally', async () => {
   renderStack();
 
@@ -50,10 +45,3 @@ test('opens on the tabs normally', async () => {
   expect(screen.queryByText('Dinner screen')).toBeNull();
 });
 
-test('opens on tonight’s dinner right after onboarding, only once', async () => {
-  useUIStore.setState({ openDinnerOnEnter: true });
-  renderStack();
-
-  expect(await screen.findByText('Dinner screen')).toBeTruthy();
-  expect(useUIStore.getState().openDinnerOnEnter).toBe(false);
-});

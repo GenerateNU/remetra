@@ -46,7 +46,9 @@ class WeeklyResultsService:
         now = now or datetime.now(timezone.utc)
         rows = self.confidence_repo.get_component_confidences(db, username)
         if not rows:
-            return WeeklyResultsResponse()
+            # Before the first nightly run there are no labels yet, but the app still needs the first meal
+            # to say when the first weekly update arrives
+            return WeeklyResultsResponse(first_meal_at=self.repo.get_first_meal_time(db, username))
 
         # Confidence rows carry only the slug; names, categories and definitions come from the taxonomy
         taxonomy = {component.slug: component for component in self.confidence_repo.get_all_components(db)}

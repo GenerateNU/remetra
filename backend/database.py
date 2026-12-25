@@ -36,7 +36,10 @@ def drop_all_tables(bind) -> None:
 # Columns added to tables that already exist in production. create_all only creates missing tables, and there are no
 # migrations, so each new column on an existing table is added here at startup. ADD COLUMN IF NOT EXISTS makes it safe
 # to run every time. Only nullable columns belong here.
-ADDED_COLUMNS = (("users", "ai_consent_at", "TIMESTAMP WITH TIME ZONE"),)
+ADDED_COLUMNS = (
+    ("users", "ai_consent_at", "TIMESTAMP WITH TIME ZONE"),
+    ("tags", "username", "VARCHAR REFERENCES users(username) ON DELETE CASCADE"),
+)
 
 
 def add_missing_columns(bind) -> None:
