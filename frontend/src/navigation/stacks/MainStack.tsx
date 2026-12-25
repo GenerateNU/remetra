@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { MainTabs } from '../MainTabs';
-import { useUIStore } from '../../store/uiStore';
 import { BarcodeScannerScreen } from '../../components/BarcodeScannerScreen';
 import { CorrelationsScreen } from '../../screens/main/CorrelationsScreen';
 import { SymptomsOverTimeScreen } from '../../screens/main/SymptomsOverTimeScreen';
@@ -61,16 +60,8 @@ export type MainStackParamList = {
 const Stack = createNativeStackNavigator<MainStackParamList>();
 
 export const MainStack = () => {
-  const [initialRouteName] = useState<keyof MainStackParamList>(() =>
-    useUIStore.getState().openDinnerOnEnter ? 'TonightsDinner' : 'Tabs'
-  );
-
-  useEffect(() => {
-    useUIStore.getState().setOpenDinnerOnEnter(false);
-  }, []);
-
   return (
-    <Stack.Navigator initialRouteName={initialRouteName} screenOptions={{ headerShown: false, gestureEnabled: false }}>
+    <Stack.Navigator initialRouteName="Tabs" screenOptions={{ headerShown: false, gestureEnabled: false }}>
       <Stack.Screen name="Tabs" component={MainTabs} />
       <Stack.Screen name="TonightsDinner" component={TonightsDinnerScreen} options={{ gestureEnabled: true }} />
       <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />
