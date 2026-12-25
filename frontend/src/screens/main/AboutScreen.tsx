@@ -9,8 +9,11 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { BackgroundGradient } from '../../components/BackgroundGradient';
+import appConfig from '../../../app.json';
 
 const CONTACT_EMAIL = 'nicole@remetra.tech';
+// The version builds are made with, so About always matches what the App Store shows
+export const APP_VERSION = appConfig.expo.version;
 
 export function AboutScreen() {
   return (
@@ -70,7 +73,7 @@ export function AboutScreen() {
         {/* Footer */}
         <View className="flex-row items-center justify-around mt-10 mb-4">
           <Text className="text-xs font-semibold text-remetra-surface tracking-[1px]">
-            Version {'0.0.0'}
+            Version {APP_VERSION}
           </Text>
           <Text className="text-xs font-semibold text-remetra-surface tracking-[1px]">
             BUILT BY{' '}
