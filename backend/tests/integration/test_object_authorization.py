@@ -12,9 +12,11 @@ from models.food import Food
 from models.ingredient import Ingredient
 from models.recipe import Recipe
 from repositories.health_repository import HealthRepository
+from repositories.tag_repository import TagRepository
 from repositories.user_repository import UserRepository
 from routers.auth import get_current_user
 from schemas.health import HealthDayEntry
+from schemas.tag import TagCreate
 from schemas.user import UserResponse
 
 
@@ -309,5 +311,53 @@ def test_user_cannot_see_or_change_another_users_plans_check_ins_and_preferences
         assert [item["id"] for item in favorites] == [str(recipe.id)]
         assert [row["id"] for row in test_client.get("/users/me/ingredients").json()["avoid"]] == [str(ingredient.id)]
         assert len(test_client.get("/calendar/day", params={"date": today, **utc}).json()["food_logs"]) == 1
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_user_cannot_see_or_use_another_users_custom_tags(db_session, test_client):
+    """Custom tags belong to the user who made them; built-in tags are shared."""
+    repo = UserRepository()
+    profiles = {
+        name: UserResponse.model_validate(
+            repo.create(db=db_session, username=name, email=f"{name}@example.com", clerk_user_id=f"user_{name}")
+        )
+        for name in ("alice", "bob")
+    }
+    acting_as = {"name": "alice"}
+
+    async def override_current_user():
+        token = current_username.set(acting_as["name"])
+        try:
+            yield profiles[acting_as["name"]]
+        finally:
+            current_username.reset(token)
+
+    built_in = TagRepository().create_tag(db_session, TagCreate(name=f"built-in {uuid4().hex[:6]}", is_system=True))
+
+    app.dependency_overrides[get_current_user] = override_current_user
+    try:
+        acting_as["name"] = "alice"
+        private = test_client.post("/tags", json={"name": "my flare foods", "is_system": True})
+        assert private.status_code == 201, private.text
+        assert private.json()["is_system"] is False
+        private_id = private.json()["id"]
+
+        acting_as["name"] = "bob"
+        bobs_tags = {row["id"] for row in test_client.get("/tags").json()}
+        assert private_id not in bobs_tags
+        assert str(built_in.id) in bobs_tags
+
+        food = test_client.post("/food/", json={"name": "bob toast", "ingredients": ["bread"]})
+        assert food.status_code == 201, food.text
+        food_id = food.json()["id"]
+        stolen = test_client.post(f"/food/{food_id}/tags", json={"tag_ids": [private_id]})
+        assert stolen.status_code == 404, stolen.text
+        allowed = test_client.post(f"/food/{food_id}/tags", json={"tag_ids": [str(built_in.id)]})
+        assert allowed.status_code == 201, allowed.text
+
+        acting_as["name"] = "alice"
+        alices_tags = {row["id"] for row in test_client.get("/tags").json()}
+        assert {private_id, str(built_in.id)} <= alices_tags
     finally:
         app.dependency_overrides.pop(get_current_user, None)
