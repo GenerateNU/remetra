@@ -160,6 +160,18 @@ class TestWeeklyResultsService:
         assert results.groups_checked == results.groups_total == 0
         assert results.first_meal_at is None
 
+    def test_first_meal_is_reported_before_the_first_model_run(self, db_session, authenticated_user, taxonomy):
+        """A new user with meals but no labels yet still gets first_meal_at, for the weekly update date."""
+        username = authenticated_user["username"]
+        _log_meal(db_session, username, ["eggs"], SETTLED)
+        db_session.flush()
+
+        results = WeeklyResultsService().get_weekly_results(db_session, username, now=NOW)
+
+        assert results.first_meal_at == SETTLED
+        assert results.likely_trigger == results.still_learning == results.looks_fine == []
+        assert results.groups_checked == results.groups_total == 0
+
     def test_planted_trigger_stands_out(self, db_session, planted_onion_user):
         results = WeeklyResultsService().get_weekly_results(db_session, planted_onion_user, now=NOW)
 

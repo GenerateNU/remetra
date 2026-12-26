@@ -9,6 +9,7 @@ import { NoConnectionScreen } from './src/screens/NoConnectionScreen';
 import { configureNotifications } from './src/notifications/notificationSetup';
 import { CheckInResponder } from './src/notifications/useCheckInResponses';
 import { NotGreatSheet } from './src/components/checkIn/NotGreatSheet';
+import { AiConsentGate } from './src/components/consent/AiConsentGate';
 import "./global.css";
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!;
@@ -26,6 +27,7 @@ export default function App() {
           <CheckInResponder />
           {netInfo.isConnected === false ? <NoConnectionScreen /> : <RootNavigator />}
           <NotGreatSheet />
+          <AiConsentGate />
         </ClerkProvider>
       </KeyboardProvider>
     </SafeAreaProvider>

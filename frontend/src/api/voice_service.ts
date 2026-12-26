@@ -1,4 +1,4 @@
-import { apiClient, ApiError } from './client';
+import { apiClient, ApiError, isAiConsentRequired } from './client';
 
 export interface VoiceParseResponse {
   transcript: string; 
@@ -13,9 +13,17 @@ export function voiceErrorMessage(err: any): string {
       return "Couldn't reach the server. Check your connection.";
     }
 
+    if (isAiConsentRequired(err)) {
+        return 'Say it uses AI. Agree to the AI features to log by voice, or type your meal instead.';
+    }
+
     switch (err.response?.status) {
         case 400:
             return "We didn't catch any audio. Try recording again.";
+        case 413:
+            return 'That recording is too long. Try a shorter voice note.';
+        case 429:
+            return "You've used voice logging a lot this hour. Try again later, or type your meal instead.";
         case 502:
             return VOICE_PARSE_FAILED;
     }

@@ -28,6 +28,19 @@ export const setOnUnauthenticated = (callback: () => void) => {
   onUnauthenticated = callback;
 };
 
+/** The 403 detail the backend sends when an AI feature needs the user's consent first. */
+export const AI_CONSENT_REQUIRED = 'ai_consent_required';
+
+export const isAiConsentRequired = (err: any): boolean =>
+  err?.response?.status === 403 && err?.response?.data?.detail === AI_CONSENT_REQUIRED;
+
+// Called when an AI request is refused for lack of consent; the consent gate sets it to open its sheet
+let onAiConsentRequired: (() => void) | null = null;
+
+export const setOnAiConsentRequired = (callback: (() => void) | null) => {
+  onAiConsentRequired = callback;
+};
+
 export class ApiError extends Error {
   /** The HTTP status, when the request got a response (e.g. 409 for a log that's locked). */
   status?: number;
@@ -48,6 +61,10 @@ apiClient.interceptors.response.use(
     // Handle 401: Unauthorized
     if (error.response?.status === 401) {
       onUnauthenticated?.();
+    }
+
+    if (isAiConsentRequired(error)) {
+      onAiConsentRequired?.();
     }
 
     // (backend error payloads will appear in error.response.data)

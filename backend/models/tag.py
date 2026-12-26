@@ -17,6 +17,8 @@ class Tag(Base):
     name = Column(String, unique=True, nullable=False)
     description = Column(String, nullable=True)
     is_system = Column(Boolean, nullable=False, default=False)
+    # The user who made a custom tag. Built-in tags (is_system) have none and are shared by everyone.
+    username = Column(String, ForeignKey("users.username", ondelete="CASCADE"), nullable=True, index=True)
     llm_suggested = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 

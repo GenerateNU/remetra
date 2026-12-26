@@ -203,6 +203,37 @@ def test_a_user_with_no_timezone_uses_the_default(db_session):
     assert dinner.date == to_local_date(NOW, DEFAULT_ZONE)
 
 
+def test_without_ai_consent_no_dinner_is_written(db_session, monkeypatch):
+    monkeypatch.setenv("AI_CONSENT_REQUIRED", "true")
+    _user(db_session)
+
+    dinner, write = DinnerService().tonight(db_session, USERNAME, NOW)
+
+    assert (dinner.recipe, dinner.reason, write) == (None, "no_ai_consent", False)
+    assert DailyDinnerRepository().get(db_session, USERNAME, DAY) is None  # the day was not claimed
+
+
+def test_with_ai_consent_the_day_is_claimed(db_session, monkeypatch):
+    monkeypatch.setenv("AI_CONSENT_REQUIRED", "true")
+    _user(db_session).ai_consent_at = NOW
+    db_session.flush()
+
+    dinner, write = DinnerService().tonight(db_session, USERNAME, NOW)
+
+    assert (dinner.reason, write) == ("not_ready", True)
+
+
+def test_a_dinner_written_before_consent_was_withdrawn_is_still_served(db_session, monkeypatch):
+    """Showing a stored recipe sends nothing to Gemini."""
+    monkeypatch.setenv("AI_CONSENT_REQUIRED", "true")
+    _user(db_session)
+    DailyDinnerRepository().save(db_session, USERNAME, DAY, READY, NOW, meal_type="rest", recipe=_recipe().model_dump())
+
+    dinner, _ = DinnerService().tonight(db_session, USERNAME, NOW)
+
+    assert dinner.recipe.title == "Garlic rice bowl"
+
+
 # --- writing ---
 
 
@@ -228,6 +259,17 @@ def test_make_dinner_skips_a_day_that_already_has_its_dinner(db_session):
         assert service.make_dinner(db_session, USERNAME, DAY, NOW) is None
 
     service.meals.generator.generate.assert_not_called()
+
+
+def test_make_dinner_without_ai_consent_never_calls_the_model(db_session, monkeypatch):
+    monkeypatch.setenv("AI_CONSENT_REQUIRED", "true")
+    service = _seeded(db_session)
+
+    with system_access():
+        assert service.make_dinner(db_session, USERNAME, DAY, NOW) is None
+
+    service.meals.generator.generate.assert_not_called()
+    assert DailyDinnerRepository().get(db_session, USERNAME, DAY) is None
 
 
 def test_make_dinner_stores_excluded_when_nothing_is_left(db_session):

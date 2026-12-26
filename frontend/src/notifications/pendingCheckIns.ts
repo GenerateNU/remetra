@@ -1,13 +1,13 @@
 /**
  * Check-in answers waiting to be saved.
  *
- * Answers from the notification are written here first and sent to the backend when the user is
- * signed in and online. That covers answers that arrive while the app can't reach the server
+ * Answers from the notification, and from Today's check-in card, are written here first and sent
+ * to the backend when the user is signed in and online. That covers answers that arrive while the app can't reach the server
  * (offline, signed-out, or Android's background task, which runs without a session), and it
  * stops the same answer being saved twice when the OS reports it again on the next launch.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { CheckInChoice, CheckInSaveError, checkInService } from '../api/check_in_service';
+import { CheckInChoice, CheckInSaveError, CheckInSource, checkInService } from '../api/check_in_service';
 
 const PENDING_KEY = 'check-ins:pending';
 const SEEN_KEY = 'check-ins:seen';
@@ -18,6 +18,7 @@ export interface PendingCheckIn {
   choice: CheckInChoice;
   checkedInAt: string; // ISO
   foodLogId: string | null;
+  source?: CheckInSource; // notification when missing (answers queued before this field existed)
 }
 
 async function readList<T>(key: string): Promise<T[]> {
@@ -50,6 +51,13 @@ export function enqueueCheckIn(entry: PendingCheckIn): Promise<boolean> {
     ]);
     return true;
   });
+}
+
+/** Save a pick from Today's check-in card. Queued first, so it isn't lost if the server can't be reached. */
+export async function saveInAppCheckIn(choice: CheckInChoice, at: Date): Promise<void> {
+  const checkedInAt = at.toISOString();
+  await enqueueCheckIn({ key: `in_app:${checkedInAt}`, choice, checkedInAt, foodLogId: null, source: 'in_app' });
+  await flushPendingCheckIns();
 }
 
 /** Forget answers not sent yet, e.g. on sign-out, so they can't be saved to the next account. */
@@ -93,7 +101,7 @@ async function save(entry: PendingCheckIn, withMeal = true): Promise<'saved' | '
       choice: entry.choice,
       checked_in_at: entry.checkedInAt,
       food_log_id: withMeal ? entry.foodLogId : null,
-      source: 'notification',
+      source: entry.source ?? 'notification',
     });
     return 'saved';
   } catch (e) {

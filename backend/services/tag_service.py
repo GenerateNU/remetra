@@ -5,6 +5,7 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from repositories.food_repository import FoodRepository
@@ -15,16 +16,23 @@ logger = logging.getLogger(__name__)
 
 
 class TagService:
-    def create_tag(self, db: Session, tag: TagCreate) -> TagResponse:
-        """Create a new tag."""
+    def create_tag(self, db: Session, tag: TagCreate, username: str) -> TagResponse:
+        """Create a custom tag owned by the user. Only built-in tags are system tags, so is_system is ignored."""
         tag_repo = TagRepository()
-        created = tag_repo.create_tag(db, tag)
+        custom = tag.model_copy(update={"is_system": False})
+        try:
+            created = tag_repo.create_tag(db, custom, username=username)
+        except IntegrityError:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A tag with this name already exists",
+            )
         return TagResponse.model_validate(created)
 
-    def get_all_tags(self, db: Session) -> list[TagResponse]:
-        """Return all tags."""
+    def get_all_tags(self, db: Session, username: str) -> list[TagResponse]:
+        """Return the built-in tags and the user's own custom tags."""
         tag_repo = TagRepository()
-        tags = tag_repo.get_all_tags(db)
+        tags = tag_repo.get_visible_tags(db, username)
         return [TagResponse.model_validate(t) for t in tags]
 
     def get_tag_by_id(self, db: Session, tag_id: UUID) -> Optional[TagResponse]:
@@ -35,10 +43,19 @@ class TagService:
             return None
         return TagResponse.model_validate(tag)
 
-    def add_tags_to_food(self, db: Session, food_id: UUID, tag_ids: list[UUID]) -> list[TagResponse]:
-        """Persist confirmed tags to a food, then return the full tag objects."""
+    def add_tags_to_food(self, db: Session, food_id: UUID, tag_ids: list[UUID], username: str) -> list[TagResponse]:
+        """Persist confirmed tags to a food, then return the full tag objects.
+
+        Only built-in tags and the user's own can be attached; another user's tag looks missing.
+        """
         self._require_owned_food(db, food_id)
         tag_repo = TagRepository()
+        missing = set(tag_ids) - tag_repo.get_visible_tag_ids(db, username, tag_ids)
+        if missing:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"tag with ID {sorted(missing, key=str)[0]} not found",
+            )
         tag_repo.add_tags_to_food(db, food_id, tag_ids)
         tags = tag_repo.get_tags_by_food_id(db, food_id)
         return [TagResponse.model_validate(t) for t in tags]

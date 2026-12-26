@@ -3,6 +3,7 @@
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 
 from models.tag import FoodTag, Tag
 from repositories.tag_repository import TagRepository
@@ -14,6 +15,12 @@ from services.tag_service import TagService
 def sample_tag_data():
     """A basic user-defined tag."""
     return TagCreate(name="nightshades", description="Nightshade family", is_system=True)
+
+
+@pytest.fixture
+def owner(authenticated_user):
+    """The signed-in user who owns custom tags made through the service."""
+    return authenticated_user["username"]
 
 
 @pytest.fixture
@@ -83,13 +90,13 @@ class TestTagRepository:
 
         assert result is None
 
-    def test_get_all_tags(self, db_session, sample_tag_data, second_tag_data):
-        """get_all_tags returns all tags in the database."""
+    def test_get_visible_tags_includes_built_in_tags(self, db_session, sample_tag_data, second_tag_data):
+        """Built-in tags are visible to every user."""
         repo = TagRepository()
         repo.create_tag(db_session, sample_tag_data)
         repo.create_tag(db_session, second_tag_data)
 
-        results = repo.get_all_tags(db_session)
+        results = repo.get_visible_tags(db_session, "anyone")
 
         names = [t.name for t in results]
         assert sample_tag_data.name in names
@@ -145,35 +152,52 @@ class TestTagRepository:
 class TestTagService:
     """Integration tests for TagService."""
 
-    def test_create_tag(self, db_session, sample_tag_data):
-        """create_tag returns a TagResponse with correct fields."""
+    def test_create_tag(self, db_session, sample_tag_data, owner):
+        """create_tag returns a TagResponse for a custom tag owned by the user."""
         service = TagService()
 
-        result = service.create_tag(db_session, sample_tag_data)
+        result = service.create_tag(db_session, sample_tag_data, owner)
 
         assert isinstance(result, TagResponse)
         assert result.id is not None
         assert result.name == sample_tag_data.name
-        assert result.is_system is True
         assert result.created_at is not None
+        assert db_session.get(Tag, result.id).username == owner
 
-    def test_get_all_tags(self, db_session, sample_tag_data, second_tag_data):
-        """get_all_tags returns a list of TagResponse objects."""
+    def test_create_tag_never_makes_a_built_in_tag(self, db_session, sample_tag_data, owner):
+        """A user can't create a tag that everyone sees by sending is_system=True."""
+        result = TagService().create_tag(db_session, sample_tag_data, owner)
+
+        assert sample_tag_data.is_system is True
+        assert result.is_system is False
+
+    def test_create_tag_with_a_taken_name_is_409(self, db_session, sample_tag_data, owner):
+        """A duplicate name is a clear 409, not a server error."""
         service = TagService()
-        service.create_tag(db_session, sample_tag_data)
-        service.create_tag(db_session, second_tag_data)
+        service.create_tag(db_session, sample_tag_data, owner)
 
-        results = service.get_all_tags(db_session)
+        with pytest.raises(HTTPException) as exc:
+            service.create_tag(db_session, sample_tag_data, owner)
+
+        assert exc.value.status_code == 409
+
+    def test_get_all_tags(self, db_session, sample_tag_data, second_tag_data, owner):
+        """get_all_tags returns the user's tags as TagResponse objects."""
+        service = TagService()
+        service.create_tag(db_session, sample_tag_data, owner)
+        service.create_tag(db_session, second_tag_data, owner)
+
+        results = service.get_all_tags(db_session, owner)
 
         assert all(isinstance(t, TagResponse) for t in results)
         names = [t.name for t in results]
         assert sample_tag_data.name in names
         assert second_tag_data.name in names
 
-    def test_get_tag_by_id(self, db_session, sample_tag_data):
+    def test_get_tag_by_id(self, db_session, sample_tag_data, owner):
         """get_tag_by_id returns a TagResponse for a known ID."""
         service = TagService()
-        created = service.create_tag(db_session, sample_tag_data)
+        created = service.create_tag(db_session, sample_tag_data, owner)
 
         result = service.get_tag_by_id(db_session, created.id)
 
@@ -188,13 +212,13 @@ class TestTagService:
 
         assert result is None
 
-    def test_add_tags_to_food(self, db_session, created_food, sample_tag_data, second_tag_data):
+    def test_add_tags_to_food(self, db_session, created_food, sample_tag_data, second_tag_data, owner):
         """add_tags_to_food persists tags and returns a list of TagResponse."""
         service = TagService()
-        tag_a = service.create_tag(db_session, sample_tag_data)
-        tag_b = service.create_tag(db_session, second_tag_data)
+        tag_a = service.create_tag(db_session, sample_tag_data, owner)
+        tag_b = service.create_tag(db_session, second_tag_data, owner)
 
-        results = service.add_tags_to_food(db_session, created_food.id, [tag_a.id, tag_b.id])
+        results = service.add_tags_to_food(db_session, created_food.id, [tag_a.id, tag_b.id], owner)
 
         assert len(results) == 2
         assert all(isinstance(t, TagResponse) for t in results)
@@ -202,21 +226,21 @@ class TestTagService:
         assert sample_tag_data.name in names
         assert second_tag_data.name in names
 
-    def test_add_tags_to_food_idempotent(self, db_session, created_food, sample_tag_data):
+    def test_add_tags_to_food_idempotent(self, db_session, created_food, sample_tag_data, owner):
         """Calling add_tags_to_food twice returns only one tag, no duplicates."""
         service = TagService()
-        tag = service.create_tag(db_session, sample_tag_data)
+        tag = service.create_tag(db_session, sample_tag_data, owner)
 
-        service.add_tags_to_food(db_session, created_food.id, [tag.id])
-        results = service.add_tags_to_food(db_session, created_food.id, [tag.id])
+        service.add_tags_to_food(db_session, created_food.id, [tag.id], owner)
+        results = service.add_tags_to_food(db_session, created_food.id, [tag.id], owner)
 
         assert len(results) == 1
 
-    def test_get_tags_by_food_id(self, db_session, created_food, sample_tag_data):
+    def test_get_tags_by_food_id(self, db_session, created_food, sample_tag_data, owner):
         """get_tags_by_food_id returns confirmed tags for the food."""
         service = TagService()
-        tag = service.create_tag(db_session, sample_tag_data)
-        service.add_tags_to_food(db_session, created_food.id, [tag.id])
+        tag = service.create_tag(db_session, sample_tag_data, owner)
+        service.add_tags_to_food(db_session, created_food.id, [tag.id], owner)
 
         results = service.get_tags_by_food_id(db_session, created_food.id)
 
@@ -231,3 +255,19 @@ class TestTagService:
         results = service.get_tags_by_food_id(db_session, created_food.id)
 
         assert results == []
+
+    def test_add_tags_to_food_accepts_built_in_tags(self, db_session, created_food, sample_tag_data, owner):
+        """Built-in tags can go on anyone's food."""
+        built_in = TagRepository().create_tag(db_session, sample_tag_data)
+
+        results = TagService().add_tags_to_food(db_session, created_food.id, [built_in.id], owner)
+
+        assert [t.id for t in results] == [built_in.id]
+
+    def test_add_tags_to_food_rejects_an_unknown_tag(self, db_session, created_food, owner):
+        """A tag that doesn't exist is 404, and nothing is attached."""
+        with pytest.raises(HTTPException) as exc:
+            TagService().add_tags_to_food(db_session, created_food.id, [uuid4()], owner)
+
+        assert exc.value.status_code == 404
+        assert TagService().get_tags_by_food_id(db_session, created_food.id) == []

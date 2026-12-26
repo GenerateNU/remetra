@@ -38,6 +38,7 @@ class UserResponse(BaseModel):
     gender: Optional[str] = None
     medication: Optional[list[str]] = None
     timezone: Optional[str] = None
+    ai_consent_at: Optional[datetime] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 
