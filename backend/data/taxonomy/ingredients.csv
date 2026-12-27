@@ -1,7 +1,7 @@
 id,canonical_name,aliases,groups,std_serving_g,components,fat_g_per_100g,fiber_g_per_100g,elimination_base,mapping_confidence,notes
 wheat_bread,wheat bread,white bread;white sandwich bread;bread;sandwich bread,,60,fructans_grain:2;gluten:3,,,false,high,
 whole_wheat_bread,whole wheat bread,wholemeal bread,,60,fructans_grain:3;gluten:3,,,false,high,
-pasta,pasta,spaghetti;penne;macaroni,,140,fructans_grain:2;gluten:3,,,false,high,
+pasta,pasta,spaghetti;penne;macaroni;linguine;fettuccine;rotini;rigatoni,,140,fructans_grain:2;gluten:3,,,false,high,
 couscous,couscous,,,140,fructans_grain:2;gluten:3,,,false,high,
 crackers,crackers,cracker,,30,fructans_grain:1;gluten:2;sulfites:1,,,false,low,
 rye,rye,rye flour;rye bread,,60,fructans_grain:3;gluten:3,,,false,high,
@@ -44,10 +44,10 @@ split_peas,split peas,,,80,gos:3,,,false,high,
 cashews,cashews,cashew,,30,gos:3;tree_nuts:3;histamine_liberators:1,,,false,low,
 pistachios,pistachios,pistachio,,30,gos:3;tree_nuts:3,,,false,high,
 whole_bean_soy_milk,whole-bean soy milk,,,250,gos:3;soy:3,,,false,high,
-milk,milk,whole milk;cow's milk,,250,lactose:3;milk_protein:3,,,false,high,
+milk,milk,whole milk;cow's milk;buttermilk,,250,lactose:3;milk_protein:3,,,false,high,
 ice_cream,ice cream,,,70,lactose:3;milk_protein:3;emulsifiers_gums:1,,,false,low,
 soft_cheese,soft cheese,brie,,30,lactose:2;milk_protein:3,,,false,medium,
-fresh_cheese,fresh cheese,ricotta;cottage cheese;cream cheese;mozzarella;mozzarella cheese;fresh mozzarella,,40,lactose:2;milk_protein:3,,,false,medium,
+fresh_cheese,fresh cheese,ricotta;cottage cheese;cream cheese;mozzarella;mozzarella cheese;fresh mozzarella;ricotta cheese,,40,lactose:2;milk_protein:3,,,false,medium,
 yogurt,yogurt,yoghurt;greek yogurt;greek yoghurt,,170,lactose:2;milk_protein:3,,,false,medium,
 cream_sauce,cream sauce,,,60,lactose:2;milk_protein:2,,,false,medium,
 cheese,cheese,cheddar;cheddar cheese;mild cheddar,,30,milk_protein:3;lactose:1,,,false,low,
@@ -227,7 +227,7 @@ apple_juice,apple juice,,,240,excess_fructose:3;sulfites:1;salicylates:2;acidic:
 jam,jam,,,20,sulfites:1,,,false,medium,
 jelly,jelly,,,20,sulfites:1,,,false,medium,
 fruit_filling,fruit filling,pie filling,,60,sulfites:1,,,false,medium,
-shredded_coconut,shredded coconut,dried coconut;desiccated coconut,,15,sulfites:1;salicylates:3,,,false,medium,
+shredded_coconut,shredded coconut,dried coconut;desiccated coconut;flaked coconut;coconut flakes;sweetened coconut,,15,sulfites:1;salicylates:3,,,false,medium,
 pickles,pickles,dill pickles;gherkin;gherkins,,35,acidic:2;sulfites:1;salicylates:3,,,false,medium,
 olives,olives,,,15,sulfites:1,,,false,medium,
 green_olives,green olives,,,15,salicylates:2;sulfites:1,,,false,low,
@@ -244,7 +244,7 @@ dehydrated_potatoes,dehydrated potatoes,,,30,nightshades:3;sulfites:2,,,false,me
 potato_salad,potato salad,,,120,nightshades:3;sulfites:1;egg:1,,,false,low,
 canned_vegetables,canned vegetables,,,85,sulfites:1,,,false,medium,
 vegetable_juice,vegetable juice,,,240,sulfites:1,,,false,medium,
-cornstarch,cornstarch,corn starch,,8,sulfites:1;corn:1,,,false,low,
+cornstarch,cornstarch,corn starch;cornflour,,8,sulfites:1;corn:1,,,false,low,
 modified_food_starch,modified food starch,,,5,sulfites:1,,,false,low,
 hominy,hominy,,,80,sulfites:1;corn:3,,,false,low,
 pectin,pectin,,,5,sulfites:1,,,false,low,
@@ -278,7 +278,7 @@ cultured_celery_powder,cultured celery powder,,,,nitrites:3,,,false,high,"Label 
 celery_juice_powder,celery juice powder,,,,nitrites:2,,,false,high,"Label ingredient; level reflects presence, not a measured dose."
 cherry_powder,cherry powder,,,,nitrites:1,,,false,medium,"Label ingredient; level reflects presence, not a measured dose."
 hot_dog,hot dog,frankfurter;frank;wiener;hot dogs,,50,nitrites:3;mammalian_meat:2;biogenic_amines:1,,,false,low,
-sausage,sausage,sausages,,75,mammalian_meat:2;nitrites:1,,,false,medium,
+sausage,sausage,sausages;kielbasa;polish sausage,,75,mammalian_meat:2;nitrites:1,,,false,medium,
 deli_meat,deli meat,cold cuts;lunch meat,,56,nitrites:2;mammalian_meat:2;biogenic_amines:1,,,false,low,
 smoked_salmon,smoked salmon,lox,,56,fish:3;nitrites:1;biogenic_amines:2,,,false,medium,
 sablefish,sablefish,black cod,,100,fish:3;nitrites:1,,,false,medium,
@@ -363,7 +363,7 @@ black_beans,black beans,,,80,salicylates:2;gos:3,,,false,medium,
 soybeans,soybeans,soya beans,,80,salicylates:2;soy:3;gos:3,,,false,medium,
 allspice,allspice,,,2,salicylates:2,,,false,medium,
 bay_leaf,bay leaf,bay leaves,,1,salicylates:2,,,false,medium,
-dried_basil,dried basil,,,1,salicylates:2,,,false,medium,
+dried_basil,dried basil,basil;fresh basil,,1,salicylates:2,,,false,medium,
 cardamom,cardamom,,,2,salicylates:2,,,false,medium,
 cayenne,cayenne,cayenne pepper,,1,capsaicin:3;nightshades:2;salicylates:2,,,false,medium,
 cloves,cloves,,,1,salicylates:2,,,false,medium,
@@ -372,7 +372,7 @@ fresh_dill,fresh dill,,,3,salicylates:2,,,false,medium,
 rosemary,rosemary,,,2,salicylates:2,,,false,medium,
 sage,sage,,,2,salicylates:2,,,false,medium,
 tamarind,tamarind,,,15,salicylates:2,,,false,medium,
-vanilla_extract,vanilla extract,,,5,salicylates:2,,,false,medium,
+vanilla_extract,vanilla extract,vanilla,,5,salicylates:2,,,false,medium,
 pumpkin_seeds,pumpkin seeds,pepitas,,30,salicylates:2,,,false,medium,
 brown_rice,brown rice,,,150,salicylates:2,,,false,medium,
 soy_flour,soy flour,,,30,salicylates:2;soy:3,,,false,medium,
@@ -386,7 +386,7 @@ orange_juice,orange juice,,,240,acidic:2;salicylates:2;histamine_liberators:1,,,
 saccharin,saccharin,,,,artificial_sweeteners:3,,,false,high,"Label ingredient; level reflects presence, not a measured dose."
 aspartame,aspartame,,,,artificial_sweeteners:3,,,false,high,"Label ingredient; level reflects presence, not a measured dose."
 acesulfame_potassium,acesulfame potassium,ace-k;acesulfame k,,,artificial_sweeteners:3,,,false,high,"Label ingredient; level reflects presence, not a measured dose."
-sucralose,sucralose,splenda,,,artificial_sweeteners:3,,,false,high,"Label ingredient; level reflects presence, not a measured dose."
+sucralose,sucralose,splenda;sugar substitute,,,artificial_sweeteners:3,,,false,high,"Label ingredient; level reflects presence, not a measured dose."
 neotame,neotame,,,,artificial_sweeteners:3,,,false,high,"Label ingredient; level reflects presence, not a measured dose."
 advantame,advantame,,,,artificial_sweeteners:3,,,false,high,"Label ingredient; level reflects presence, not a measured dose."
 stevia,stevia,steviol glycosides;rebaudioside a;stevia extract,,,artificial_sweeteners:3,,,false,medium,"Label ingredient; level reflects presence, not a measured dose."
@@ -415,10 +415,10 @@ orange_b,orange b,,,,colors_preservatives:1,,,false,low,"Label ingredient; level
 benzoic_acid,benzoic acid,,,,colors_preservatives:1,,,false,medium,"Label ingredient; level reflects presence, not a measured dose."
 sodium_benzoate,sodium benzoate,,,,colors_preservatives:2,,,false,high,"Label ingredient; level reflects presence, not a measured dose."
 potassium_benzoate,potassium benzoate,,,,colors_preservatives:2,,,false,high,"Label ingredient; level reflects presence, not a measured dose."
-chili_pepper,chili pepper,fresh chili;chile;chili;red chili;green chili;thai chili,,15,capsaicin:3;nightshades:2,,,false,high,
-jalapeno,jalapeño,jalapeno;jalapeños,,15,nightshades:2;capsaicin:2,,,false,high,
+chili_pepper,chili pepper,fresh chili;chile;chili;red chili;green chili;thai chili;chilies;chipotle;chipotle pepper;chipotle chile,,15,capsaicin:3;nightshades:2,,,false,high,
+jalapeno,jalapeño,jalapeno;jalapeños;jalapeno pepper,,15,nightshades:2;capsaicin:2,,,false,high,
 serrano,serrano,serrano pepper,,10,capsaicin:3;nightshades:2,,,false,high,
-habanero,habanero,,,5,capsaicin:3;nightshades:1,,,false,high,
+habanero,habanero,habanero pepper,,5,capsaicin:3;nightshades:1,,,false,high,
 chiltepin,chiltepín,chiltepin,,1,capsaicin:3,,,false,high,
 piquin,piquín,piquin;pequin,,1,capsaicin:3,,,false,high,
 chile_de_arbol,chile de árbol,chile de arbol,,2,capsaicin:3;nightshades:1,,,false,high,
@@ -432,10 +432,10 @@ rocoto,rocoto,,,10,capsaicin:3;nightshades:2,,,false,high,
 chili_powder,chili powder,,,3,capsaicin:2;nightshades:2;salicylates:3,,,false,medium,A blend; level assumes chili is the main ingredient.
 red_pepper_flakes,red pepper flakes,chili flakes;crushed red pepper,,1,capsaicin:3;nightshades:1,,,false,medium,
 hot_paprika,hot paprika,,,2,capsaicin:2;nightshades:2;salicylates:3,,,false,medium,
-hot_sauce,hot sauce,,,5,capsaicin:3;nightshades:1,,,false,high,
+hot_sauce,hot sauce,tabasco sauce;tabasco;louisiana hot sauce,,5,capsaicin:3;nightshades:1,,,false,high,
 tomato,tomato,tomatoes;fresh tomato,,120,acidic:2;histamine_liberators:2;nightshades:3,,,false,low,
 tomato_sauce,tomato sauce,marinara,,125,nightshades:3;acidic:2,,,false,high,
-bell_pepper,bell pepper,capsicum;red pepper;green pepper;sweet pepper,,75,nightshades:3,,,false,high,
+bell_pepper,bell pepper,capsicum;red pepper;green pepper;sweet pepper;pimiento;pimento;roasted red pepper,,75,nightshades:3,,,false,high,
 poblano,poblano,poblano pepper,,75,nightshades:3;capsaicin:1,,,false,medium,
 tomatillo,tomatillo,tomatillos,,70,nightshades:3,,,false,high,
 ground_cherry,ground cherry,ground cherries,,50,nightshades:3,,,false,high,
@@ -480,7 +480,7 @@ lettuce,lettuce,butter lettuce,,50,,,,true,high,Elimination base. BDA rates butt
 olive_oil,olive oil,extra virgin olive oil,,14,,,,true,high,Elimination base. Fat counted at meal level; BDA rates olive oil low.
 salt,salt,sea salt;kosher salt,,1,,,,true,high,Elimination base.
 fresh_parsley,fresh parsley,parsley,,5,,,,true,high,Elimination base. BDA rates parsley low in salicylate.
-fresh_ginger,fresh ginger,ginger;ginger root,,5,,,,true,high,Elimination base. BDA rates fresh ginger low in salicylate.
+fresh_ginger,fresh ginger,ginger;ginger root;gingerroot,,5,,,,true,high,Elimination base. BDA rates fresh ginger low in salicylate.
 chicken_broth,chicken broth,chicken stock,,240,fructans_allium:1,,,false,low,"Poultry, so no mammalian_meat. Assumes onion in the stock."
 vegetable_broth,vegetable broth,vegetable stock,,240,fructans_allium:2;mannitol:1,,,false,low,"A blend; assumes onion, celery and carrot base."
 taco_seasoning,taco seasoning,,,5,capsaicin:2;nightshades:2;salicylates:3;fructans_allium:2,,,false,medium,"A blend; assumes chili powder, cumin, paprika, garlic and onion powder."
@@ -488,3 +488,20 @@ italian_seasoning,italian seasoning,,,2,salicylates:3,,,false,medium,"A blend of
 ketchup,ketchup,tomato ketchup,,17,nightshades:2;acidic:2;excess_fructose:1;fructans_allium:1,,,false,low,
 pesto,pesto,basil pesto,,30,fructans_allium:2;milk_protein:2;biogenic_amines:1;tree_nuts:1,,,false,low,"A blend; assumes traditional basil, garlic, pine nut and parmesan pesto."
 sriracha,sriracha,,,5,capsaicin:3;nightshades:2;fructans_allium:2;acidic:1;sulfites:1,,,false,low,
+pine_nuts,pine nuts,pine nut;pignoli,,15,tree_nuts:3,,,false,high,
+half_and_half,half-and-half,half and half;half-and-half cream,,30,lactose:2;milk_protein:2,,,false,medium,
+wonton_wrappers,wonton wrappers,wonton wrapper;wonton skins;dumpling wrappers;egg roll wrappers,,30,gluten:3;fructans_grain:2;egg:1,,,false,medium,"Usually wheat flour, egg and water."
+hoisin_sauce,hoisin sauce,hoisin,,15,soy:2;gluten:2;fructans_allium:1;sesame:1,,,false,low,"Recipes vary; most are soybean paste with wheat, garlic and sometimes sesame."
+red_curry_paste,red curry paste,curry paste;thai curry paste;green curry paste;yellow curry paste,,15,capsaicin:3;nightshades:2;fructans_allium:2;shellfish:1,,,false,low,Traditional Thai curry pastes include shrimp paste; many jarred ones do not.
+salsa,salsa,tomato salsa;pico de gallo;picante sauce,,30,nightshades:3;fructans_allium:2;acidic:2;capsaicin:1,,,false,medium,
+harissa,harissa,harissa paste,,15,capsaicin:3;nightshades:3;fructans_allium:1,,,false,medium,
+barbecue_sauce,barbecue sauce,bbq sauce;barbeque sauce,,30,nightshades:2;acidic:2;excess_fructose:1;fructans_allium:1,,,false,low,Tomato-based; treated like ketchup.
+sugar,sugar,white sugar;granulated sugar;cane sugar;caster sugar;superfine sugar;powdered sugar;icing sugar;confectioners sugar,,10,,,,false,high,Sucrose. There is no added-sugar component yet.
+brown_sugar,brown sugar,light brown sugar;dark brown sugar,,10,,,,false,high,Sucrose with molasses. There is no added-sugar component yet.
+prosciutto,prosciutto,prosciutto di parma;parma ham,,30,mammalian_meat:3;biogenic_amines:2,,,false,medium,
+mustard,mustard,yellow mustard;prepared mustard;dijon mustard;dijon;whole grain mustard;spicy brown mustard,,5,acidic:2,,,false,low,Prepared mustard; dry mustard is mustard_powder.
+black_pepper,black pepper,cracked pepper;cracked black pepper;white pepper;peppercorn;black peppercorns;ground pepper,,1,,,,false,high,
+coconut_milk,coconut milk,light coconut milk;coconut cream,,60,,21,,false,medium,Not dairy. FDA no longer lists coconut as a tree nut.
+baking_soda,baking soda,bicarbonate of soda;sodium bicarbonate,,1,,,,false,high,Sodium bicarbonate. Listed so recipes don't match it to soda.
+baking_powder,baking powder,,,2,corn:1,,,false,medium,
+ras_el_hanout,ras el hanout,,,2,nightshades:1;capsaicin:1,,,false,low,Spice blends vary; many include paprika or chili.
