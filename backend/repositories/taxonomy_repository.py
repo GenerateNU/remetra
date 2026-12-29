@@ -1,5 +1,6 @@
 import logging
 from collections import defaultdict
+from datetime import datetime
 from uuid import UUID
 
 import sqlalchemy as sa
@@ -52,6 +53,10 @@ class TaxonomyRepository:
             for key in {ingredient_slug, ingredient_name} & keys:
                 levels[key].append((component_id, level))
         return dict(levels)
+
+    def ingredient_created_at(self, db: Session) -> dict[UUID, datetime]:
+        """When each ingredient was added to the taxonomy, by id."""
+        return dict(db.execute(sa.select(Ingredient.id, Ingredient.created_at)).all())
 
     def ingredient_ids_for(
         self,

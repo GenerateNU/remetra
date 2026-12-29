@@ -1,6 +1,8 @@
+from datetime import datetime
 from uuid import UUID
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from models.ingredient import Ingredient
@@ -33,6 +35,32 @@ class UserIngredientRepository:
                 UserIngredient(username=username, ingredient_id=ingredient_id, preference=preference)
                 for ingredient_id, preference in preferences.items()
             )
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+    def get_all_preferences(self, db: Session) -> dict[str, dict[UUID, tuple[IngredientPreference, datetime]]]:
+        """Every user's saved preferences: {username: {ingredient_id: (preference, created_at)}}."""
+        query = sa.select(
+            UserIngredient.username, UserIngredient.ingredient_id, UserIngredient.preference, UserIngredient.created_at
+        )
+        preferences: dict[str, dict[UUID, tuple[IngredientPreference, datetime]]] = {}
+        for username, ingredient_id, preference, created_at in db.execute(query).all():
+            preferences.setdefault(username, {})[ingredient_id] = (preference, created_at)
+        return preferences
+
+    def add_preferences(self, db: Session, rows: list[tuple[str, UUID, IngredientPreference]]) -> None:
+        """Insert (username, ingredient_id, preference) rows, leaving any the user already has untouched."""
+        if not rows:
+            return
+        try:
+            values = [
+                {"username": username, "ingredient_id": ingredient_id, "preference": preference}
+                for username, ingredient_id, preference in rows
+            ]
+            insert = pg_insert(UserIngredient).values(values)
+            db.execute(insert.on_conflict_do_nothing(constraint="uq_user_ingredient_user_ingredient"))
             db.commit()
         except Exception:
             db.rollback()
