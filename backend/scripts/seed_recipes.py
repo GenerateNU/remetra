@@ -1,7 +1,7 @@
 """Seed recipes from the scraping output CSV into the database.
 
-Links each recipe ingredient to a taxonomy ingredient by matching against
-canonical_name and aliases. Idempotent: re-running skips existing recipes
+Links each recipe ingredient to a taxonomy ingredient by matching its words against
+canonical_name and aliases (see _match_ingredient). Idempotent: re-running skips existing recipes
 (matched by title). Pass --recreate to update existing recipes in place.
 
 Requires seed_taxonomy to have been run first.
@@ -15,6 +15,8 @@ import csv
 import html
 import re
 import sys
+import unicodedata
+from collections.abc import Iterable
 from pathlib import Path
 
 from sqlalchemy import delete, select, text
@@ -29,31 +31,62 @@ from models.recipe_ingredient import RecipeIngredient
 RECIPES_CSV = Path(__file__).resolve().parent.parent / "data" / "raw" / "foodrecipes" / "v1_recipe_scraping_output.csv"
 
 
-def _normalize(s: str) -> str:
-    """Lowercase, strip, collapse whitespace."""
-    return re.sub(r"\s+", " ", s.strip().lower())
+def _singular(word: str) -> str:
+    """Rough singular form, so "tomatoes" and "tomato" compare equal. Both sides go through it."""
+    if len(word) > 3 and word.endswith(("ches", "shes", "sses", "xes", "zes")):
+        return word[:-2]
+    if len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
+        word = word[:-1]
+    if word.endswith("ie"):
+        return word[:-2] + "y"
+    if word.endswith("oe"):
+        return word[:-1]
+    return word
 
 
-def _build_ingredient_lookup(db) -> dict[str, "Ingredient"]:
-    """Build a lookup from normalized name/alias to Ingredient row."""
-    ingredients = db.execute(select(Ingredient)).scalars().all()
+def _words(s: str) -> tuple[str, ...]:
+    """Lowercase words with accents and punctuation dropped: "Jalapeños," -> ("jalapeno",)."""
+    plain = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
+    return tuple(_singular(w) for w in re.findall(r"[a-z0-9]+", plain))
+
+
+def _lookup_from(named: Iterable[tuple[str, object]]) -> dict[tuple[str, ...], object]:
+    """Map each name's words to its ingredient. The first ingredient to claim a name keeps it."""
     lookup = {}
-    for ing in ingredients:
-        lookup[_normalize(ing.canonical_name)] = ing
-        for alias in (ing.aliases or []):
-            lookup[_normalize(alias)] = ing
+    for name, ingredient in named:
+        key = _words(name)
+        if key:
+            lookup.setdefault(key, ingredient)
     return lookup
 
 
-def _match_ingredient(raw_name: str, lookup: dict[str, "Ingredient"]):
-    """Try to match a raw ingredient string to a taxonomy ingredient."""
-    normalized = _normalize(raw_name)
-    if normalized in lookup:
-        return lookup[normalized]
-    for key, ing in lookup.items():
-        if key in normalized or normalized in key:
-            return ing
-    return None
+def _build_ingredient_lookup(db) -> dict[tuple[str, ...], Ingredient]:
+    """Build a lookup from the words of each canonical name and alias to its Ingredient row."""
+    ingredients = db.execute(select(Ingredient).order_by(Ingredient.slug)).scalars().all()
+    canonical = [(ing.canonical_name, ing) for ing in ingredients]
+    aliases = [(alias, ing) for ing in ingredients for alias in ing.aliases or []]
+    return _lookup_from(canonical + aliases)
+
+
+def _match_ingredient(raw_name: str, lookup: dict):
+    """Match a recipe's ingredient text to a taxonomy ingredient, or None.
+
+    Names match on whole words only, so "kale" is not "ale" and "eggplants" is not "eggs".
+    When several names appear, the one ending last wins (the noun comes last in English:
+    "apple cider vinegar" is vinegar), then the longest ("creamy peanut butter" is peanut
+    butter, not butter).
+    """
+    words = _words(raw_name)
+    best, best_rank = None, None
+    for start in range(len(words)):
+        for end in range(len(words), start, -1):
+            ingredient = lookup.get(words[start:end])
+            if ingredient is not None:
+                rank = (end, end - start)
+                if best_rank is None or rank > best_rank:
+                    best, best_rank = ingredient, rank
+                break
+    return best
 
 
 def _parse_ingredients(raw: str) -> list[str]:
