@@ -1,15 +1,17 @@
 """Integration tests for user ingredient preferenced."""
 
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, func, select
 
 from models.component import Component
 from models.ingredient import Ingredient
 from models.ingredient_component import IngredientComponent
 from models.user import User
 from models.user_ingredient import UserIngredient
+from services.user_ingredient_service import UserIngredientService
 
 
 @pytest.fixture
@@ -277,6 +279,115 @@ class TestGetOnboardingLabels:
         _put_labels(test_client, **labels)
 
         assert test_client.get("/users/me/ingredients").json() == before
+
+
+def _saved_component(db_session, slug: str) -> Component:
+    return db_session.execute(select(Component).where(Component.slug == slug)).scalar_one()
+
+
+def _added_later(db_session, slug: str, component: str | None = None) -> Ingredient:
+    """An ingredient the taxonomy gained after the user saved (everything else in a test shares one now())."""
+    later = db_session.execute(select(func.now())).scalar() + timedelta(days=1)
+    ingredient = Ingredient(slug=slug, canonical_name=slug.replace("_", " "), created_at=later)
+    db_session.add(ingredient)
+    db_session.flush()
+    if component:
+        _link(db_session, ingredient, _saved_component(db_session, component))
+        db_session.flush()
+    return ingredient
+
+
+def _sync_and_read(test_client, db_session):
+    added = UserIngredientService().add_new_group_ingredients(db_session)
+    body = test_client.get("/users/me/ingredients").json()
+    return added, {key: _names(body[key]) for key in ("avoid", "suspect", "safe")}
+
+
+class TestNewGroupIngredients:
+    """Ingredients added to the taxonomy later join the food groups a user saved."""
+
+    def test_a_new_food_in_an_avoided_group_is_avoided(
+        self, test_client, db_session, authenticated_user, onboarding_taxonomy
+    ):
+        _put_labels(test_client, avoid=["Dairy"], suspect=["Gluten"], safe=["Coffee"])
+        _added_later(db_session, "cream", component="lactose")
+        _added_later(db_session, "rye_bread", component="gluten")
+
+        added, lists = _sync_and_read(test_client, db_session)
+
+        assert added == 2
+        assert lists["avoid"] == ["cream", "milk"]
+        assert lists["suspect"] == ["rye bread", "wheat bread"]
+        assert lists["safe"] == ["coffee"]
+
+    def test_avoid_wins_when_the_new_food_is_in_two_saved_groups(
+        self, test_client, db_session, authenticated_user, onboarding_taxonomy
+    ):
+        """Ham is in Pork by slug and in Red meat by component."""
+        _put_labels(test_client, avoid=["Pork"], safe=["Red meat"])
+        _added_later(db_session, "ham", component="mammalian_meat")
+
+        _, lists = _sync_and_read(test_client, db_session)
+
+        assert "ham" in lists["avoid"]
+        assert "ham" not in lists["safe"]
+
+    def test_a_group_the_user_only_partly_saved_gets_nothing(
+        self, test_client, db_session, authenticated_user, onboarding_taxonomy
+    ):
+        """Avoiding milk and not cheese, which already existed, isn't the whole Dairy group."""
+        cheese = Ingredient(slug="cheese", canonical_name="cheese")
+        db_session.add(cheese)
+        db_session.flush()
+        _link(db_session, cheese, _saved_component(db_session, "lactose"))
+        milk = db_session.execute(select(Ingredient).where(Ingredient.slug == "milk")).scalar_one()
+        _put(test_client, avoid=[milk.id])
+        _added_later(db_session, "cream", component="lactose")
+
+        added, lists = _sync_and_read(test_client, db_session)
+
+        assert added == 0
+        assert lists["avoid"] == ["milk"]
+
+    def test_a_food_removed_in_a_later_save_stays_removed(
+        self, test_client, db_session, authenticated_user, onboarding_taxonomy
+    ):
+        _put_labels(test_client, avoid=["Dairy"])
+        cream = _added_later(db_session, "cream", component="lactose")
+        UserIngredientService().add_new_group_ingredients(db_session)
+        milk = db_session.execute(select(Ingredient).where(Ingredient.slug == "milk")).scalar_one()
+        # The user takes cream back off. This save is newer than cream, so cream counts as existing.
+        db_session.execute(delete(UserIngredient).where(UserIngredient.ingredient_id == cream.id))
+        db_session.execute(
+            UserIngredient.__table__.update()
+            .where(UserIngredient.ingredient_id == milk.id)
+            .values(created_at=cream.created_at + timedelta(hours=1))
+        )
+
+        added, lists = _sync_and_read(test_client, db_session)
+
+        assert added == 0
+        assert lists["avoid"] == ["milk"]
+
+    def test_running_again_adds_nothing(self, test_client, db_session, authenticated_user, onboarding_taxonomy):
+        _put_labels(test_client, avoid=["Dairy"])
+        _added_later(db_session, "cream", component="lactose")
+
+        first = UserIngredientService().add_new_group_ingredients(db_session)
+        second, lists = _sync_and_read(test_client, db_session)
+
+        assert (first, second) == (1, 0)
+        assert lists["avoid"] == ["cream", "milk"]
+
+    def test_a_user_with_nothing_saved_gets_nothing(
+        self, test_client, db_session, authenticated_user, onboarding_taxonomy
+    ):
+        _added_later(db_session, "cream", component="lactose")
+
+        added, lists = _sync_and_read(test_client, db_session)
+
+        assert added == 0
+        assert lists == {"avoid": [], "suspect": [], "safe": []}
 
 
 class TestOnboardingDisease:

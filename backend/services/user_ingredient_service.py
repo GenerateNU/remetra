@@ -50,22 +50,8 @@ class UserIngredientService:
         saved = {preference: set() for preference in IngredientPreference}
         for preference, ingredient in self.repo.get_with_ingredients(db, username):
             saved[preference].add(ingredient.id)
-        avoid = saved[IngredientPreference.AVOID]
-        suspect = saved[IngredientPreference.SUSPECT]
-        safe = saved[IngredientPreference.SAFE]
-
-        labels: dict[str, list[str]] = {"avoid": [], "suspect": [], "safe": []}
-        for label in ONBOARDING_GROUPS:
-            ids = self._ids_for_labels(db, [label])
-            if not ids:
-                continue
-            if ids <= avoid:
-                labels["avoid"].append(label)
-            if ids & suspect and ids <= avoid | suspect:
-                labels["suspect"].append(label)
-            if ids & safe and ids <= avoid | suspect | safe:
-                labels["safe"].append(label)
-        return UserIngredientLabelsResponse(**labels)
+        groups = {label: self._ids_for_labels(db, [label]) for label in ONBOARDING_GROUPS}
+        return UserIngredientLabelsResponse(**_labels_for(groups, saved))
 
     def replace_ingredients(self, db: Session, username: str, data: UserIngredientsUpdate) -> UserIngredientsResponse:
         preferences = {}
@@ -112,6 +98,43 @@ class UserIngredientService:
         self.repo.replace_for_user(db, username, preferences)
         return self.get_ingredients(db, username)
 
+    def add_new_group_ingredients(self, db: Session) -> int:
+        """Give every user's saved food groups the ingredients the taxonomy gained since they saved.
+
+        Preferences are stored as ingredients, so a food added to the taxonomy later (pine nuts under
+        Tree nuts) is not avoided by someone who picked Tree nuts before it existed. For each user,
+        this works out which groups their preferences covered when they last saved, using only the
+        ingredients that existed then, and gives that group's newer ingredients the same preference
+        (avoid, then suspect, then safe when groups overlap).
+
+        A user who saves again afterwards without one of those ingredients keeps it out, because their
+        save is newer than the ingredient. Safe to run any number of times. Returns the rows added.
+        """
+        added_at = self.taxonomy.ingredient_created_at(db)
+        groups = {label: self._ids_for_labels(db, [label]) for label in ONBOARDING_GROUPS}
+        rows: list[tuple[str, UUID, IngredientPreference]] = []
+        for username, preferences in self.repo.get_all_preferences(db).items():
+            saved_at = min(created_at for _, created_at in preferences.values())
+            saved = {preference: set() for preference in IngredientPreference}
+            for ingredient_id, (preference, _) in preferences.items():
+                saved[preference].add(ingredient_id)
+            existed = {label: {i for i in ids if added_at[i] <= saved_at} for label, ids in groups.items()}
+            labels = _labels_for(existed, saved)
+
+            new: dict[UUID, IngredientPreference] = {}
+            for key, preference in (
+                ("safe", IngredientPreference.SAFE),
+                ("suspect", IngredientPreference.SUSPECT),
+                ("avoid", IngredientPreference.AVOID),
+            ):
+                for label in labels[key]:
+                    for ingredient_id in groups[label] - existed[label] - preferences.keys():
+                        new[ingredient_id] = preference  # a higher-priority list, applied later, wins
+            rows.extend((username, ingredient_id, preference) for ingredient_id, preference in new.items())
+
+        self.repo.add_preferences(db, rows)
+        return len(rows)
+
     def _ids_for_labels(self, db: Session, labels: list[str]) -> set[UUID]:
         components: set[str] = set()
         slugs: set[str] = set()
@@ -122,3 +145,25 @@ class UserIngredientService:
         if not components and not slugs:
             return set()
         return self.taxonomy.ingredient_ids_for(db, component_slugs=components, ingredient_slugs=slugs)
+
+
+def _labels_for(groups: dict[str, set[UUID]], saved: dict[IngredientPreference, set[UUID]]) -> dict[str, list[str]]:
+    """The onboarding labels that saved preferences add up to, given each label's ingredient ids.
+
+    A label is in a list when its whole group is saved there, allowing for ingredients a
+    higher-priority list took (avoid, then suspect, then safe). A label with no ingredients is in none.
+    """
+    avoid = saved[IngredientPreference.AVOID]
+    suspect = saved[IngredientPreference.SUSPECT]
+    safe = saved[IngredientPreference.SAFE]
+    labels: dict[str, list[str]] = {"avoid": [], "suspect": [], "safe": []}
+    for label, ids in groups.items():
+        if not ids:
+            continue
+        if ids <= avoid:
+            labels["avoid"].append(label)
+        if ids & suspect and ids <= avoid | suspect:
+            labels["suspect"].append(label)
+        if ids & safe and ids <= avoid | suspect | safe:
+            labels["safe"].append(label)
+    return labels

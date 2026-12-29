@@ -11,6 +11,9 @@ longer exists. Ingredient-component mappings have no user rows pointing at them,
 wholesale. Re-running never duplicates rows. If any row is invalid (e.g. a mapping references an
 unknown slug) the whole run rolls back.
 
+After the sync, users' saved food groups get any ingredients added since they saved them (see
+UserIngredientService.add_new_group_ingredients), so avoid lists keep up with the taxonomy.
+
 Expects the schema to exist already (run scripts/init_db.py first).
 
 Usage inside Docker:
@@ -34,6 +37,7 @@ from database import Base, SessionLocal, engine
 from models.component import Component
 from models.ingredient import Ingredient
 from models.ingredient_component import IngredientComponent
+from services.user_ingredient_service import UserIngredientService
 
 TAXONOMY_DIR = Path(__file__).resolve().parent.parent / "data" / "taxonomy"
 INGREDIENTS_CSV = TAXONOMY_DIR / "ingredients.csv"
@@ -151,6 +155,9 @@ def main():
     with SessionLocal.begin() as db:
         counts = seed(db)
     print(f"  Ingredients: {counts['ingredients']}, Components: {counts['components']}, Mappings: {counts['mappings']}")
+    with SessionLocal() as db:
+        added = UserIngredientService().add_new_group_ingredients(db)
+    print(f"  Saved food groups: {added} new ingredient preferences added")
     print("Done.")
 
 
