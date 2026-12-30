@@ -7,9 +7,10 @@ on:
       - 'backend/**'
       - '.github/workflows/BackendCI.yml'
   push:
-    branches:
+    branches: [main]
+    paths:
       - 'backend/**'
-      - ".github/workflows/BackendCI.yml"
+      - '.github/workflows/BackendCI.yml'
 
 jobs:
   lint-and-test:

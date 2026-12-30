@@ -5,13 +5,13 @@ on:
       - "**"
     paths:
       - "frontend/**"
-      - ".github/workflows/FrontendCI.yaml"
+      - ".github/workflows/FrontendCI.yml"
   pull_request:
     branches:
       - main
     paths:
       - "frontend/**"
-      - ".github/workflows/FrontendCI.yaml"
+      - ".github/workflows/FrontendCI.yml"
 
 jobs:
   lint-and-test:
